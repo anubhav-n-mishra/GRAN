@@ -141,6 +141,10 @@ pub const SOURCES: &[(&str, &str)] = &[
         include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/granlang/desktop.tcl")),
     ),
     (
+        "desktop.mjs",
+        include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/granlang/desktop.mjs")),
+    ),
+    (
         "runner.mjs",
         include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/granlang/runner.mjs")),
     ),

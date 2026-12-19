@@ -1,0 +1,58 @@
+use desktop::Window;
+
+fn window() -> Window {
+    Window::new("Notebook")
+        .editor("body", "Plain text", "")
+        .button("open", "Open…")
+        .button("save", "Save as…")
+        .button("clear", "Clear")
+        .label("status", "Ready")
+}
+
+fn action(event: &str, ui: &mut Window, saved: &mut Text) -> AppResult {
+    if event == "save" {
+        let draft = ui.get("body").to_owned();
+        if ui.save_text("Save note", &draft)? {
+            *saved = draft;
+            ui.set("status", "Saved");
+        } else {
+            ui.set("status", "Save cancelled");
+        }
+        return Ok(());
+    }
+    if ui.get("body") != saved.as_str() && !ui.confirm("Discard unsaved changes?")? {
+        return Ok(());
+    }
+    if event == "open" {
+        if let Some(note) = ui.open_text("Open note")? {
+            ui.set("body", &note);
+            *saved = note;
+            ui.set("status", "Opened");
+        } else {
+            ui.set("status", "Open cancelled");
+        }
+    } else {
+        saved.clear();
+        ui.set("body", "");
+        ui.set("status", "Cleared");
+    }
+    Ok(())
+}
+
+fn main() -> AppResult {
+    let mut saved = Text::new();
+    window().run(|event, ui| {
+        if let Err(error) = action(event, ui, &mut saved) {
+            ui.set("status", format!("File error: {error}"));
+        }
+    })
+}
+
+test "clear an unchanged note" {
+    var ui = window();
+    ui.set("body", "demo");
+    let mut saved = "demo".to_owned();
+    action("clear", &mut ui, &mut saved).unwrap();
+    assert_eq!(ui.get("body"), "");
+    assert!(saved.is_empty());
+}

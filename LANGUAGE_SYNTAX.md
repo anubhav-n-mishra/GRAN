@@ -251,7 +251,9 @@ Native projects can enable `async = true` in `[package.metadata.gran]` and add T
 
 `gran new cleaner --desktop` generates a [list cleaner](examples/desktop/main.gran). `gran run cleaner` opens its Tk window. Build a layout with `desktop::Window::new(title)` followed by `input(id, caption, initial)`, `checkbox(id, caption, checked)`, `button(id, caption)` and `label(id, text)`. IDs must be unique. Use `window.run(handler)` with a function or closure accepting `(&str, &mut Window)`. Each button passes its ID and the current window. Read `ui.get(id)` and write `ui.set(id, value)`. Checkboxes use `"true"` and `"false"`. Keep callbacks short and reserve stdout for widget updates under WASI. `console::error` writes to stderr.
 
-Native desktop builds embed the window host script and launch Tcl/Tk through `wish`. Set `GRAN_WISH` to its executable if needed. WASI desktop builds require the GRAN launcher, Tk and Node. The current widget set uses a fixed vertical layout.
+Use `editor(id, caption, initial)` for multiline text. In a running callback, `ui.open_text(title)` returns `AppResult<Option<Text>>`. Both `ui.save_text(title, text)` and `ui.confirm(message)` return `AppResult<bool>`. [Notebook](examples/notebook/main.gran) demonstrates cancellation and error handling.
+
+Native desktop builds embed the window host script and launch Tcl/Tk through `wish`. Set `GRAN_WISH` to its executable if needed. Use `gran package PATH -o DIRECTORY` to create a release folder. The WASI variant includes a Node launcher. See the [desktop guide](docs/desktop.md).
 
 ## Migrating the original syntax
 

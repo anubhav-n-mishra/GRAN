@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Added desktop release folders for native and WASI, multiline editing, file dialogs and discard confirmation. [Notebook](docs/desktop.md) demonstrates saving and reopening UTF-8 documents.
+
 - Added `gran new NAME --fullstack`, shared records, generated JSON codecs, browser GET and POST requests and embedded client assets for native and WASI. Try [Pressroom](docs/fullstack.md).
 
 - Added Core JavaScript and HTML output, inline source maps, checked DOM bindings and a [reactive task planner](docs/browser.md) with browser history and local storage.

@@ -107,6 +107,16 @@ For portable builds install Node 24+ and the Rust WASI target with `rustup targe
 
 From this checkout, start the [tasks service](examples/tasks/main.gran) with `cargo run --release --locked -- serve examples/tasks --native --locked --port 8080`. Visit [the tasks endpoint](http://127.0.0.1:8080/tasks) to see saved tasks. The [service guide](docs/services.md) includes curl and PowerShell requests, named routes, async handlers and transaction behavior.
 
+## Package a desktop app
+
+```sh
+gran run examples/notebook --locked
+gran package examples/notebook --native --locked -o Notebook-native
+gran package examples/notebook --wasm --locked -o Notebook-wasi
+```
+
+[Notebook](examples/notebook/main.gran) edits UTF-8 files with Open, Save As and discard confirmation. Both packages require Tk. The WASI folder includes a Node launcher and Launch.cmd for Windows. See the [desktop guide](docs/desktop.md) for setup and tests.
+
 ## Build a full-stack app
 
 ```sh
