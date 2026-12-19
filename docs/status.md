@@ -4,7 +4,8 @@ Local working tree on the 0.4.1 preview line. [Milestone gates](../ROADMAP.md) a
 
 | State | Evidence or boundary |
 |---|---|
-| Implemented and verified locally | Core 3 source through reference execution and Linux x86-64 native binaries, six inspection commands, schema 1 checks and diagnostics. Private Cargo install on Linux x64 under WSL. Fourteen generated modules matched across compiler generations. |
+| Implemented and verified locally | Core 3 source through reference execution and Linux x86-64 native binaries, six inspection commands, schema 1 checks and diagnostics. Private Cargo install on Linux x64 under WSL. Fifteen generated modules matched across compiler generations. |
+| Full stack | [Pressroom](fullstack.md) passed native and WASI HTTP tests under WSL and Chrome and Edge interactions against WASI. Route strings remain dynamic. |
 | Experimental | [Core 3](specification/core3.md) is opt-in. The reference ISA and dumps may change. Preview projects still use Rust and Cargo. |
 | Implemented but unverified here | New compiler execution on Windows and macOS, hosted CI and package distribution. |
 | In progress | Conformance coverage for the overlap between the two language paths. Tests compare arithmetic, generics, records, imported functions, pattern matching, error paths and recursion. The broader Phase 3 roadmap still includes optional types and formatting. |
@@ -30,6 +31,6 @@ GRAN_TARGET=native cargo test --release --locked
 GRAN_TARGET=wasm cargo test --release --locked
 ~~~
 
-The local suites cover two compiler unit tests, five shared front-end tests, sixteen preview integration tests, six reference integration tests and twelve Core integration tests per x86-64 Linux or Windows run. The target variable selects the preview application backend. Reference execution stays on the host. Bootstrap separately runs three embedded tests. Windows checks used Rust 1.100.1. The VS Code grammar suite runs with npm test in editors/vscode.
+The local suites cover two compiler unit tests, five shared front-end tests, nineteen application integration tests and three JavaScript tests, six reference integration tests and twelve Core integration tests per x86-64 Linux or Windows run. The target variable selects the preview application backend. Reference execution stays on the host. Bootstrap separately runs three embedded tests. Windows checks used Rust 1.100.1. The VS Code grammar suite runs with npm test in editors/vscode.
 
 Review [compiler internals](internals/core.md) and [threats](architecture/foundation.md) before extending the implementation. Existing [release evidence](verification.md) describes earlier revisions.

@@ -1,0 +1,10 @@
+struct Order { copies: Int, color: Bool }
+struct Quote { total: Int, service: String }
+struct Stock { available: Int }
+
+fn limit() -> Int { return 500; }
+
+fn valid(order: Order) -> Bool {
+    if order.copies < 1 { return false; }
+    return order.copies <= limit();
+}

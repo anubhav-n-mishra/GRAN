@@ -1,0 +1,28 @@
+fn main() {
+    ui::heading("Double a number");
+    ui::form("1 to 100", "Calculate", "submit");
+    ui::text(ui::get("result", ""));
+}
+
+fn update(action: String, value: String) {
+    if action == "submit" {
+        match ui::int(value) {
+            Ok(n) => {
+                let item = Quantity(n);
+                if valid(item) {
+                    ui::post(item, "/double", "answer");
+                } else {
+                    ui::set("result", "Choose 1 to 100");
+                }
+            },
+            Err(message) => { ui::set("result", message); }
+        }
+    }
+    if action == "answer" {
+        match ui::decode(Quantity(0), value) {
+            Ok(item) => { ui::set("result", ui::str(item.count)); },
+            Err(message) => { ui::set("result", message); }
+        }
+    }
+    if action == "answer:error" { ui::set("result", value); }
+}

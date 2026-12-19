@@ -14,6 +14,8 @@ mod coreparse;
 mod corevm;
 #[path = "corex64.gran"]
 mod corex64;
+#[path = "fullstack.gran"]
+mod fullstack;
 #[path = "lower.gran"]
 mod lower;
 #[path = "project.gran"]

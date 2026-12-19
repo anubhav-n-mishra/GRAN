@@ -1,5 +1,7 @@
 # Building a browser application
 
+To combine the browser with a GRAN HTTP server, see [full-stack projects](fullstack.md) for shared validation, `ui::int`, `ui::fetch`, `ui::post` and `ui::decode`.
+
 Use a compiler built from this checkout. The experimental JavaScript backend accepts [Core 3](specification/core3.md) programs. It checks the typed tree and verifies the intermediate instructions before emitting JavaScript from the structured tree. Built apps need a modern browser with BigInt support. They run without a GRAN installation or a package manager.
 
 ## Run Daymark

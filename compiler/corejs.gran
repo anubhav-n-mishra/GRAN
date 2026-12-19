@@ -1,5 +1,5 @@
 use crate::corecheck::{Hir, Node, Step};
-use crate::coreparse::{Source, Ty, Value};
+use crate::coreparse::{Function, Payload, Source, Ty, Value};
 use crate::syntax::{Checked, Error};
 use std::fmt::Write as _;
 use std::path::Path;
@@ -10,6 +10,9 @@ pub fn binding(name: &str, args: &[Ty]) -> Option<Ty> {
         ("ui::get" | "ui::join", [String, String]) => String,
         ("ui::trim", [String]) | ("ui::str", [Int]) | ("ui::path", []) => String,
         ("ui::number", [String, Int]) => Int,
+        ("ui::int", [String]) => Ty::Result(Payload::Int),
+        ("ui::post", [Ty::Record(_), String, String]) | ("ui::fetch", [String, String]) => Unit,
+        ("ui::decode", [Ty::Record(pos), String]) => Ty::Result(Payload::Record(*pos)),
         ("ui::put", [String, Int])
         | ("ui::set" | "ui::button" | "ui::link", [String, String])
         | ("ui::check", [String, String, Bool])
@@ -58,7 +61,8 @@ fn operation(name: &str, ty: Ty, n: usize) -> Checked<String> {
     Ok(expression.into())
 }
 
-struct Emitter {
+struct Emitter<'a> {
+    shared: &'a [Function],
     code: String,
     browser: bool,
     interactive: bool,
@@ -66,7 +70,7 @@ struct Emitter {
     line: usize,
 }
 
-impl Emitter {
+impl Emitter<'_> {
     fn write_line(&mut self, line: &str) {
         self.code.push_str(line);
         self.code.push('\n');
@@ -107,7 +111,27 @@ impl Emitter {
                     self.browser |= op.starts_with("ui::");
                     self.interactive |=
                         matches!(op.as_str(), "ui::check" | "ui::button" | "ui::form");
-                    let expr = operation(op, *input, *n)?;
+                    self.interactive |= matches!(op.as_str(), "ui::post" | "ui::fetch");
+                    let expr = if matches!(op.as_str(), "ui::post" | "ui::decode") {
+                        let record = self
+                            .shared
+                            .iter()
+                            .find(|f| f.record && *input == Ty::Record(f.pos))
+                            .ok_or_else(|| {
+                                Error::new(
+                                    "expected a record from shared.gran in a fullstack project",
+                                )
+                            })?;
+                        let schema = record
+                            .params
+                            .iter()
+                            .map(|(_, key, ty)| format!("[{},'{ty:?}']", quote(key)))
+                            .collect::<Vec<_>>()
+                            .join(",");
+                        format!("ui.{}([{schema}],...a)", &op[4..])
+                    } else {
+                        operation(op, *input, *n)?
+                    };
                     format!("{{const a=take({n}); s.push({expr});}}")
                 }
                 Step::Branch(yes, no) => {
@@ -132,8 +156,9 @@ impl Emitter {
     }
 }
 
-pub fn emit(src: &Source, all: &[Hir], html: bool) -> Checked<String> {
+pub fn emit(src: &Source, all: &[Hir], html: bool, shared: &[Function]) -> Checked<String> {
     let mut js = Emitter {
+        shared,
         code: String::new(),
         browser: false,
         interactive: false,

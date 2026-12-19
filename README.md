@@ -63,6 +63,7 @@ For editor support, install the [GRAN VS Code extension](editors/vscode/README.m
 | --- | --- | --- |
 | `gran new terms --console` | `gran run terms -- --text "tea coffee tea" --unique` | Native toolchain |
 | `gran new site --web` | `gran serve site --port 8080` | Cargo fetches the HTTP dependency on first build |
+| `gran new studio --fullstack` | `gran serve studio --port 8080` | [Browser, shared records and HTTP server](docs/fullstack.md) |
 | `gran new cleaner --desktop` | `gran run cleaner` | Tcl/Tk 8.6+ with `wish` on PATH and a graphical session |
 | `gran new math-kit --lib` | `gran test math-kit` | A library can be linked from another GRAN project |
 
@@ -105,6 +106,15 @@ For portable builds install Node 24+ and the Rust WASI target with `rustup targe
 ## Run a SQLite REST API
 
 From this checkout, start the [tasks service](examples/tasks/main.gran) with `cargo run --release --locked -- serve examples/tasks --native --locked --port 8080`. Visit [the tasks endpoint](http://127.0.0.1:8080/tasks) to see saved tasks. The [service guide](docs/services.md) includes curl and PowerShell requests, named routes, async handlers and transaction behavior.
+
+## Build a full-stack app
+
+```sh
+gran build examples/pressroom --locked
+gran serve examples/pressroom --locked --port 8080
+```
+
+Open [Pressroom](http://127.0.0.1:8080/) and request a poster quote. The client and server share validation, while the server calculates prices. The [full-stack guide](docs/fullstack.md) covers typed JSON requests, error handling and WASI builds.
 
 ## Build a browser app
 
@@ -157,7 +167,7 @@ The original Core 1 subset supports Int, Bool, String, Unit, functions, local va
 
 ## How GRAN builds itself
 
-The [Rust bootstrap](compiler/bootstrap.rs) compiles the shared compiler modules in the common subset of Rust and GRAN. The [GRAN entry point](compiler/main.gran) uses GRAN's prelude and named tests. The resulting compiler builds another generation from the same fourteen `.gran` sources. `gran bootstrap` checks their generated Rust for byte equality and runs the resulting compiler's tests. Preview builds delegate type and borrow checking, optimization and linking to Rust and Cargo. Core checks and executes its own instructions.
+The [Rust bootstrap](compiler/bootstrap.rs) compiles the shared compiler modules in the common subset of Rust and GRAN. The [GRAN entry point](compiler/main.gran) uses GRAN's prelude and named tests. The resulting compiler builds another generation from the same fifteen `.gran` sources. `gran bootstrap` checks their generated Rust for byte equality and runs the resulting compiler's tests. Preview builds delegate type and borrow checking, optimization and linking to Rust and Cargo. Core checks and executes its own instructions.
 
 Run `cargo test --locked --release` for the regression suite. Read the [architecture decision](docs/architecture.md), [verification record](docs/verification.md), [benchmarks](benchmarks/README.md) and [CI matrix](.github/workflows/ci.yml) before evaluating a deployment. GRAN 0.4 is experimental. Compatibility can change before 1.0.
 

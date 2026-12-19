@@ -1,5 +1,7 @@
 # Writing GRAN
 
+For shared record types, validation functions and browser API calls, see the [full-stack guide](docs/fullstack.md).
+
 For reactive components, events and routing in Core, see [Building a browser application](docs/browser.md).
 
 This guide covers the default preview compiler. For direct x86-64 compilation and the reference machine, see the [Core 3 grammar and examples](docs/specification/core3.md).

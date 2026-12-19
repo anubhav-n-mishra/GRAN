@@ -1,0 +1,103 @@
+//! Build one server with an embedded Core client and a common record contract.
+use crate::coreparse::{Source, Ty};
+use crate::syntax::{Checked, Error};
+use std::fmt::Write as _;
+use std::path::Path;
+
+fn input(root: &Path, name: &str) -> Checked<String> {
+    let path = root.join(name);
+    if path.is_symlink() || !path.is_file() {
+        return Err(Error::new(format!(
+            "expected a regular {name} in {}",
+            root.display()
+        )));
+    }
+    Ok(path.display().to_string())
+}
+
+pub fn bundle(root: &Path) -> Checked<String> {
+    let client = input(root, "client.gran")?;
+    let shared = input(root, "shared.gran")?;
+    if root.join("client.css").is_symlink() {
+        return Err(Error::new("client.css cannot be a symlink"));
+    }
+    let mut src = Source::read(&client)?;
+    let contract = Source::read(&shared)?;
+    // Never resolve server modules, even for otherwise valid Core sources.
+    for file in [&src, &contract] {
+        for token in file.tokens()? {
+            if matches!(token.word.as_str(), "mod" | "use") {
+                return Err(file.err(
+                    token.start,
+                    "fullstack client and shared files cannot import modules",
+                ));
+            }
+        }
+    }
+    src.text.push('\n');
+    let start = src.text.len();
+    src.files.push((start, shared.clone()));
+    src.text.push_str(&contract.text);
+    if src.text.len() > 65536 {
+        return Err(Error::new("client and shared sources exceed 64 KiB"));
+    }
+    let ast = src
+        .parse(&src.tokens()?)
+        .map_err(|mut errors| errors.remove(0))?;
+    let hir = crate::corecheck::check(&src, &ast).map_err(|mut errors| errors.remove(0))?;
+    crate::corevm::verified(&src, &hir)?;
+    let declarations = &ast[ast.partition_point(|f| f.pos < start)..];
+    let mut server = crate::lower::compile(&shared, &contract.text, false, false)?.code;
+    server.push_str(crate::assets::asset("wire.rs"));
+    let mut records = 0;
+    for f in declarations {
+        if matches!(f.name.as_str(), "main" | "update") {
+            return Err(src.err(f.pos, "entry points belong in client.gran"));
+        }
+        if !f.record {
+            continue;
+        }
+        records += 1;
+        let mut fields = vec![];
+        for (pos, name, ty) in &f.params {
+            if !matches!(ty, Ty::Int | Ty::Bool | Ty::String) {
+                return Err(src.err(*pos, "shared fields must be Int, Bool or String"));
+            }
+            fields.push(name.as_str());
+        }
+        writeln!(
+            server,
+            "\ngran_record!({} {{ {} }});",
+            f.name,
+            fields.join(",")
+        )
+        .unwrap();
+    }
+    if records == 0 {
+        return Err(Error::new("expected a record in shared.gran"));
+    }
+    let script = crate::corejs::emit(&src, &hir, false, declarations)?;
+    let style = root.join("client.css");
+    let css = if style.try_exists()? {
+        std::fs::read_to_string(style)?
+    } else {
+        String::new()
+    };
+    if script.len().max(css.len()) > 4 * 1024 * 1024 {
+        return Err(Error::new("embedded asset exceeds the 4 MiB HTTP limit"));
+    }
+    let html = r#"<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>GRAN</title><link rel="stylesheet" href="/_gran/client.css"><body><script src="/_gran/client.js"></script></body></html>"#;
+    writeln!(
+        server,
+        r#"
+fn client() -> crate::gran::web::Router {{
+    use crate::gran::web;
+    web::Router::new()
+        .get("/", || web::html(200, {html:?}))
+        .get("/_gran/client.js", || web::javascript({script:?}))
+        .get("/_gran/client.css", || web::css({css:?}))
+}}"#
+    )
+    .unwrap();
+    Ok(server)
+}

@@ -494,6 +494,17 @@ fn report(errors: Vec<Error>, code: &str, diags: &mut Vec<::json::JsonValue>) ->
     Error::new(messages.join("\n"))
 }
 
+pub fn verified<'a>(src: &Source, hir: &'a [Hir]) -> Checked<Vec<Vec<Instr<'a>>>> {
+    let mut codes = vec![];
+    for f in hir {
+        let mut code = vec![];
+        lower(&f.body, &mut code);
+        verify(f, hir, &code).map_err(|pos| src.err(pos, "internal MIR verification failure"))?;
+        codes.push(code);
+    }
+    Ok(codes)
+}
+
 pub fn drive(
     mode: &str,
     file: &str,
@@ -523,13 +534,7 @@ pub fn drive(
         writeln!(out, "{hir:#?}")?;
         return Ok(0);
     }
-    let mut codes = vec![];
-    for f in &hir {
-        let mut code = vec![];
-        lower(&f.body, &mut code);
-        verify(f, &hir, &code).map_err(|pos| src.err(pos, "internal MIR verification failure"))?;
-        codes.push(code);
-    }
+    let codes = verified(&src, &hir)?;
     let javascript = matches!(mode, "web" | "web-check" | "js" | "mir");
     for instruction in codes.iter().flatten() {
         if let Instr::Do(Node(pos, _, Step::Op(name, _, _))) = instruction
@@ -541,7 +546,7 @@ pub fn drive(
     }
     match mode {
         "web" | "web-check" | "js" => {
-            let generated = crate::corejs::emit(&src, &hir, mode != "js")?;
+            let generated = crate::corejs::emit(&src, &hir, mode != "js", &[])?;
             if mode != "web-check" {
                 if let Some(path) = dest {
                     crate::corejs::save(path, &generated)?;

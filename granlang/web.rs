@@ -35,6 +35,13 @@ pub fn plain(status: u16, body: impl Into<Text>) -> Response {
     }
 }
 
+pub fn javascript(body: impl Into<Text>) -> Response {
+    Response {
+        kind: "text/javascript",
+        ..json(200, body)
+    }
+}
+
 pub fn css(body: impl Into<Text>) -> Response {
     Response {
         kind: "text/css",
