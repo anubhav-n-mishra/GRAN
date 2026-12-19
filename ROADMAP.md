@@ -4,7 +4,7 @@ Anubhav Mishra · Amvelt · Apache-2.0
 
 GRAN aims to let one team build a CLI, service, browser client and desktop app with shared typed business logic. Optimize for understandable behavior, immutable defaults, recoverable errors as values, explicit capabilities and reproducible builds. Require a motivating program, precise semantics, diagnostics, target contract and positive and negative tests before admitting a feature. Document breaking changes by language edition. Do not silently reinterpret existing files.
 
-The 0.4.1 preview already ships Rust-backed builds, a self-build check, contracts, libraries, Cargo integration, a WASI host and editor support. Rust still determines much of its meaning. [Core 1](docs/specification/core.md) is an opt-in experimental profile to establish independent semantics. Preserve existing commands as comparison oracles. Tool versions stay separate from phase numbers.
+The 0.4.1 preview already ships Rust-backed builds, a self-build check, contracts, libraries, Cargo integration, a WASI host and editor support. Rust still determines much of its meaning. [Core 3](docs/specification/core3.md) is an opt-in experimental profile to establish independent semantics. Preserve existing commands as comparison oracles. Tool versions stay separate from phase numbers.
 
 | Phase | Work and exit evidence |
 |---|---|

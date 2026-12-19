@@ -1,0 +1,23 @@
+interface Measured {
+    fn area(self: Self) -> Float;
+}
+
+struct Rectangle { width: Float, height: Float }
+
+impl Measured for Rectangle {
+    fn area(self: Rectangle) -> Float {
+        return self.width * self.height;
+    }
+}
+
+fn measure<T: Measured>(item: T) -> Float {
+    return item.area();
+}
+
+fn identity<T>(value: T) -> T { return value; }
+
+fn main() {
+    print(measure(Rectangle(2.5, 4.0)));
+    print(identity(1.25f32) + 0.5f32);
+    print(identity("done"));
+}

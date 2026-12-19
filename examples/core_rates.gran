@@ -1,0 +1,4 @@
+fn ratio(total: Float, count: Float) -> Result<Float, String> {
+    if count == 0.0 { return Err("count must be nonzero"); }
+    return Ok(total / count);
+}

@@ -42,6 +42,8 @@ async function test() {
     check('let raw = r##"// print"##;', { print: "string.quoted.double.raw" });
     check("/* outer /* nested */", { nested: "comment.block" });
     check("still */ var x = 42;", { still: "comment.block", var: "storage.type", "42": "constant.numeric" });
+    check("let amount: F32 = 1.5e-2f32;", { F32: "support.type", "1.5e-2f32": "constant.numeric" });
+    check("let n: UInt = 3u;", { UInt: "support.type", "3u": "constant.numeric" });
     registry.dispose();
 }
 

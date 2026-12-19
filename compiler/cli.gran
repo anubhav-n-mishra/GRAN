@@ -15,7 +15,7 @@ const USAGE: &str = r#"GRAN — native application compiler
   gran run [PATH] [-- args...]
   gran check [PATH] [--json]
   gran check --reference FILE.gran [--json]
-  gran run --reference FILE.gran          experimental Core 1
+  gran run --reference FILE.gran          experimental Core 3
   gran inspect tokens|ast|hir|mir|asm FILE.gran
   gran run --core FILE.gran               x86-64 native, requires GCC
   gran build --core FILE.gran -o OUTPUT

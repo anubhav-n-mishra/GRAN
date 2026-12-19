@@ -102,6 +102,19 @@ Commit the sources, Cargo.toml and Cargo.lock. Generated `.gran/` and `target/` 
 
 For portable builds install Node 24+ and the Rust WASI target with `rustup target add wasm32-wasip1`. Use `gran run examples/features.gran --wasm`. Set `GRAN_TARGET=wasm` to change the default, or pass `--native` explicitly. Native console and web binaries run without the GRAN compiler, Node or a language interpreter. Desktop programs require Tk.
 
+## Try Core 3
+
+[Core 3](docs/specification/core3.md) adds F32 and F64, generic functions, interfaces with static dispatch, sibling file modules, exhaustive match statements and recoverable Result errors. Both the reference machine and x86-64 compiler use the same checked program.
+
+```sh
+gran run --reference examples/core_shapes.gran
+gran run --reference examples/core_results.gran
+gran inspect hir examples/core_shapes.gran
+gran run --core examples/core_results.gran
+```
+
+The [shapes example](examples/core_shapes.gran) measures a rectangle through an interface. The [percentage example](examples/core_results.gran) calls a [sibling module](examples/core_rates.gran) and handles a zero denominator. For native requirements, see below.
+
 ## Build a standalone Core program
 
 [Core 2](docs/specification/core2.md) adds UInt, Byte, immutable integer lists and sets, records and inline modules to the reference compiler. On Linux and Windows x86-64 with GCC on PATH, build directly from GRAN instructions to assembly and link an executable.
@@ -116,7 +129,7 @@ Use a fresh output path and add .exe on Windows. The [native backend](docs/archi
 
 ## Try the reference compiler
 
-After installing from this checkout, run the [recursive example](examples/core.gran) through GRAN's experimental single-file compiler. No application build or external dependencies are needed for reference execution.
+After installing from this checkout, run the [recursive example](examples/core.gran) through GRAN's experimental Core compiler. No application build or external dependencies are needed for reference execution.
 
 ```sh
 gran check --reference examples/core.gran --json

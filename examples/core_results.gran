@@ -1,0 +1,24 @@
+mod core_rates;
+
+fn percent(part: Float, total: Float) -> Result<Float, String> {
+    let rate = core_rates::ratio(part, total)?;
+    return Ok(rate * 100.0);
+}
+
+fn report(total: Float) {
+    match percent(1.0, total) {
+        Ok(value) => {
+            print(value);
+            match value >= 50.0 {
+                true => { print("at least half"); },
+                false => { print("under half"); }
+            }
+        },
+        Err(message) => { print(message); }
+    }
+}
+
+fn main() {
+    report(4.0);
+    report(0.0);
+}

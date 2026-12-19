@@ -1,6 +1,7 @@
 // Leaf services for Core x86-64 programs. All pointers refer to immutable
 // length-prefixed objects owned by this executable for its entire lifetime.
 #include <stdint.h>
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <inttypes.h>
@@ -30,6 +31,16 @@ static Word *allocate(Word count) {
     used += count + 1;
     p[0] = count;
     return p;
+}
+Word *gran_wrap(Word value, Word tag) {
+    Word *p = allocate(1);
+    p[0] = tag;
+    p[1] = value;
+    return p;
+}
+Word gran_extract(const Word *result, Word expected) {
+    if (*result != expected) fail("invalid Result variant");
+    return result[1];
 }
 Word *gran_pack(const Word *data, Word count) {
     Word *p = allocate(count);
@@ -87,6 +98,27 @@ void gran_print(Word x, Word kind) {
         case 0: n = snprintf(buf, sizeof buf, "%" PRId64, (int64_t)x); break;
         case 1: n = snprintf(buf, sizeof buf, "%" PRIu64, x); break;
         case 2: data = x ? "true" : "false"; n = x ? 4 : 5; break;
+        case 4:
+        case 5: {
+            double d;
+            if (kind == 4) {
+                float f;
+                memcpy(&f, &x, sizeof f);
+                d = f;
+            } else {
+                memcpy(&d, &x, sizeof d);
+            }
+            if (isnan(d)) strcpy(buf, "NaN");
+            else if (isinf(d)) strcpy(buf, d < 0 ? "-inf" : "inf");
+            else snprintf(buf, sizeof buf, "%.*g", kind == 4 ? 9 : 17, d);
+            char *exp = strchr(buf, 'e');
+            if (exp) {
+                int power = atoi(exp + 1);
+                snprintf(exp + 1, sizeof buf - (exp + 1 - buf), "%d", power);
+            }
+            n = strlen(buf);
+            break;
+        }
         default: {
             const Word *s = (const Word *)(uintptr_t)x;
             data = s + 1;

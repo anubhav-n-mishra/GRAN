@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Core 3 adds floating-point arithmetic, generic functions, static interface implementations, sibling module loading, exhaustive match statements and Result propagation. Added two runnable programs and updated VS Code numeric highlighting.
+
 - Added direct x86-64 assembly and standalone builds for Core via GCC, unsigned integers and bytes, lists, sets, nominal records and inline function modules.
 
 - Added opt-in Core 1 checking and execution, token through MIR inspection, multi-function diagnostics and cross-backend regression tests.

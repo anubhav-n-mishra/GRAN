@@ -1,6 +1,6 @@
 # Writing GRAN
 
-This guide covers the default preview compiler. For direct x86-64 compilation and the reference machine, see the [Core 2 grammar and examples](docs/specification/core2.md).
+This guide covers the default preview compiler. For direct x86-64 compilation and the reference machine, see the [Core 3 grammar and examples](docs/specification/core3.md).
 
 ## Start with a script
 

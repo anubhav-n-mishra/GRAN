@@ -17,6 +17,48 @@ fn helper(s: &mut String, name: &str) {
 }
 
 fn operation(s: &mut String, op: &str, n: usize, input: Ty) -> Checked<()> {
+    if matches!(input, Ty::F32 | Ty::F64) {
+        let narrow = input == Ty::F32;
+        if n == 1 {
+            writeln!(
+                s,
+                "sub r12,8\nmov rax,[r12]\nbtc rax,{}",
+                if narrow { 31 } else { 63 }
+            )
+            .unwrap();
+            return Ok(());
+        }
+        let suffix = if narrow { "ss" } else { "sd" };
+        s.push_str("sub r12,16\nmovq xmm0,[r12]\nmovq xmm1,[r12+8]\n");
+        let arithmetic = match op {
+            "+" => "add",
+            "-" => "sub",
+            "*" => "mul",
+            "/" => "div",
+            _ => "",
+        };
+        if !arithmetic.is_empty() {
+            writeln!(s, "{arithmetic}{suffix} xmm0,xmm1\nmovq rax,xmm0").unwrap();
+        } else {
+            let cc = match op {
+                "==" => "e",
+                "!=" => "ne",
+                "<" => "b",
+                "<=" => "be",
+                ">" => "a",
+                ">=" => "ae",
+                _ => return Err(Error::new("invalid floating comparison")),
+            };
+            writeln!(s, "ucomi{suffix} xmm0,xmm1\nset{cc} al").unwrap();
+            s.push_str(if op == "!=" {
+                "setp dl\nor al,dl\n"
+            } else {
+                "setnp dl\nand al,dl\n"
+            });
+            s.push_str("movzx eax,al\n");
+        }
+        return Ok(());
+    }
     let unsigned = matches!(input, Ty::UInt | Ty::Byte);
     if op == "[]" {
         writeln!(s, "sub r12,{}\nmov rdi,r12\nmov rsi,{n}", 8 * n).unwrap();
@@ -168,6 +210,8 @@ ret\n",
                         Step::Constant(v) => {
                             let bits = match v {
                                 Value::Int(n) => *n as u64,
+                                Value::F32(n) => n.to_bits().into(),
+                                Value::F64(n) => n.to_bits(),
                                 Value::UInt(n) => *n,
                                 Value::Byte(n) => *n as u64,
                                 Value::Bool(b) => *b as u64,
@@ -194,6 +238,17 @@ ret\n",
                             s.push_str("mov rax,[r12-8]\nmov [r13],rax\nlea r12,[r13+8]\ndec r15\nadd rsp,32\npop r13\nret\n");
                             continue;
                         }
+                        Step::Wrap(ok) => {
+                            writeln!(s, "sub r12,8\nmov rdi,[r12]\nmov esi,{}", u8::from(*ok))
+                                .unwrap();
+                            helper(&mut s, "wrap")
+                        }
+                        Step::IsOk => s.push_str("sub r12,8\nmov rax,[r12]\nmov rax,[rax]\n"),
+                        Step::Extract(ok) => {
+                            writeln!(s, "sub r12,8\nmov rdi,[r12]\nmov esi,{}", u8::from(*ok))
+                                .unwrap();
+                            helper(&mut s, "extract")
+                        }
                         Step::Pack => {
                             writeln!(s, "mov rdi,r13\nmov rsi,{}", f.params).unwrap();
                             helper(&mut s, "pack")
@@ -208,6 +263,8 @@ ret\n",
                                 Ty::Byte | Ty::UInt => 1,
                                 Ty::Bool => 2,
                                 Ty::String => 3,
+                                Ty::F32 => 4,
+                                Ty::F64 => 5,
                                 _ => return Err(Error::new("invalid print type")),
                             };
                             writeln!(s, "sub r12,8\nmov rdi,[r12]\nmov esi,{kind}").unwrap();
