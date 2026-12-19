@@ -2,6 +2,7 @@
 target/
 .gran/
 *.exe
+*.vsix
 build/
 dist/
 *.o

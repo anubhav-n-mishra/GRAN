@@ -1,34 +1,29 @@
-// Function definition
-func towsum(n) {
-    int arr[10] = {1,2,3,4,5,6,7,8,9};
-    return {1,2};
+// Keep the earliest index for each number. Check before inserting so an
+// element can never pair with itself.
+fn two_sum(values: &[Int], target: Int) -> Option<(usize, usize)> {
+    var seen = Map::new();
+    for (i, &value) in values.iter().enumerate() {
+        if let Some(needed) = target.checked_sub(value) {
+            if let Some(&j) = seen.get(&needed) {
+                return Some((j, i));
+            }
+        }
+        seen.entry(value).or_insert(i);
+    }
+    None
 }
 
-// Main function
-func main() {
-    // Print statements
-    print "Factorial of 5:";
-    print factorial(5);
+if let Some((a, b)) = two_sum(&[2, 7, 11, 15], 9) {
+    print(f"{a} {b}");
+}
 
-    // If statement
-    if (true) {
-        print "This is true!";
-    } else {
-        print "This is false!";
-    }
+test "distinct indices and duplicate keys" {
+    assert_eq!(two_sum(&[3], 6), None);
+    assert_eq!(two_sum(&[3, 3], 6), Some((0, 1)));
+    assert_eq!(two_sum(&[2, 2, 7], 9), Some((0, 2)));
+}
 
-    // While loop
-    var remaining = 2;
-    while (remaining > 0) {
-        print "Looping...";
-        remaining -= 1;
-        if (remaining == 0) {
-            break;
-        }
-    }
-
-    // For loop
-    for (var i = 0; i < 5; i = i + 1) {
-        print i;
-    }
+test "unrepresentable complements cannot match" {
+    assert_eq!(two_sum(&[1, Int::MIN, 0], Int::MIN), Some((1, 2)));
+    assert_eq!(two_sum(&[], 0), None);
 }

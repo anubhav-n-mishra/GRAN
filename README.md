@@ -1,4 +1,10 @@
-# GRAN 0.4
+# GRAN 0.4.1
+
+<img src="assets/gran-wordmark.png" alt="GRAN" width="420">
+
+[![Compiler and editor checks](https://github.com/anubhav-n-mishra/GRAN/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/anubhav-n-mishra/GRAN/actions/workflows/ci.yml)
+
+[Language reference](LANGUAGE_SYNTAX.md) · [Algorithms and data structures](docs/algorithms.md) · [VS Code](editors/vscode/README.md) · [Examples](examples) · [Contributing](CONTRIBUTING.md)
 
 Write console tools, web applications, desktop windows and reusable libraries in **`.gran`**. GRAN produces native binaries by default. Its compiler, command line, tests, GUI and packaging have no Python dependency.
 
@@ -9,6 +15,13 @@ print(join(&unique, " / "));
 ```
 
 ## Install once
+
+Clone the repository and enter its root directory.
+
+```sh
+git clone https://github.com/anubhav-n-mishra/GRAN.git
+cd GRAN
+```
 
 Install stable [Rust and Cargo](https://rustup.rs/) with a working native linker. From the GRAN checkout run the following command.
 
@@ -27,6 +40,18 @@ gran build hello --locked
 ```
 
 The build command prints the artifact path. For an update from a newer checkout, repeat the installation command. Remove a Cargo installation with `cargo uninstall gran-lang`. This repository supports local installation. No public registry publication is required.
+
+## Try a shortest path
+
+```sh
+gran run examples/routes.gran
+gran test tests/algorithms.gran --release
+gran api shortest_path
+```
+
+The first command prints `A -> C -> B -> D (6)`. The cheapest route takes three edges. The two-edge route through B costs 10. Change an edge weight in [routes.gran](examples/routes.gran) and run it again. The [algorithm guide](docs/algorithms.md) explains how to model directed edges, handle disconnected vertices and choose a collection.
+
+For editor support, install the [GRAN VS Code extension](editors/vscode/README.md). It provides syntax highlighting, comments, indentation and snippets. Use `gran check examples/routes.gran` for compiler diagnostics.
 
 ## Start an application
 

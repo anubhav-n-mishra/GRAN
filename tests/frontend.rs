@@ -19,6 +19,12 @@ fn delimiters_and_raw_literals() {
 }
 
 #[test]
+fn named_tests_use_single_separators() {
+    let out = compile("test.gran", r#"test "A, B: C!" {}"#, true, false).unwrap();
+    assert!(out.code.contains("fn test_1_a_b_c()"));
+}
+
+#[test]
 fn malformed_syntax() {
     for src in [
         "fn f(]",
@@ -26,6 +32,9 @@ fn malformed_syntax() {
         "/*",
         "print(\"x);",
         "class Test(a) {}",
+        "class Test<T:>(a: T) {}",
+        "class Test<T,,U>(a: T) {}",
+        "fn missing<T: Fn() -> Int(x: T) {}",
         "fn f() requires() {}",
         "fn f() ensures true {}",
         "fn main() {} print(1);",

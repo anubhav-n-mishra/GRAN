@@ -1,0 +1,116 @@
+use std::cmp::Reverse;
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum GraphError {
+    InvalidVertex(usize),
+    Cycle,
+}
+
+pub struct Graph {
+    edges: List<List<(usize, u64)>>,
+}
+
+impl Graph {
+    pub fn new(vertices: usize) -> Self {
+        Self { edges: list[list[]; vertices] }
+    }
+
+    fn validate(self, v: usize) -> Result<(), GraphError> {
+        if v < self.edges.len() { Ok(()) } else { Err(GraphError::InvalidVertex(v)) }
+    }
+
+    pub fn add_edge(mut self, from: usize, to: usize, weight: u64) -> Result<(), GraphError> {
+        self.validate(from)?;
+        self.validate(to)?;
+        self.edges[from].push((to, weight));
+        Ok(())
+    }
+
+    pub fn bfs(self, start: usize) -> Result<List<usize>, GraphError> {
+        self.validate(start)?;
+        var seen = list[false; self.edges.len()];
+        var order = list[];
+        var queue = Deque::from([start]);
+        seen[start] = true;
+        while let Some(v) = queue.pop_front() {
+            order.push(v);
+            for &(next, _) in &self.edges[v] {
+                if !seen[next] {
+                    seen[next] = true;
+                    queue.push_back(next);
+                }
+            }
+        }
+        Ok(order)
+    }
+
+    // Each frame holds the next outgoing edge to visit, just like recursive DFS.
+    pub fn dfs(self, start: usize) -> Result<List<usize>, GraphError> {
+        self.validate(start)?;
+        var seen = list[false; self.edges.len()];
+        var order = list[start];
+        var stack = list[self.edges[start].iter()];
+        seen[start] = true;
+        while let Some(edges) = stack.last_mut() {
+            if let Some(&(next, _)) = edges.next() {
+                if !seen[next] {
+                    seen[next] = true;
+                    order.push(next);
+                    stack.push(self.edges[next].iter());
+                }
+            } else {
+                stack.pop();
+            }
+        }
+        Ok(order)
+    }
+
+    pub fn topological_sort(self) -> Result<List<usize>, GraphError> {
+        var degree = list[0usize; self.edges.len()];
+        for &(to, _) in self.edges.iter().flatten() {
+            degree[to] += 1;
+        }
+        var ready: Deque<_> = (0..degree.len()).filter(|&v| degree[v] == 0).collect();
+        var order = list[];
+        while let Some(v) = ready.pop_front() {
+            order.push(v);
+            for &(next, _) in &self.edges[v] {
+                degree[next] -= 1;
+                if degree[next] == 0 { ready.push_back(next); }
+            }
+        }
+        if order.len() == self.edges.len() { Ok(order) } else { Err(GraphError::Cycle) }
+    }
+
+    // Dijkstra. Widen costs so a path of multiple u64 edges cannot wrap.
+    pub fn shortest_path(self, start: usize, end: usize) -> Result<Option<(u128, List<usize>)>, GraphError> {
+        self.validate(start)?;
+        self.validate(end)?;
+        var distances = list[u128::MAX; self.edges.len()];
+        var previous = list[start; self.edges.len()];
+        var heap = Heap::from([Reverse((0u128, start))]);
+        distances[start] = 0;
+        while let Some(Reverse((cost, v))) = heap.pop() {
+            if cost != distances[v] { continue; }
+            if v == end {
+                var path = list[v];
+                var cursor = v;
+                while cursor != start {
+                    cursor = previous[cursor];
+                    path.push(cursor);
+                }
+                path.reverse();
+                return Ok(Some((cost, path)));
+            }
+            for &(next, weight) in &self.edges[v] {
+                let candidate = cost + u128::from(weight);
+                if candidate < distances[next] {
+                    distances[next] = candidate;
+                    previous[next] = v;
+                    heap.push(Reverse((candidate, next)));
+                }
+            }
+        }
+        Ok(None)
+    }
+}

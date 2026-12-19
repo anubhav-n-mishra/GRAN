@@ -1,0 +1,125 @@
+{
+  "name": "GRAN",
+  "scopeName": "source.gran",
+  "patterns": [
+    {
+      "include": "#block"
+    },
+    {
+      "name": "comment.line.double-slash.gran",
+      "match": "//.*$"
+    },
+    {
+      "name": "string.quoted.double.raw.gran",
+      "begin": "\\b[bc]?r(#*)\"",
+      "end": "\"\\1"
+    },
+    {
+      "name": "string.quoted.double.interpolated.gran",
+      "begin": "\\bf\"",
+      "end": "\"",
+      "patterns": [
+        {
+          "include": "#escape"
+        },
+        {
+          "name": "constant.character.escape.gran",
+          "match": "\\{\\{|\\}\\}"
+        },
+        {
+          "name": "variable.other.interpolation.gran",
+          "match": "\\{[^{}]*\\}"
+        }
+      ]
+    },
+    {
+      "name": "string.quoted.double.gran",
+      "begin": "[bc]?\"",
+      "end": "\"",
+      "patterns": [
+        {
+          "include": "#escape"
+        }
+      ]
+    },
+    {
+      "name": "string.quoted.single.gran",
+      "match": "b?'(?:\\\\(?:u\\{[0-9a-fA-F_]+\\}|x[\\da-fA-F]{2}|.)|[^'\\\\])'"
+    },
+    {
+      "name": "entity.name.label.gran",
+      "match": "'[a-zA-Z_]\\w*"
+    },
+    {
+      "match": "\\b(fn|func)\\s+([\\p{L}_]\\w*)",
+      "captures": {
+        "1": {
+          "name": "storage.type.function.gran"
+        },
+        "2": {
+          "name": "entity.name.function.gran"
+        }
+      }
+    },
+    {
+      "name": "storage.type.gran",
+      "match": "\\b(?:class|interface|struct|enum|trait|type|impl|let|var|const|static|test|fn|func)\\b"
+    },
+    {
+      "name": "storage.modifier.gran",
+      "match": "\\b(?:pub|private|mut|async|move|ref|dyn|unsafe)\\b"
+    },
+    {
+      "name": "keyword.control.gran",
+      "match": "\\b(?:if|else|for|while|in|match|loop|break|continue|return|await|mod|use|as|where|requires|ensures)\\b"
+    },
+    {
+      "name": "constant.language.gran",
+      "match": "\\b(?:true|false|None|Some|Ok|Err)\\b"
+    },
+    {
+      "name": "variable.language.gran",
+      "match": "\\b(?:self|Self|super|crate|result)\\b"
+    },
+    {
+      "name": "support.type.gran",
+      "match": "\\b(?:Int|Float|Bool|Text|List|Set|Map|Deque|Heap|OrderedSet|OrderedMap|LinkedList|Option|Result|AppResult|usize|isize|[ui](?:8|16|32|64|128)|f32|f64|bool|str|char)\\b"
+    },
+    {
+      "name": "support.function.gran",
+      "match": "\\b(?:print|screenit|input|old|text|args|list|split|join|words)\\b"
+    },
+    {
+      "name": "constant.numeric.gran",
+      "match": "\\b(?:0[xX][a-fA-F0-9_]+|0b[01_]+|0o[0-7_]+|\\d[\\d_]*(?:\\.\\d[\\d_]*)?(?:[Ee][-+]?\\d+)?)(?:[iuf](?:size|8|16|32|64|128))?\\b"
+    },
+    {
+      "name": "entity.name.type.gran",
+      "match": "\\b[A-Z]\\w*\\b"
+    },
+    {
+      "name": "entity.name.function.gran",
+      "match": "\\b[\\p{L}_]\\w*(?=!?\\s*\\()"
+    },
+    {
+      "name": "keyword.operator.gran",
+      "match": "::|->|=>|\\.\\.=|\\.\\.|[+*/%=!&|<>?^~-]+"
+    }
+  ],
+  "repository": {
+    "block": {
+      "name": "comment.block.gran",
+      "begin": "/\\*",
+      "end": "\\*/",
+      "patterns": [
+        {
+          "include": "#block"
+        }
+      ]
+    },
+    "escape": {
+      "name": "constant.character.escape.gran",
+      "match": "\\\\."
+    }
+  }
+}

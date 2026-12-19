@@ -4,6 +4,26 @@ permissions:
   contents: read
 
 jobs:
+  editor:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: editors/vscode
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "24"
+      - run: npm ci --ignore-scripts
+      - run: npm test
+      - run: npx --yes @vscode/vsce@3.9.2 package --no-dependencies --out gran-language.vsix
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gran-vscode
+          path: editors/vscode/gran-language.vsix
+          if-no-files-found: error
+
   compiler:
     strategy:
       fail-fast: false

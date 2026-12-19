@@ -1,0 +1,96 @@
+pub struct DisjointSet {
+    parent: List<usize>,
+    size: List<usize>,
+    components: usize,
+}
+
+impl DisjointSet {
+    pub fn new(n: usize) -> Self {
+        Self { parent: (0..n).collect(), size: list[1; n], components: n }
+    }
+
+    pub fn components(self) -> usize {
+        self.components
+    }
+
+    // Path halving shortens each search without recursion.
+    pub fn find(mut self, mut i: usize) -> Option<usize> {
+        self.parent.get(i)?;
+        while self.parent[i] != i {
+            self.parent[i] = self.parent[self.parent[i]];
+            i = self.parent[i];
+        }
+        Some(i)
+    }
+
+    pub fn union(mut self, left: usize, right: usize) -> Option<Bool> {
+        var a = self.find(left)?;
+        var b = self.find(right)?;
+        if a == b { return Some(false); }
+        if self.size[a] < self.size[b] {
+            std::mem::swap(&mut a, &mut b);
+        }
+        self.parent[b] = a;
+        self.size[a] += self.size[b];
+        self.components -= 1;
+        Some(true)
+    }
+
+    pub fn component_size(mut self, i: usize) -> Option<usize> {
+        let root = self.find(i)?;
+        Some(self.size[root])
+    }
+}
+
+// Leaves occupy the second half. combine must be associative with a two-sided identity.
+pub struct SegmentTree<T, F> {
+    nodes: List<T>,
+    identity: T,
+    combine: F,
+}
+
+impl<T: Clone, F: Fn(&T, &T) -> T> SegmentTree<T, F> {
+    pub fn new(values: &[T], identity: T, combine: F) -> Self {
+        let n = values.len();
+        var nodes = list[identity.clone(); n];
+        nodes.extend_from_slice(values);
+        for i in (1..n).rev() {
+            nodes[i] = combine(&nodes[2 * i], &nodes[2 * i + 1]);
+        }
+        Self { nodes, identity, combine }
+    }
+
+    pub fn update(mut self, index: usize, value: T) -> Bool {
+        let n = self.nodes.len() / 2;
+        if index >= n { return false; }
+        var i = n + index;
+        self.nodes[i] = value;
+        while i > 1 {
+            i /= 2;
+            self.nodes[i] = (self.combine)(&self.nodes[2 * i], &self.nodes[2 * i + 1]);
+        }
+        true
+    }
+
+    pub fn query(self, start: usize, end: usize) -> Option<T> {
+        let n = self.nodes.len() / 2;
+        if start > end || end > n { return None; }
+        var lo = n + start;
+        var hi = n + end;
+        var left = self.identity.clone();
+        var right = self.identity.clone();
+        while lo < hi {
+            if lo % 2 == 1 {
+                left = (self.combine)(&left, &self.nodes[lo]);
+                lo += 1;
+            }
+            if hi % 2 == 1 {
+                hi -= 1;
+                right = (self.combine)(&self.nodes[hi], &right);
+            }
+            lo /= 2;
+            hi /= 2;
+        }
+        Some((self.combine)(&left, &right))
+    }
+}
