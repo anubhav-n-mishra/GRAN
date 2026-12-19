@@ -1,0 +1,277 @@
+use crate::corecheck::{Hir, Node, Step};
+use crate::coreparse::{Source, Ty, Value};
+use crate::syntax::{Checked, Error};
+use std::fmt::Write as _;
+use std::path::Path;
+
+pub fn binding(name: &str, args: &[Ty]) -> Option<Ty> {
+    use Ty::{Bool, Int, String, Unit};
+    Some(match (name, args) {
+        ("ui::get" | "ui::join", [String, String]) => String,
+        ("ui::trim", [String]) | ("ui::str", [Int]) | ("ui::path", []) => String,
+        ("ui::number", [String, Int]) => Int,
+        ("ui::put", [String, Int])
+        | ("ui::set" | "ui::button" | "ui::link", [String, String])
+        | ("ui::check", [String, String, Bool])
+        | ("ui::form", [String, String, String])
+        | ("ui::title" | "ui::heading" | "ui::text" | "ui::group" | "ui::navigate", [String])
+        | ("ui::end", []) => Unit,
+        _ => return None,
+    })
+}
+
+fn quote(value: &str) -> String {
+    ::json::stringify(value).replace('<', "\\u003c")
+}
+
+fn operation(name: &str, ty: Ty, n: usize) -> Checked<String> {
+    if let Some(method) = name.strip_prefix("ui::") {
+        return Ok(format!("ui.{method}(...a)"));
+    }
+    let expression = match name {
+        "[]" => "allocate(a)",
+        "len" => "BigInt(a[0].length ?? a[0].size)",
+        "index" => "index(...a)",
+        "append" => "allocate([...a[0],a[1]])",
+        "set" => "allocate(new Set(a[0]),a[0].length+1)",
+        "insert" => "allocate(new Set(a[0]).add(a[1]),a[0].size+2)",
+        "contains" => "a[0].has(a[1])",
+        "!" => "!a[0]",
+        "==" => "a[0]===a[1]",
+        "!=" => "a[0]!==a[1]",
+        "<" | "<=" | ">" | ">=" => return Ok(format!("a[0]{name}a[1]")),
+        "+" | "-" | "*" | "/" | "%" => {
+            let expr = if n == 1 {
+                "-a[0]".to_owned()
+            } else {
+                format!("a[0]{name}a[1]")
+            };
+            return Ok(match ty {
+                Ty::F32 => format!("Math.fround({expr})"),
+                Ty::F64 => expr,
+                _ if matches!(name, "/" | "%") => format!("divide(a[0],a[1],{})", name == "%"),
+                _ => format!("checked({expr},'{ty:?}')"),
+            });
+        }
+        _ => return Err(Error::new("unknown JavaScript operation")),
+    };
+    Ok(expression.into())
+}
+
+struct Emitter {
+    code: String,
+    browser: bool,
+    interactive: bool,
+    positions: Vec<(usize, usize)>,
+    line: usize,
+}
+
+impl Emitter {
+    fn write_line(&mut self, line: &str) {
+        self.code.push_str(line);
+        self.code.push('\n');
+        self.line += 1;
+    }
+
+    fn nodes(&mut self, body: &[Node], all: &[Hir]) -> Checked<()> {
+        for Node(pos, _, step) in body {
+            self.positions.push((self.line, *pos));
+            self.write_line("tick();");
+            let line = match step {
+                Step::Constant(value) => {
+                    let raw = match value {
+                        Value::Int(v) => format!("{v}n"),
+                        Value::Byte(v) => format!("{v}n"),
+                        Value::UInt(v) => format!("{v}n"),
+                        Value::Bool(v) => v.to_string(),
+                        Value::Unit => "undefined".into(),
+                        Value::String(v) => quote(v),
+                        Value::F32(v) => format!("{:?}", f64::from(*v)),
+                        Value::F64(v) => format!("{v:?}"),
+                        _ => return Err(Error::new("unsupported JavaScript literal")),
+                    };
+                    format!("s.push({raw});")
+                }
+                Step::Load(i) => format!("s.push(locals[{i}]);"),
+                Step::Store(i) => format!("locals[{i}]=s.pop();"),
+                Step::Discard => "s.pop();".into(),
+                Step::Call(i) => format!("s.push(f{i}(take({})));", all[*i].params),
+                Step::Return => "depth--; return s.pop();".into(),
+                Step::Print(t) => format!("s.push(output(s.pop(),'{t:?}'));"),
+                Step::Pack => "s.push(allocate(locals));".into(),
+                Step::Field(_, i) => format!("s.push(s.pop()[{i}]);"),
+                Step::Wrap(ok) => format!("s.push(allocate([{ok},s.pop()],2));"),
+                Step::IsOk => "s.push(s.pop()[0]);".into(),
+                Step::Extract(ok) => format!("s.push(extract(s.pop(),{ok}));"),
+                Step::Op(op, n, input) => {
+                    self.browser |= op.starts_with("ui::");
+                    self.interactive |=
+                        matches!(op.as_str(), "ui::check" | "ui::button" | "ui::form");
+                    let expr = operation(op, *input, *n)?;
+                    format!("{{const a=take({n}); s.push({expr});}}")
+                }
+                Step::Branch(yes, no) => {
+                    self.write_line("if(s.pop()){");
+                    self.nodes(yes, all)?;
+                    self.write_line("tick(); } else {");
+                    self.nodes(no, all)?;
+                    "}".into()
+                }
+                Step::Loop(test, body) => {
+                    self.write_line("while(true){");
+                    self.nodes(test, all)?;
+                    self.write_line("tick(); if(!s.pop()) break;");
+                    self.nodes(body, all)?;
+                    "tick(); }".into()
+                }
+            };
+            self.positions.push((self.line, *pos));
+            self.write_line(&line)
+        }
+        Ok(())
+    }
+}
+
+pub fn emit(src: &Source, all: &[Hir], html: bool) -> Checked<String> {
+    let mut js = Emitter {
+        code: String::new(),
+        browser: false,
+        interactive: false,
+        positions: vec![],
+        line: 0,
+    };
+    for (index, f) in all.iter().enumerate() {
+        js.write_line(&format!("function f{index}(locals){{"));
+        js.write_line("if(++depth>128)throw Error('call depth exceeds 128');");
+        js.write_line("const s=[], take=n=>s.splice(s.length-n,n);");
+        js.nodes(&f.body, all)?;
+        js.write_line("}");
+    }
+    let main = all.iter().position(|f| f.name == "main").unwrap();
+    let mut code = String::from("(()=>{\n'use strict';\n");
+    code.push_str(crate::assets::asset("core.js"));
+    code.push('\n');
+    if js.browser {
+        let update = all.iter().position(|f| f.name == "update");
+        if let Some(i) = update {
+            let f = &all[i];
+            if f.result != Ty::Unit || f.params != 2 || f.slots[..2] != [Ty::String, Ty::String] {
+                return Err(src.err(f.pos, "expected fn update(action: String, value: String)"));
+            }
+        } else if js.interactive {
+            return Err(src.err(
+                0,
+                "interactive UI requires fn update(action: String, value: String)",
+            ));
+        }
+        code.push_str("let ui;\n");
+        code.push_str(crate::assets::asset("browser.js"));
+        let callback = update.map_or("()=>{}".to_owned(), |i| {
+            format!("(action,value)=>f{i}([action,value])")
+        });
+        js.write_line(&format!("mount(()=>f{main}([]),{callback});"));
+    } else {
+        js.write_line(&format!("reset(); f{main}([]);"));
+    }
+    code.push('\n');
+    let offset = code.lines().count();
+    code.push_str(&js.code);
+    code.push_str("})();\n");
+    code.push_str(&source_map(src, offset, &js.positions));
+    if !html {
+        return Ok(code);
+    }
+    let path = Path::new(src.file).with_extension("css");
+    let css = if path.try_exists()? {
+        std::fs::read_to_string(path)?
+    } else {
+        String::new()
+    };
+    if css.to_ascii_lowercase().contains("</style") {
+        return Err(Error::new("unexpected closing style tag in stylesheet"));
+    }
+    Ok(format!(
+        "<!doctype html><html lang=\"en\"><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>GRAN</title><style>{css}</style><body><script>\n{code}\n</script></body></html>"
+    ))
+}
+
+pub fn save(path: &str, code: &str) -> Checked<()> {
+    use std::io::Write;
+    let mut file = std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(path)
+        .map_err(|e| Error::new(format!("cannot create '{path}': {e}")))?;
+    file.write_all(code.as_bytes())?;
+    Ok(())
+}
+
+const ALPHABET: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+fn vlq(out: &mut String, delta: i64) {
+    let mut bits = (delta.unsigned_abs() << 1) | u64::from(delta < 0);
+    loop {
+        let mut digit = bits & 31;
+        bits >>= 5;
+        if bits != 0 {
+            digit |= 32
+        }
+        out.push(ALPHABET[digit as usize] as char);
+        if bits == 0 {
+            break;
+        }
+    }
+}
+fn source_map(src: &Source, offset: usize, positions: &[(usize, usize)]) -> String {
+    let mut paths = vec![src.file];
+    let mut starts = vec![0];
+    for (start, path) in &src.files {
+        paths.push(path);
+        starts.push(*start)
+    }
+    let mut lines = vec![0];
+    for (i, _) in src.text.match_indices('\n') {
+        lines.push(i + 1)
+    }
+    let mut mappings = String::new();
+    let mut last = [0i64; 3];
+    let mut generated = 0;
+    for &(line, pos) in positions {
+        let file = starts.partition_point(|v| *v <= pos) - 1;
+        let row = lines.partition_point(|v| *v <= pos) - 1;
+        let first = lines.partition_point(|v| *v < starts[file]);
+        let col = src.text[lines[row]..pos].encode_utf16().count();
+        while generated < offset + line {
+            mappings.push(';');
+            generated += 1
+        }
+        mappings.push('A');
+        for (i, value) in [file, row - first, col].into_iter().enumerate() {
+            vlq(&mut mappings, value as i64 - last[i]);
+            last[i] = value as i64;
+        }
+    }
+    let sources: Vec<_> = paths
+        .iter()
+        .map(|p| {
+            Path::new(p)
+                .file_name()
+                .unwrap()
+                .to_string_lossy()
+                .to_string()
+        })
+        .collect();
+    let content: Vec<_> = starts
+        .iter()
+        .enumerate()
+        .map(|(i, start)| &src.text[*start..starts.get(i + 1).map_or(src.text.len(), |n| n - 1)])
+        .collect();
+    let map = ::json::object! {
+        version: 3, sources: sources, sourcesContent: content, names: [], mappings: mappings
+    }
+    .dump();
+    let mut out = String::from("//# sourceMappingURL=data:application/json;charset=utf-8,");
+    for b in map.bytes() {
+        write!(out, "%{b:02X}").unwrap()
+    }
+    out
+}

@@ -1,6 +1,6 @@
 # Contributing to GRAN
 
-Install Rust 1.89 or newer and a native linker. On Windows, use the Visual Studio C++ build tools for the MSVC target. Run these checks from the repository root.
+Install Rust 1.89 or newer along with Node.js 24 for JavaScript comparisons and a native linker. On Windows, use the Visual Studio C++ build tools for the MSVC target. Run these checks from the repository root.
 
 ```sh
 cargo fmt --check

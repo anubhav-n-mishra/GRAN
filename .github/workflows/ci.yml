@@ -38,7 +38,6 @@ jobs:
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-node@v6
-        if: matrix.target == 'wasm'
         with:
           node-version: "24"
       - run: rustup default stable
@@ -49,6 +48,11 @@ jobs:
       - run: cargo clippy --all-targets --locked -- -D warnings
       - run: cargo install --path . --locked
       - run: gran --version
+      - if: runner.os == 'Linux' && matrix.target == 'native'
+        run: |
+          npm install --prefix target/browser-test --ignore-scripts playwright-core@1.66.1
+          gran build --web examples/core_daymark.gran -o target/browser-test/daymark.html
+          NODE_PATH="$PWD/target/browser-test/node_modules" CHROME="$(command -v google-chrome)" node tests/browser.cjs target/browser-test/daymark.html
       - run: cargo test --locked --release
       - run: gran check examples/site --json --locked
       - if: matrix.target == 'native'

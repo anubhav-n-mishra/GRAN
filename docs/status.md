@@ -4,7 +4,7 @@ Local working tree on the 0.4.1 preview line. [Milestone gates](../ROADMAP.md) a
 
 | State | Evidence or boundary |
 |---|---|
-| Implemented and verified locally | Core 3 source through reference execution and Linux x86-64 native binaries, five inspection commands, schema 1 checks and diagnostics. Private Cargo install on Linux x64 under WSL. Thirteen generated modules matched across compiler generations. |
+| Implemented and verified locally | Core 3 source through reference execution and Linux x86-64 native binaries, six inspection commands, schema 1 checks and diagnostics. Private Cargo install on Linux x64 under WSL. Fourteen generated modules matched across compiler generations. |
 | Experimental | [Core 3](specification/core3.md) is opt-in. The reference ISA and dumps may change. Preview projects still use Rust and Cargo. |
 | Implemented but unverified here | New compiler execution on Windows and macOS, hosted CI and package distribution. |
 | In progress | Conformance coverage for the overlap between the two language paths. Tests compare arithmetic, generics, records, imported functions, pattern matching, error paths and recursion. The broader Phase 3 roadmap still includes optional types and formatting. |
@@ -14,7 +14,7 @@ Local working tree on the 0.4.1 preview line. [Milestone gates](../ROADMAP.md) a
 
 ## Phase 4 services
 
-The native application host now supports async routes, timers, spawned tasks and SQLite transactions. [The REST example](services.md) passed live CRUD, rollback, concurrent write and restart tests under Linux. Native and WASI web adapters share named path matching. Core 3 continues to target computational programs. HTTP clients, middleware chains and services in the independent Core backend remain open.
+The native application host now supports async routes, timers, spawned tasks and SQLite transactions. [The REST example](services.md) passed live CRUD, rollback, concurrent write and restart tests under Linux. Native and WASI web adapters share named path matching. The experimental [JavaScript target](browser.md) also builds reactive Core applications. Daymark passed interaction checks in Chrome and Edge on Windows. HTTP clients, middleware chains and services in the independent Core backend remain open.
 
 ## Reproduce
 

@@ -1,0 +1,75 @@
+fn task(i: Int) -> String {
+    match i {
+        0 => { return ui::get("0", "Sketch the home screen"); },
+        1 => { return ui::get("1", "Review the color palette"); },
+        2 => { return ui::get("2", "Share a prototype with the team"); },
+        _ => { return ui::get(ui::str(i), ""); }
+    }
+}
+
+fn update(action: String, value: String) {
+    if action == "add" {
+        let count = ui::number("count", 3);
+        ui::set(ui::str(count), value);
+        ui::put("count", count + 1);
+        if ui::path() == "/done" {
+            ui::navigate("/");
+        }
+    } else {
+        ui::set(action, value);
+    }
+}
+
+fn visible(path: String, done: Bool) -> Bool {
+    if path == "/active" { return !done; }
+    if path == "/done" { return done; }
+    return path == "/";
+}
+
+fn row(i: Int, label: String, done: Bool) {
+    ui::group("task");
+    ui::check(label, ui::join("done", ui::str(i)), done);
+    ui::button("Remove", ui::str(i));
+    ui::end();
+}
+
+fn main() {
+    ui::title("Daymark | Daily planner");
+    ui::group("brand");
+    ui::text("✳  Daymark");
+    ui::end();
+    ui::heading("Today’s plan");
+    ui::form("Add a task", "Add task", "add");
+    ui::group("filters");
+    ui::link("All", "/");
+    ui::link("Active", "/active");
+    ui::link("Completed", "/done");
+    ui::end();
+    let path = ui::path();
+    let count = ui::number("count", 3);
+    var i: Int = 0;
+    var pending: Int = 0;
+    var shown: Int = 0;
+    while i < count {
+        let label = task(i);
+        if label != "" {
+            let done = ui::get(ui::join("done", ui::str(i)), "false") == "true";
+            if !done { pending += 1; }
+            if visible(path, done) {
+                row(i, label, done);
+                shown += 1;
+            }
+        }
+        i += 1;
+    }
+    if shown == 0 {
+        ui::group("empty");
+        ui::text("Nothing here yet. ");
+        ui::link("View all tasks", "/");
+        ui::end();
+    }
+    ui::group("footer");
+    ui::text(ui::join("Remaining  /  ", ui::str(pending)));
+    ui::text("Built with GRAN");
+    ui::end();
+}
