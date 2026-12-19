@@ -127,7 +127,7 @@ fn failures_before_effects() {
             "fn main(){} fn f()->Int{if true {return 1}}",
             "missing return",
         ),
-        ("fn main(){ let a:Float=1; }", "expected Int"),
+        ("fn main(){ let a:Float=1; }", "expected F64"),
         ("fn main(){print(1]}", "expected ')'"),
     ] {
         rejects(program, msg)

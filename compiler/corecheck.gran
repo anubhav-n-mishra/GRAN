@@ -1,5 +1,8 @@
-use crate::coreparse::{Action, Expr, Function, Kind, Source, Stmt, Ty, Value};
+use crate::coreparse::{
+    Action, Arm, Expr, Function, Kind, Pattern, Payload, Role, Source, Stmt, Ty, Value,
+};
 use crate::syntax::{Checked, Error};
+use std::cell::RefCell;
 use std::collections::HashMap;
 
 #[derive(Debug)]
@@ -21,6 +24,9 @@ pub enum Step {
     Call(usize),
     Print(Ty),
     Pack,
+    Wrap(bool),
+    IsOk,
+    Extract(bool),
     Field(usize, usize),
     Op(String, usize, Ty),
     Discard,
@@ -29,7 +35,32 @@ pub enum Step {
     Loop(Vec<Node>, Vec<Node>),
 }
 
+fn substitute(t: Ty, param: Ty) -> Ty {
+    match t {
+        Ty::Param => param,
+        Ty::Result(Payload::Param) => Ty::Result(Payload::from_ty(param).unwrap_or(Payload::Param)),
+        _ => t,
+    }
+}
+
+struct Instances(RefCell<Vec<(usize, Ty)>>);
+impl Instances {
+    fn get(&self, idx: usize, arg: Ty) -> Option<usize> {
+        let mut jobs = self.0.borrow_mut();
+        if let Some(i) = jobs.iter().position(|pair| *pair == (idx, arg)) {
+            return Some(i);
+        }
+        if jobs.len() >= 4096 {
+            return None;
+        }
+        jobs.push((idx, arg));
+        Some(jobs.len() - 1)
+    }
+}
+
 struct Checker<'a> {
+    jobs: &'a Instances,
+    param: Ty,
     src: &'a Source<'a>,
     functions: &'a [Function],
     ids: &'a HashMap<String, usize>,
@@ -44,12 +75,89 @@ pub fn check(src: &Source, functions: &[Function]) -> Result<Vec<Hir>, Vec<Error
     for (i, f) in functions.iter().enumerate() {
         if matches!(
             f.name.rsplit("::").next(),
-            Some("len" | "append" | "index" | "set" | "contains" | "insert")
+            Some("len" | "append" | "index" | "set" | "contains" | "insert" | "Ok" | "Err")
         ) {
             return Err(vec![src.err(f.pos, "reserved collection function")]);
         }
         if ids.insert(f.name.clone(), i).is_some() {
             return Err(vec![src.err(f.pos, "duplicate function")]);
+        }
+    }
+    let jobs = Instances(RefCell::new(vec![]));
+    let mut implementations = std::collections::HashSet::new();
+    for (idx, f) in functions.iter().enumerate() {
+        match &f.role {
+            Role::Required(contract) => {
+                if f.params.first().map(|p| p.2) != Some(Ty::Param) {
+                    return Err(vec![
+                        src.err(f.pos, "interface method requires a Self receiver"),
+                    ]);
+                }
+                if ids.contains_key(contract) {
+                    return Err(vec![src.err(f.pos, "interface conflicts with declaration")]);
+                }
+                continue;
+            }
+            Role::Impl(contract) => {
+                let (target, method) = f.name.split_once("::").unwrap();
+                let record = ids
+                    .get(target)
+                    .map(|i| &functions[*i])
+                    .filter(|r| r.record)
+                    .ok_or_else(|| vec![src.err(f.pos, "implementation requires a struct")])?;
+                let required = ids
+                    .get(&format!("{contract}::{method}"))
+                    .map(|i| &functions[*i])
+                    .filter(|r| matches!(&r.role,Role::Required(c) if c==contract))
+                    .ok_or_else(|| vec![src.err(f.pos, "unknown interface method")])?;
+                if f.params.iter().map(|p| p.2).ne(required
+                    .params
+                    .iter()
+                    .map(|p| substitute(p.2, record.result)))
+                    || f.result != substitute(required.result, record.result)
+                {
+                    return Err(vec![
+                        src.err(f.pos, "method signature does not match interface"),
+                    ]);
+                }
+                if implementations.insert((target, contract)) {
+                    for req in functions
+                        .iter()
+                        .filter(|r| matches!(&r.role,Role::Required(c) if c==contract))
+                    {
+                        let name = format!("{target}::{}", req.name.split_once("::").unwrap().1);
+                        if !ids.get(&name).is_some_and(
+                            |i| matches!(&functions[*i].role,Role::Impl(c) if c==contract),
+                        ) {
+                            return Err(vec![
+                                src.err(f.pos, &format!("missing interface method {name}")),
+                            ]);
+                        }
+                    }
+                }
+            }
+            Role::Normal => {}
+        }
+        if let Some((_, bound)) = &f.generic {
+            if !f
+                .params
+                .iter()
+                .any(|p| matches!(p.2, Ty::Param | Ty::Result(Payload::Param)))
+            {
+                return Err(vec![
+                    src.err(f.pos, "generic type must appear in parameters"),
+                ]);
+            }
+            if let Some(id) = bound
+                && !functions
+                    .iter()
+                    .any(|r| matches!(&r.role,Role::Required(c) if c==id))
+            {
+                return Err(vec![src.err(f.pos, "unknown interface bound")]);
+            }
+        } else {
+            jobs.get(idx, Ty::Unit)
+                .ok_or_else(|| vec![src.err(f.pos, "too many function instances")])?;
         }
     }
     let main = ids
@@ -63,37 +171,49 @@ pub fn check(src: &Source, functions: &[Function]) -> Result<Vec<Hir>, Vec<Error
     }
     let mut out = vec![];
     let mut errors = vec![];
-    for f in functions {
+    let mut cursor = 0;
+    loop {
+        let next = jobs.0.borrow().get(cursor).copied();
+        let Some((index, param)) = next else { break };
+        cursor += 1;
+        let f = &functions[index];
+        let result = substitute(f.result, param);
         let checked = (|| -> Checked<Hir> {
             let mut c = Checker {
+                jobs: &jobs,
+                param,
                 src,
                 functions,
                 ids: &ids,
                 scopes: vec![HashMap::new()],
                 slots: vec![],
-                result: f.result,
+                result,
                 module: f.name.split_once("::").map(|(module, _)| module),
             };
             for (pos, id, ty) in &f.params {
-                c.bind(*pos, id, *ty, false)?;
+                c.bind(*pos, id, substitute(*ty, param), false)?;
             }
             let (mut body, returns) = c.block(&f.body, false)?;
             if f.record {
                 body.push(Node(f.pos, f.result, Step::Pack));
                 body.push(Node(f.pos, Ty::Unit, Step::Return));
             } else if !returns {
-                if f.result != Ty::Unit {
+                if result != Ty::Unit {
                     return Err(src.err(f.pos, "missing return on some paths"));
                 }
                 body.push(Node(f.pos, Ty::Unit, Step::Constant(Value::Unit)));
                 body.push(Node(f.pos, Ty::Unit, Step::Return));
             }
             Ok(Hir {
-                name: f.name.clone(),
+                name: if f.generic.is_some() {
+                    format!("{}<{param:?}>", f.name)
+                } else {
+                    f.name.clone()
+                },
                 pos: f.pos,
                 params: f.params.len(),
                 slots: c.slots,
-                result: f.result,
+                result,
                 body,
             })
         })();
@@ -118,6 +238,9 @@ pub fn operator(op: &str, args: &[Ty]) -> Option<Ty> {
     use Ty::{Bool, Int};
     match (op, args) {
         ("!", [Bool]) => Some(Bool),
+        ("-", [a @ (Ty::F32 | Ty::F64)]) => Some(*a),
+        ("+" | "-" | "*" | "/", [a, b]) if a == b && matches!(a, Ty::F32 | Ty::F64) => Some(*a),
+        ("<" | ">" | "<=" | ">=", [a, b]) if a == b && matches!(a, Ty::F32 | Ty::F64) => Some(Bool),
         ("-", [Int]) | ("+" | "-" | "*" | "/" | "%", [Int, Int]) => Some(Int),
         ("<" | ">" | "<=" | ">=", [Int, Int]) => Some(Bool),
         ("+" | "-" | "*" | "/" | "%", [a, b]) if a == b && matches!(a, Ty::Byte | Ty::UInt) => {
@@ -131,7 +254,9 @@ pub fn operator(op: &str, args: &[Ty]) -> Option<Ty> {
         ("contains", [Ty::Set, Int]) => Some(Bool),
         ("len", [Ty::List | Ty::Set]) | ("index", [Ty::List, Int]) => Some(Int),
         ("append", [Ty::List, Int]) => Some(Ty::List),
-        ("==" | "!=", [a, b]) if a == b && !matches!(a, Ty::List | Ty::Set | Ty::Record(_)) => {
+        ("==" | "!=", [a, b])
+            if a == b && !matches!(a, Ty::List | Ty::Set | Ty::Record(_) | Ty::Result(_)) =>
+        {
             Some(Bool)
         }
         _ => None,
@@ -168,6 +293,15 @@ impl Checker<'_> {
         Ok(())
     }
     fn expr(&self, e: &Expr, out: &mut Vec<Node>, depth: usize) -> Checked<Ty> {
+        self.expr_hint(e, out, depth, None)
+    }
+    fn expr_hint(
+        &self,
+        e: &Expr,
+        out: &mut Vec<Node>,
+        depth: usize,
+        hint: Option<Ty>,
+    ) -> Checked<Ty> {
         let pos = e.0;
         if depth > 64 {
             return Err(self.src.err(pos, "expression tree exceeds 64 levels"));
@@ -193,14 +327,41 @@ impl Checker<'_> {
                     .iter()
                     .position(|(_, id, _)| id == name)
                     .ok_or_else(|| self.src.err(pos, &format!("unknown field '{name}'")))?;
-                (decl.params[field].2, Step::Field(index, field))
+                let constructor = self
+                    .jobs
+                    .get(index, Ty::Unit)
+                    .ok_or_else(|| self.src.err(pos, "too many function instances"))?;
+                (decl.params[field].2, Step::Field(constructor, field))
+            }
+            Kind::Call(id, args) if id == "Ok" || id == "Err" => {
+                if args.len() != 1 {
+                    return Err(self.src.err(pos, "Ok and Err take one payload"));
+                }
+                let value = self.expr(&args[0], out, depth + 1)?;
+                if id == "Ok" {
+                    let payload = Payload::from_ty(value)
+                        .ok_or_else(|| self.src.err(pos, "cannot nest Result"))?;
+                    (Ty::Result(payload), Step::Wrap(true))
+                } else {
+                    self.expect(pos, Ty::String, value)?;
+                    let target = hint.unwrap_or(self.result);
+                    if !matches!(target, Ty::Result(_)) {
+                        return Err(self
+                            .src
+                            .err(pos, "Err needs a Result return type or binding annotation"));
+                    }
+                    (target, Step::Wrap(false))
+                }
             }
             Kind::Call(id, args) if id == "print" => {
                 if args.len() != 1 {
                     return Err(self.src.err(pos, "print expects one scalar"));
                 }
                 let t = self.expr(&args[0], out, depth + 1)?;
-                if matches!(t, Ty::Unit | Ty::List | Ty::Set | Ty::Record(_)) {
+                if matches!(
+                    t,
+                    Ty::Unit | Ty::List | Ty::Set | Ty::Record(_) | Ty::Result(_)
+                ) {
                     return Err(self.src.err(pos, "print expects one scalar"));
                 }
                 (Ty::Unit, Step::Print(t))
@@ -228,7 +389,23 @@ impl Checker<'_> {
                     ),
                 )
             }
-            Kind::Call(id, args) => {
+            Kind::Call(name, args) => {
+                let types = args
+                    .iter()
+                    .map(|a| self.expr(a, out, depth + 1))
+                    .collect::<Checked<Vec<_>>>()?;
+                let qualified;
+                let id = if let Some(method) = name.strip_prefix('.') {
+                    let record = self
+                        .functions
+                        .iter()
+                        .find(|f| f.record && Some(&f.result) == types.first())
+                        .ok_or_else(|| self.src.err(pos, "method requires a struct receiver"))?;
+                    qualified = format!("{}::{method}", record.name);
+                    &qualified
+                } else {
+                    name
+                };
                 let index = *self
                     .module
                     .and_then(|m| self.ids.get(&format!("{m}::{id}")))
@@ -240,10 +417,49 @@ impl Checker<'_> {
                         .src
                         .err(pos, &format!("{id} expects {} arguments", f.params.len())));
                 }
-                for (a, (_, _, expected)) in args.iter().zip(&f.params) {
-                    self.expect(a.0, *expected, self.expr(a, out, depth + 1)?)?
+                if matches!(f.role, Role::Required(_)) {
+                    return Err(self
+                        .src
+                        .err(pos, "call interface method through a concrete receiver"));
                 }
-                (f.result, Step::Call(index))
+                let arg = if let Some((_, bound)) = &f.generic {
+                    let arg = f
+                        .params
+                        .iter()
+                        .zip(&types)
+                        .find_map(|(p, t)| match (p.2, t) {
+                            (Ty::Param, ty) => Some(*ty),
+                            (Ty::Result(Payload::Param), Ty::Result(payload)) => Some(payload.ty()),
+                            _ => None,
+                        })
+                        .ok_or_else(|| {
+                            self.src
+                                .err(pos, "cannot infer type parameter from arguments")
+                        })?;
+                    if matches!(arg, Ty::Result(_)) {
+                        return Err(self.src.err(pos, "a Result cannot be a type argument"));
+                    }
+                    if let Some(bound) = bound
+                        && !self.functions.iter().any(|m| {
+                            matches!(&m.role,Role::Impl(c) if c==bound) && m.params[0].2 == arg
+                        })
+                    {
+                        return Err(self
+                            .src
+                            .err(pos, &format!("{arg:?} does not implement {bound}")));
+                    }
+                    arg
+                } else {
+                    Ty::Unit
+                };
+                for ((a, (_, _, expected)), actual) in args.iter().zip(&f.params).zip(types) {
+                    self.expect(a.0, substitute(*expected, arg), actual)?
+                }
+                let instance = self
+                    .jobs
+                    .get(index, arg)
+                    .ok_or_else(|| self.src.err(pos, "too many function instances"))?;
+                (substitute(f.result, arg), Step::Call(instance))
             }
             Kind::Op(op, args) => {
                 let types = args
@@ -260,6 +476,88 @@ impl Checker<'_> {
         out.push(Node(pos, ty, step));
         Ok(ty)
     }
+    // Spill the subject once so branch tests never repeat calls or side effects.
+    fn spill(&mut self, e: &Expr, out: &mut Vec<Node>) -> Checked<(Ty, usize)> {
+        let t = self.expr(e, out, 0)?;
+        let slot = self.slots.len();
+        self.slots.push(t);
+        out.push(Node(e.0, Ty::Unit, Step::Store(slot)));
+        Ok((t, slot))
+    }
+    fn cases(&mut self, e: &Expr, arms: &[Arm], out: &mut Vec<Node>) -> Checked<bool> {
+        let (t, slot) = self.spill(e, out)?;
+        let mut covered = false;
+        let mut seen = Vec::new();
+        let mut all_return = true;
+        let mut chain = vec![];
+        for Arm(site, pattern, body) in arms {
+            let pos = *site;
+            if covered {
+                return Err(self.src.err(pos, "unreachable match arm"));
+            }
+            let mut test = vec![Node(pos, t, Step::Load(slot))];
+            let mut branch = vec![];
+            self.scopes.push(HashMap::new());
+            let key = match pattern {
+                Pattern::Any => {
+                    covered = true;
+                    None
+                }
+                Pattern::Variant(ok, name) => {
+                    let Ty::Result(payload) = t else {
+                        return Err(self.src.err(pos, "Ok and Err patterns require Result"));
+                    };
+                    test.push(Node(pos, Ty::Bool, Step::IsOk));
+                    if !ok {
+                        test.push(Node(pos, Ty::Bool, Step::Op("!".into(), 1, Ty::Bool)))
+                    }
+                    if name != "_" {
+                        let inner = if *ok { payload.ty() } else { Ty::String };
+                        let local = self.bind(pos, name, inner, false)?;
+                        branch.extend([
+                            Node(pos, t, Step::Load(slot)),
+                            Node(pos, inner, Step::Extract(*ok)),
+                            Node(pos, Ty::Unit, Step::Store(local)),
+                        ]);
+                    }
+                    Some(Value::Bool(*ok))
+                }
+                Pattern::Literal(v) => {
+                    self.expect(pos, t, v.ty())?;
+                    if matches!(t, Ty::F32 | Ty::F64) {
+                        return Err(self.src.err(pos, "floating-point patterns are unsupported"));
+                    }
+                    test.push(Node(pos, t, Step::Constant(v.clone())));
+                    test.push(Node(pos, Ty::Bool, Step::Op("==".into(), 2, t)));
+                    Some(v.clone())
+                }
+            };
+            if let Some(key) = key {
+                if seen.contains(&key) {
+                    return Err(self.src.err(pos, "duplicate match pattern"));
+                }
+                seen.push(key);
+                covered = matches!(t, Ty::Bool | Ty::Result(_)) && seen.len() == 2;
+            }
+            let (nodes, returns) = self.block(body, false)?;
+            branch.extend(nodes);
+            self.scopes.pop();
+            all_return &= returns;
+            chain.push((test, branch))
+        }
+        if !covered {
+            return Err(self
+                .src
+                .err(e.0, "non-exhaustive match, cover both variants or add _"));
+        }
+        let (_, mut tail) = chain.pop().unwrap();
+        for (mut test, branch) in chain.into_iter().rev() {
+            test.push(Node(e.0, Ty::Unit, Step::Branch(branch, tail)));
+            tail = test
+        }
+        out.extend(tail);
+        Ok(all_return)
+    }
     fn block(&mut self, stmts: &[Stmt], nested: bool) -> Checked<(Vec<Node>, bool)> {
         if nested {
             self.scopes.push(HashMap::new())
@@ -272,10 +570,48 @@ impl Checker<'_> {
                 return Err(self.src.err(pos, "unreachable statement"));
             }
             let step = match action {
-                Action::Bind(mutable, id, hint, e) => {
-                    let ty = self.expr(e, &mut out, 0)?;
+                Action::Match(e, arms) => {
+                    returns = self.cases(e, arms, &mut out)?;
+                    continue;
+                }
+                Action::Try(mutable, id, hint, e) => {
+                    let (t, slot) = self.spill(e, &mut out)?;
+                    let Ty::Result(payload) = t else {
+                        return Err(self.src.err(pos, "? requires Result"));
+                    };
+                    if !matches!(self.result, Ty::Result(_)) {
+                        return Err(self.src.err(pos, "? requires a Result return type"));
+                    }
+                    let inner = payload.ty();
                     if let Some(expected) = hint {
-                        self.expect(e.0, *expected, ty)?
+                        self.expect(pos, substitute(*expected, self.param), inner)?
+                    }
+                    out.extend([
+                        Node(pos, t, Step::Load(slot)),
+                        Node(pos, Ty::Bool, Step::IsOk),
+                    ]);
+                    let pass = vec![
+                        Node(pos, t, Step::Load(slot)),
+                        Node(pos, inner, Step::Extract(true)),
+                        Node(
+                            pos,
+                            Ty::Unit,
+                            Step::Store(self.bind(pos, id, inner, *mutable)?),
+                        ),
+                    ];
+                    let fail = vec![
+                        Node(pos, t, Step::Load(slot)),
+                        Node(pos, Ty::String, Step::Extract(false)),
+                        Node(pos, self.result, Step::Wrap(false)),
+                        Node(pos, Ty::Unit, Step::Return),
+                    ];
+                    Step::Branch(pass, fail)
+                }
+                Action::Bind(mutable, id, hint, e) => {
+                    let ty =
+                        self.expr_hint(e, &mut out, 0, hint.map(|t| substitute(t, self.param)))?;
+                    if let Some(expected) = hint {
+                        self.expect(e.0, substitute(*expected, self.param), ty)?
                     }
                     Step::Store(self.bind(pos, id, ty, *mutable)?)
                 }
@@ -287,11 +623,19 @@ impl Checker<'_> {
                             "cannot assign to immutable binding, declare it with var",
                         ));
                     }
-                    self.expect(e.0, self.slots[slot], self.expr(e, &mut out, 0)?)?;
+                    self.expect(
+                        e.0,
+                        self.slots[slot],
+                        self.expr_hint(e, &mut out, 0, Some(self.slots[slot]))?,
+                    )?;
                     Step::Store(slot)
                 }
                 Action::Eval(e) => {
-                    self.expr(e, &mut out, 0)?;
+                    if matches!(self.expr(e, &mut out, 0)?, Ty::Result(_)) {
+                        return Err(self
+                            .src
+                            .err(pos, "unhandled Result, use match or bind with ?"));
+                    }
                     Step::Discard
                 }
                 Action::Return(e) => {

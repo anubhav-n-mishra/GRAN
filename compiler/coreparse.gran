@@ -4,6 +4,7 @@ use std::io::Read;
 pub struct Source<'a> {
     pub file: &'a str,
     pub text: String,
+    pub files: Vec<(usize, String)>,
 }
 impl<'a> Source<'a> {
     pub fn read(file: &'a str) -> Checked<Self> {
@@ -14,32 +15,107 @@ impl<'a> Source<'a> {
         if text.len() > 65536 {
             return Err(Error::new("reference source exceeds 64 KiB"));
         }
-        Ok(Self { file, text })
+        Ok(Self {
+            file,
+            text,
+            files: vec![],
+        })
     }
     pub fn err(&self, pos: usize, msg: &str) -> Error {
-        located(self.file, &self.text, pos, msg)
+        let idx = self.files.partition_point(|(start, _)| *start <= pos);
+        let (start, file) = if idx == 0 {
+            (0, self.file)
+        } else {
+            let (start, path) = &self.files[idx - 1];
+            (*start, path.as_str())
+        };
+        let end = self
+            .files
+            .get(idx)
+            .map_or(self.text.len(), |(next, _)| next - 1);
+        located(file, &self.text[start..end], pos - start, msg)
     }
     pub fn tokens(&self) -> Checked<Vec<Token>> {
         let mut tokens = tokenize(self.file, &self.text)?;
         combine(&mut tokens);
         Ok(tokens)
     }
+    pub fn load_modules(&mut self, tokens: &mut [Token]) -> Checked<()> {
+        use std::path::Path;
+        fn shift(tokens: &mut [Token], base: usize) {
+            for t in tokens {
+                t.start += base;
+                t.end += base;
+                shift(&mut t.inner, base);
+            }
+        }
+        let entry = Path::new(self.file).canonicalize()?;
+        let parent = entry
+            .parent()
+            .ok_or_else(|| Error::new("missing source directory"))?;
+        let mut seen = std::collections::HashSet::from([entry.clone()]);
+        for i in 0..tokens.len().saturating_sub(2) {
+            if at(tokens, i) != "mod" || !tokens[i + 1].name() || at(tokens, i + 2) != ";" {
+                continue;
+            }
+            let name = &tokens[i + 1].word;
+            let pos = tokens[i].start;
+            let path = parent.join(format!("{name}.gran"));
+            let real = path
+                .canonicalize()
+                .map_err(|e| self.err(pos, &format!("cannot load module '{name}': {e}")))?;
+            if real.parent() != Some(parent) || !real.is_file() {
+                return Err(self.err(pos, "module must be a sibling file"));
+            }
+            if !seen.insert(real) {
+                return Err(self.err(pos, "duplicate or cyclic module"));
+            }
+            let file = path.to_string_lossy();
+            let child = Source::read(&file)
+                .map_err(|e| self.err(pos, &format!("cannot load {name}: {}", e.message)))?;
+            if self.text.len() + 1 + child.text.len() > 65536 {
+                return Err(self.err(pos, "module graph exceeds 64 KiB"));
+            }
+            let mut inner = child.tokens()?;
+            if let Some(t) = inner.iter().find(|t| t.word == "mod") {
+                return Err(child.err(t.start, "nested or cyclic module imports are unsupported"));
+            }
+            self.text.push('\n');
+            let base = self.text.len();
+            self.files.push((base, file.to_string()));
+            self.text.push_str(&child.text);
+            shift(&mut inner, base);
+            tokens[i + 2].word = "{".into();
+            tokens[i + 2].inner = inner;
+        }
+        Ok(())
+    }
     pub fn parse(&self, tokens: &[Token]) -> Result<Vec<Function>, Vec<Error>> {
-        self.items(tokens, tokens, "")
+        self.items(tokens, tokens, "", Role::Normal)
     }
     fn items(
         &self,
         tokens: &[Token],
         root: &[Token],
         module: &str,
+        role: Role,
     ) -> Result<Vec<Function>, Vec<Error>> {
         let mut modules = std::collections::HashSet::new();
+        let mut interfaces = std::collections::HashSet::new();
         let mut p = Parser {
+            param: None,
             root,
             src: self,
             t: tokens,
             i: 0,
-            end: self.text.len(),
+            end: if let Some(last) = tokens.last() {
+                self.files
+                    .iter()
+                    .find(|(start, _)| *start > last.end)
+                    .map_or(self.text.len(), |(start, _)| start - 1)
+            } else {
+                0
+            },
         };
         let mut out = vec![];
         let mut errors = vec![];
@@ -47,13 +123,39 @@ impl<'a> Source<'a> {
             let start = p.i;
             let parsed = (|| -> Checked<Option<Function>> {
                 let pos = p.pos();
+                p.param = None;
+                if module.is_empty() && matches!(p.word(), "interface" | "impl") {
+                    let required = p.eat("interface");
+                    if !required {
+                        p.need("impl")?;
+                    }
+                    let contract = p.name()?;
+                    if required && !interfaces.insert(contract.clone()) {
+                        return Err(self.err(pos, "duplicate interface"));
+                    }
+                    let (namespace, kind) = if required {
+                        (contract.clone(), Role::Required(contract))
+                    } else {
+                        p.need("for")?;
+                        (p.name()?, Role::Impl(contract))
+                    };
+                    let group = p.group("{")?;
+                    if group.done() {
+                        return Err(self.err(pos, "empty interface or implementation"));
+                    }
+                    match self.items(group.t, root, &namespace, kind) {
+                        Ok(items) => out.extend(items),
+                        Err(mut problems) => errors.append(&mut problems),
+                    }
+                    return Ok(None);
+                }
                 if module.is_empty() && p.eat("mod") {
                     let id = p.name()?;
                     if !modules.insert(id.clone()) {
                         return Err(self.err(pos, "duplicate module"));
                     }
                     let body = p.group("{")?;
-                    match self.items(body.t, root, &id) {
+                    match self.items(body.t, root, &id, Role::Normal) {
                         Ok(items) => out.extend(items),
                         Err(mut problems) => errors.append(&mut problems),
                     }
@@ -66,6 +168,18 @@ impl<'a> Source<'a> {
                 let mut name = p.name()?;
                 if !module.is_empty() {
                     name = format!("{module}::{name}")
+                }
+                let generic = if !record && matches!(role, Role::Normal) && p.eat("<") {
+                    let id = p.name()?;
+                    let bound = if p.eat(":") { Some(p.name()?) } else { None };
+                    p.need(">")?;
+                    p.param = Some(id.clone());
+                    Some((id, bound))
+                } else {
+                    None
+                };
+                if matches!(role, Role::Required(_)) {
+                    p.param = Some("Self".into())
                 }
                 let mut args = p.group(if record { "{" } else { "(" })?;
                 let mut params = vec![];
@@ -88,8 +202,17 @@ impl<'a> Source<'a> {
                 } else {
                     Ty::Unit
                 };
-                let body = if record { vec![] } else { p.block(0)? };
+                let body = if record {
+                    vec![]
+                } else if matches!(role, Role::Required(_)) {
+                    p.need(";")?;
+                    vec![]
+                } else {
+                    p.block(0)?
+                };
                 Ok(Some(Function {
+                    generic,
+                    role: role.clone(),
                     record,
                     pos,
                     name,
@@ -133,7 +256,9 @@ fn combine(tokens: &mut Vec<Token>) {
         }
         // A closing generic bracket followed by assignment is two tokens.
         let list_end = matches!(out.as_slice(),[..,a,b,c,d] if matches!(a.word.as_str(),"List"|"Set") && b.word=="<" && c.word=="Int" && d.word==">");
-        if !list_end
+        let result_end = matches!(out.as_slice(),[..,a,b,_,c,d,e] if a.word=="Result"&&b.word=="<"&&c.word==","&&d.word=="String"&&e.word==">");
+        if !result_end
+            && !list_end
             && let Some(prev) = out.last_mut()
             && t.word == "="
             && prev.end == t.start
@@ -151,18 +276,75 @@ fn combine(tokens: &mut Vec<Token>) {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Ty {
     Int,
+    F32,
+    F64,
     UInt,
     Byte,
     List,
     Set,
     Record(usize),
+    Param,
+    Result(Payload),
     Bool,
     String,
     Unit,
 }
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Payload {
+    Param,
+    Int,
+    UInt,
+    Byte,
+    F32,
+    F64,
+    Bool,
+    String,
+    Unit,
+    List,
+    Set,
+    Record(usize),
+}
+impl Payload {
+    pub fn from_ty(t: Ty) -> Option<Self> {
+        Some(match t {
+            Ty::Param => Self::Param,
+            Ty::Int => Self::Int,
+            Ty::UInt => Self::UInt,
+            Ty::Byte => Self::Byte,
+            Ty::F32 => Self::F32,
+            Ty::F64 => Self::F64,
+            Ty::Bool => Self::Bool,
+            Ty::String => Self::String,
+            Ty::Unit => Self::Unit,
+            Ty::List => Self::List,
+            Ty::Set => Self::Set,
+            Ty::Record(i) => Self::Record(i),
+            _ => return None,
+        })
+    }
+    pub fn ty(&self) -> Ty {
+        match self {
+            Self::Param => Ty::Param,
+            Self::Int => Ty::Int,
+            Self::UInt => Ty::UInt,
+            Self::Byte => Ty::Byte,
+            Self::F32 => Ty::F32,
+            Self::F64 => Ty::F64,
+            Self::Bool => Ty::Bool,
+            Self::String => Ty::String,
+            Self::Unit => Ty::Unit,
+            Self::List => Ty::List,
+            Self::Set => Ty::Set,
+            Self::Record(i) => Ty::Record(*i),
+        }
+    }
+}
 #[derive(Debug, Clone, PartialEq)]
 pub enum Value {
+    Outcome(Payload, bool, std::rc::Rc<Value>),
     Int(i64),
+    F32(f32),
+    F64(f64),
     UInt(u64),
     Byte(u8),
     List(std::rc::Rc<[i64]>),
@@ -176,6 +358,9 @@ impl Value {
     pub fn ty(&self) -> Ty {
         match self {
             Self::Int(_) => Ty::Int,
+            Self::Outcome(t, _, _) => Ty::Result(*t),
+            Self::F32(_) => Ty::F32,
+            Self::F64(_) => Ty::F64,
             Self::UInt(_) => Ty::UInt,
             Self::Byte(_) => Ty::Byte,
             Self::List(_) => Ty::List,
@@ -190,6 +375,8 @@ impl Value {
 
 #[derive(Debug)]
 pub struct Function {
+    pub role: Role,
+    pub generic: Option<(String, Option<String>)>,
     pub record: bool,
     pub pos: usize,
     pub name: String,
@@ -199,8 +386,16 @@ pub struct Function {
 }
 #[derive(Debug)]
 pub struct Stmt(pub usize, pub Action);
+#[derive(Debug, Clone)]
+pub enum Role {
+    Normal,
+    Required(String),
+    Impl(String),
+}
 #[derive(Debug)]
 pub enum Action {
+    Match(Expr, Vec<Arm>),
+    Try(bool, String, Option<Ty>, Expr),
     Bind(bool, String, Option<Ty>, Expr),
     Set(String, Expr),
     Eval(Expr),
@@ -210,6 +405,14 @@ pub enum Action {
 }
 #[derive(Debug)]
 pub struct Expr(pub usize, pub Kind);
+#[derive(Debug)]
+pub struct Arm(pub usize, pub Pattern, pub Vec<Stmt>);
+#[derive(Debug)]
+pub enum Pattern {
+    Any,
+    Literal(Value),
+    Variant(bool, String),
+}
 #[derive(Debug)]
 pub enum Kind {
     Literal(Value),
@@ -232,6 +435,7 @@ impl Expr {
 }
 
 struct Parser<'a> {
+    param: Option<String>,
     root: &'a [Token],
     src: &'a Source<'a>,
     t: &'a [Token],
@@ -275,6 +479,7 @@ impl<'a> Parser<'a> {
         let t = self.need(w)?;
         Ok(Self {
             src: self.src,
+            param: self.param.clone(),
             root: self.root,
             t: &t.inner,
             i: 0,
@@ -295,6 +500,13 @@ impl<'a> Parser<'a> {
                     | "true"
                     | "false"
                     | "Int"
+                    | "F32"
+                    | "F64"
+                    | "Float"
+                    | "interface"
+                    | "impl"
+                    | "match"
+                    | "Result"
                     | "mod"
                     | "struct"
                     | "UInt"
@@ -314,7 +526,24 @@ impl<'a> Parser<'a> {
     }
     fn ty(&mut self) -> Checked<Ty> {
         let ty = match self.word() {
+            t if self.param.as_deref() == Some(t) => Ty::Param,
             "Int" => Ty::Int,
+            "Result" => {
+                self.i += 1;
+                self.need("<")?;
+                if self.word() == "Result" {
+                    return Err(self.err("nested Result is unsupported"));
+                }
+                let ty = self.ty()?;
+                let payload = Payload::from_ty(ty)
+                    .ok_or_else(|| self.err("expected concrete Result payload"))?;
+                self.need(",")?;
+                self.need("String")?;
+                self.need(">")?;
+                return Ok(Ty::Result(payload));
+            }
+            "F32" => Ty::F32,
+            "Float" | "F64" => Ty::F64,
             "UInt" => Ty::UInt,
             "Byte" => Ty::Byte,
             "List" | "Set" => {
@@ -352,7 +581,52 @@ impl<'a> Parser<'a> {
         let mut out = vec![];
         while !b.done() {
             let pos = b.pos();
-            let action = if b.eat("while") {
+            let action = if b.eat("match") {
+                let subject = b.expr(0, d)?;
+                let mut arms = b.group("{")?;
+                let mut cases = vec![];
+                while !arms.done() {
+                    if cases.len() >= 16 {
+                        return Err(arms.err("match exceeds 16 arms"));
+                    }
+                    let at = arms.pos();
+                    let pattern = if arms.eat("_") {
+                        Pattern::Any
+                    } else if matches!(arms.word(), "Ok" | "Err") {
+                        let ok = arms.word() == "Ok";
+                        arms.i += 1;
+                        let mut binding = arms.group("(")?;
+                        let id = binding.name()?;
+                        binding.finish()?;
+                        Pattern::Variant(ok, id)
+                    } else {
+                        let value = arms.expr(5, d + 1)?;
+                        match value.1 {
+                            Kind::Literal(v) => Pattern::Literal(v),
+                            Kind::Op(op, items)
+                                if op == "-"
+                                    && matches!(items[0].1, Kind::Literal(Value::Int(_))) =>
+                            {
+                                let Kind::Literal(Value::Int(n)) = items[0].1 else {
+                                    unreachable!()
+                                };
+                                Pattern::Literal(Value::Int(-n))
+                            }
+                            _ => {
+                                return Err(self
+                                    .src
+                                    .err(at, "expected literal, Ok, Err or _ pattern"));
+                            }
+                        }
+                    };
+                    arms.need("=>")?;
+                    cases.push(Arm(at, pattern, arms.block(d + 1)?));
+                    if !arms.done() {
+                        arms.need(",")?;
+                    }
+                }
+                Action::Match(subject, cases)
+            } else if b.eat("while") {
                 Action::While(b.expr(0, d)?, b.block(d + 1)?)
             } else if b.eat("if") {
                 let cond = b.expr(0, d)?;
@@ -369,7 +643,12 @@ impl<'a> Parser<'a> {
                     let id = b.name()?;
                     let ty = if b.eat(":") { Some(b.ty()?) } else { None };
                     b.need("=")?;
-                    Action::Bind(mutable, id, ty, b.expr(0, d)?)
+                    let value = b.expr(0, d)?;
+                    if b.eat("?") {
+                        Action::Try(mutable, id, ty, value)
+                    } else {
+                        Action::Bind(mutable, id, ty, value)
+                    }
                 } else if b.eat("return") {
                     Action::Return(if b.done() || b.word() == ";" {
                         None
@@ -440,7 +719,43 @@ impl<'a> Parser<'a> {
             self.i += 1;
             Expr(start, Kind::Literal(Value::String(s.into())))
         } else if w.starts_with(|c: char| c.is_ascii_digit()) {
-            let v = if let Some(raw) = w.strip_suffix("u8") {
+            let mut w = w;
+            if at(self.t, self.i + 1) == "."
+                && at(self.t, self.i + 2).starts_with(|c: char| c.is_ascii_digit())
+                && self.t[self.i].end == self.t[self.i + 1].start
+                && self.t[self.i + 1].end == self.t[self.i + 2].start
+            {
+                self.i += 2;
+                w.push('.');
+                w.push_str(self.word());
+            }
+            if w.ends_with(['e', 'E'])
+                && matches!(at(self.t, self.i + 1), "+" | "-")
+                && at(self.t, self.i + 2).starts_with(|c: char| c.is_ascii_digit())
+                && self.t[self.i].end == self.t[self.i + 1].start
+                && self.t[self.i + 1].end == self.t[self.i + 2].start
+            {
+                w.push_str(at(self.t, self.i + 1));
+                self.i += 2;
+                w.push_str(self.word());
+            }
+            let v = if let Some(raw) = w.strip_suffix("f32") {
+                Value::F32(
+                    raw.parse::<f32>()
+                        .ok()
+                        .filter(|v| v.is_finite())
+                        .ok_or_else(|| self.err("invalid or overflowing F32 literal"))?,
+                )
+            } else if w.contains(['.', 'e', 'E']) || w.ends_with("f64") {
+                Value::F64(
+                    w.strip_suffix("f64")
+                        .unwrap_or(&w)
+                        .parse::<f64>()
+                        .ok()
+                        .filter(|v| v.is_finite())
+                        .ok_or_else(|| self.err("invalid or overflowing F64 literal"))?,
+                )
+            } else if let Some(raw) = w.strip_suffix("u8") {
                 Value::Byte(
                     raw.parse()
                         .map_err(|_| self.err("Byte must be in 0..255"))?,
@@ -488,7 +803,23 @@ impl<'a> Parser<'a> {
         while matches!(self.word(), "." | "[") {
             let pos = self.pos();
             left = if self.eat(".") {
-                Expr(pos, Kind::Field(Box::new(left), self.name()?))
+                let field = self.name()?;
+                if self.word() == "(" {
+                    let mut p = self.group("(")?;
+                    let mut args = vec![left];
+                    if !p.done() {
+                        loop {
+                            args.push(p.expr(0, d + 1)?);
+                            if !p.eat(",") {
+                                break;
+                            }
+                        }
+                    }
+                    p.finish()?;
+                    Expr(pos, Kind::Call(format!(".{field}"), args))
+                } else {
+                    Expr(pos, Kind::Field(Box::new(left), field))
+                }
             } else {
                 let mut index = self.group("[")?;
                 let sub = index.expr(0, d + 1)?;
@@ -534,6 +865,7 @@ fn precedence_snapshot_and_compound_tokens() {
     let src = Source {
         file: "memory",
         text: "fn main(){1+2*3}".into(),
+        files: vec![],
     };
     let tokens = src.tokens().unwrap();
     let ast = src.parse(&tokens).unwrap();
@@ -544,6 +876,7 @@ fn precedence_snapshot_and_compound_tokens() {
     let src = Source {
         file: "memory",
         text: "π<=2 /* comment */ >= += + =".into(),
+        files: vec![],
     };
     let tokens = src.tokens().unwrap();
     assert_eq!(

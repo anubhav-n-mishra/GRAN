@@ -66,6 +66,28 @@ fn verify(f: &Hir, all: &[Hir], code: &[Instr]) -> Result<(), usize> {
                         }
                         None
                     }
+                    Step::Wrap(ok) => {
+                        let Ty::Result(payload) = *ty else {
+                            return Err(pos);
+                        };
+                        let expected = if *ok { payload.ty() } else { Ty::String };
+                        if stack.pop() != Some(expected) {
+                            return Err(pos);
+                        }
+                        Some(*ty)
+                    }
+                    Step::IsOk => {
+                        if !matches!(stack.pop(), Some(Ty::Result(_))) {
+                            return Err(pos);
+                        }
+                        Some(Ty::Bool)
+                    }
+                    Step::Extract(ok) => {
+                        let Some(Ty::Result(payload)) = stack.pop() else {
+                            return Err(pos);
+                        };
+                        Some(if *ok { payload.ty() } else { Ty::String })
+                    }
                     Step::Pack => {
                         if f.result != Ty::Record(f.pos) || f.params != f.slots.len() {
                             return Err(pos);
@@ -84,7 +106,10 @@ fn verify(f: &Hir, all: &[Hir], code: &[Instr]) -> Result<(), usize> {
                     }
                     Step::Print(input) => {
                         if stack.pop() != Some(*input)
-                            || matches!(input, Ty::Unit | Ty::List | Ty::Set | Ty::Record(_))
+                            || matches!(
+                                input,
+                                Ty::Unit | Ty::List | Ty::Set | Ty::Record(_) | Ty::Result(_)
+                            )
                         {
                             return Err(pos);
                         }
@@ -187,12 +212,59 @@ fn unsigned(op: &str, a: u64, b: u64, byte: bool) -> Result<Value, &'static str>
     }
 }
 
+fn float_text(v: f64, precision: usize) -> String {
+    if !v.is_finite() {
+        return v.to_string();
+    }
+    let raw = format!("{v:.precision$e}");
+    let (mantissa, exp) = raw.split_once('e').unwrap();
+    let mantissa = mantissa.trim_end_matches('0').trim_end_matches('.');
+    let exp: i32 = exp.parse().unwrap();
+    if !(-4..=precision as i32).contains(&exp) {
+        return format!("{mantissa}e{exp}");
+    }
+    let places = (precision as i32 - exp) as usize;
+    let fixed = format!("{v:.places$}");
+    if places == 0 {
+        fixed
+    } else {
+        fixed.trim_end_matches('0').trim_end_matches('.').into()
+    }
+}
 fn calc(op: &str, args: &[Value]) -> Result<Value, &'static str> {
     use Value::{Bool, Int};
     let n = match (op, args) {
         ("!", [Bool(b)]) => return Ok(Bool(!b)),
+        ("-", [Value::F32(a)]) => return Ok(Value::F32(-a)),
+        ("-", [Value::F64(a)]) => return Ok(Value::F64(-a)),
         ("==", [a, b]) => return Ok(Bool(a == b)),
         ("!=", [a, b]) => return Ok(Bool(a != b)),
+        (_, [Value::F32(a), Value::F32(b)]) => {
+            return Ok(match op {
+                "+" => Value::F32(a + b),
+                "-" => Value::F32(a - b),
+                "*" => Value::F32(a * b),
+                "/" => Value::F32(a / b),
+                "<" => Bool(a < b),
+                ">" => Bool(a > b),
+                "<=" => Bool(a <= b),
+                ">=" => Bool(a >= b),
+                _ => return Err("invalid float operation"),
+            });
+        }
+        (_, [Value::F64(a), Value::F64(b)]) => {
+            return Ok(match op {
+                "+" => Value::F64(a + b),
+                "-" => Value::F64(a - b),
+                "*" => Value::F64(a * b),
+                "/" => Value::F64(a / b),
+                "<" => Bool(a < b),
+                ">" => Bool(a > b),
+                "<=" => Bool(a <= b),
+                ">=" => Bool(a >= b),
+                _ => return Err("invalid float operation"),
+            });
+        }
         ("[]", values) => {
             return Ok(Value::List(
                 values
@@ -284,7 +356,7 @@ fn execute(
                     frame.pc = *to
                 }
             }
-            Instr::Do(Node(pos, _, step)) => {
+            Instr::Do(Node(pos, ty, step)) => {
                 let err = |msg: &str| src.err(*pos, msg);
                 match step {
                     Step::Constant(v) => stack.push(v.clone()),
@@ -296,6 +368,31 @@ fn execute(
                     Step::Store(slot) => frame.locals[*slot] = stack.pop(),
                     Step::Discard => {
                         stack.pop();
+                    }
+                    Step::Wrap(ok) => {
+                        let Ty::Result(payload) = *ty else {
+                            return Err(err("invalid Result type"));
+                        };
+                        words = words
+                            .checked_sub(2)
+                            .ok_or_else(|| err("aggregate budget exhausted"))?;
+                        let v = stack.pop().unwrap();
+                        stack.push(Value::Outcome(payload, *ok, std::rc::Rc::new(v)))
+                    }
+                    Step::IsOk => {
+                        let Some(Value::Outcome(_, ok, _)) = stack.pop() else {
+                            return Err(err("invalid Result"));
+                        };
+                        stack.push(Value::Bool(ok))
+                    }
+                    Step::Extract(expected) => {
+                        let Some(Value::Outcome(_, ok, value)) = stack.pop() else {
+                            return Err(err("invalid Result"));
+                        };
+                        if ok != *expected {
+                            return Err(err("invalid Result variant"));
+                        }
+                        stack.push((*value).clone())
                     }
                     Step::Pack => {
                         words = words
@@ -338,6 +435,8 @@ fn execute(
                     Step::Print(_) => {
                         let line = match stack.pop().unwrap() {
                             Value::Int(v) => v.to_string(),
+                            Value::F32(v) => float_text(v.into(), 8),
+                            Value::F64(v) => float_text(v, 16),
                             Value::Bool(v) => v.to_string(),
                             Value::String(v) => v.to_string(),
                             Value::UInt(v) => v.to_string(),
@@ -401,8 +500,10 @@ pub fn drive(
     diags: &mut Vec<::json::JsonValue>,
     dest: Option<&str>,
 ) -> Checked<i32> {
-    let src = Source::read(file).map_err(|e| report(vec![e], "G1000", diags))?;
-    let tokens = src.tokens().map_err(|e| report(vec![e], "G1001", diags))?;
+    let mut src = Source::read(file).map_err(|e| report(vec![e], "G1000", diags))?;
+    let mut tokens = src.tokens().map_err(|e| report(vec![e], "G1001", diags))?;
+    src.load_modules(&mut tokens)
+        .map_err(|e| report(vec![e], "G1001", diags))?;
     let mut out = std::io::stdout().lock();
     if mode == "tokens" {
         writeln!(out, "{tokens:#?}")?;

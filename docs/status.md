@@ -4,11 +4,11 @@ Local working tree on the 0.4.1 preview line. [Milestone gates](../ROADMAP.md) a
 
 | State | Evidence or boundary |
 |---|---|
-| Implemented and verified locally | Core 2 source through reference execution and Linux x86-64 native binaries, five inspection commands, schema 1 checks and diagnostics. Private Cargo install on Linux x64 under WSL. Thirteen generated modules matched across compiler generations. |
-| Experimental | [Core 2](specification/core2.md) is opt-in. The reference ISA and dumps may change. Preview projects still use Rust and Cargo. |
+| Implemented and verified locally | Core 3 source through reference execution and Linux x86-64 native binaries, five inspection commands, schema 1 checks and diagnostics. Private Cargo install on Linux x64 under WSL. Thirteen generated modules matched across compiler generations. |
+| Experimental | [Core 3](specification/core3.md) is opt-in. The reference ISA and dumps may change. Preview projects still use Rust and Cargo. |
 | Implemented but unverified here | New compiler execution on Windows and macOS, hosted CI and package distribution. |
-| In progress | Conformance coverage for the overlap between the two language paths. Arithmetic and recursive fixtures provide initial differential evidence. |
-| Planned | Additional native architectures, floating point, file modules, editor partial trees, warning levels, interpolation, broader fuzzing, browser and application gates. |
+| In progress | Conformance coverage for the overlap between the two language paths. Tests compare arithmetic, generics, records, imported functions, pattern matching, error paths and recursion. The broader Phase 3 roadmap still includes optional types and formatting. |
+| Planned | Additional native architectures, generic records, nested imports, richer patterns, editor partial trees, warning levels, interpolation, broader fuzzing, browser and application gates. |
 | Blocked locally | Windows GNU compiler build passed. Local Application Control prevented running the resulting executable. MSVC link.exe is absent. |
 | Deprecated | No command or syntax deprecated by this experiment. |
 
@@ -26,6 +26,6 @@ GRAN_TARGET=native cargo test --release --locked
 GRAN_TARGET=wasm cargo test --release --locked
 ~~~
 
-The local suites cover two compiler unit tests, five shared front-end tests, fifteen preview integration tests and six reference integration tests and five Core 2 integration tests per x86-64 Linux or Windows run. The target variable selects the preview application backend. Reference execution stays on the host. Bootstrap separately runs three embedded tests. Windows checks used Rust 1.100.1. The VS Code grammar suite runs with npm test in editors/vscode.
+The local suites cover two compiler unit tests, five shared front-end tests, fifteen preview integration tests, six reference integration tests and twelve Core integration tests per x86-64 Linux or Windows run. The target variable selects the preview application backend. Reference execution stays on the host. Bootstrap separately runs three embedded tests. Windows checks used Rust 1.100.1. The VS Code grammar suite runs with npm test in editors/vscode.
 
 Review [compiler internals](internals/core.md) and [threats](architecture/foundation.md) before extending the implementation. Existing [release evidence](verification.md) describes earlier revisions.

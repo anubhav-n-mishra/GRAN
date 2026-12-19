@@ -8,7 +8,7 @@ target/core-tools/bin/gran check --reference examples/core_trace.gran --json
 target/core-tools/bin/gran run --reference examples/core_trace.gran
 ~~~
 
-On Windows use target/core-tools/bin/gran.exe. Alternatively use cargo run --release --locked -- in place of gran. The reference path reads a single source file and ignores project manifests. It never launches Cargo to execute the application. A normal build still uses [the preview compiler](../architecture.md).
+On Windows use target/core-tools/bin/gran.exe. Alternatively use cargo run --release --locked -- in place of gran. The reference path reads the entry file and its declared sibling modules and ignores project manifests. It never launches Cargo to execute the application. A normal build still uses [the preview compiler](../architecture.md).
 
 ## Worked trace
 

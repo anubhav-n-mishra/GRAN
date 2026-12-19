@@ -83,7 +83,7 @@
     },
     {
       "name": "support.type.gran",
-      "match": "\\b(?:Int|Float|Bool|Text|List|Set|Map|Deque|Heap|OrderedSet|OrderedMap|LinkedList|Option|Result|AppResult|usize|isize|[ui](?:8|16|32|64|128)|f32|f64|bool|str|char)\\b"
+      "match": "\\b(?:Int|UInt|Byte|F32|F64|Float|Bool|String|Unit|Text|List|Set|Map|Deque|Heap|OrderedSet|OrderedMap|LinkedList|Option|Result|AppResult|usize|isize|[ui](?:8|16|32|64|128)|f32|f64|bool|str|char)\\b"
     },
     {
       "name": "support.function.gran",
@@ -91,7 +91,7 @@
     },
     {
       "name": "constant.numeric.gran",
-      "match": "\\b(?:0[xX][a-fA-F0-9_]+|0b[01_]+|0o[0-7_]+|\\d[\\d_]*(?:\\.\\d[\\d_]*)?(?:[Ee][-+]?\\d+)?)(?:[iuf](?:size|8|16|32|64|128))?\\b"
+      "match": "\\b(?:0[xX][a-fA-F0-9_]+|0b[01_]+|0o[0-7_]+|\\d[\\d_]*(?:\\.\\d[\\d_]*)?(?:[Ee][-+]?\\d+)?)(?:u|[iuf](?:size|8|16|32|64|128))?\\b"
     },
     {
       "name": "entity.name.type.gran",
