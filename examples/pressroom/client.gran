@@ -1,0 +1,53 @@
+fn submit(copies: Int) {
+    let order = Order(copies, ui::get("color", "false") == "true");
+    if valid(order) {
+        ui::set("message", "Calculating…");
+        ui::post(order, "/api/quote", "quote");
+    } else {
+        ui::set("message", ui::join("Choose 1 to ", ui::join(ui::str(limit()), " copies")));
+    }
+}
+
+fn update(action: String, value: String) {
+    if action == "color" { ui::set("color", value); }
+    if action == "submit" {
+        match ui::int(value) {
+            Ok(n) => { submit(n); },
+            Err(message) => { ui::set("message", message); }
+        }
+    }
+    if action == "quote" {
+        match ui::decode(Quote(0, ""), value) {
+            Ok(q) => { ui::set("message", ui::join(q.service, ui::join("   /   $", ui::str(q.total)))); },
+            Err(message) => { ui::set("message", message); }
+        }
+    }
+    if action == "check" { ui::fetch("/api/stock", "stock"); }
+    if action == "stock" {
+        match ui::decode(Stock(0), value) {
+            Ok(s) => { ui::set("stock", ui::join(ui::str(s.available), " sheets available")); },
+            Err(message) => { ui::set("stock", message); }
+        }
+    }
+    if action == "quote:error" { ui::set("message", ui::join("Quote failed · ", value)); }
+    if action == "stock:error" { ui::set("stock", "Stock unavailable"); }
+}
+
+fn main() {
+    ui::title("Pressroom · Print quotes");
+    ui::group("brand");
+    ui::text("◩   PRESSROOM");
+    ui::end();
+    ui::heading("Poster prints");
+    ui::text(ui::join("A3   /   170 gsm matte   /   1–", ui::join(ui::str(limit()), " copies")));
+    ui::check("Print in full color", "color", ui::get("color", "false") == "true");
+    ui::form("Number of copies", "Get quote", "submit");
+    ui::group("result");
+    ui::text("LAST ESTIMATE");
+    ui::text(ui::get("message", "Enter a quantity"));
+    ui::end();
+    ui::group("stock");
+    ui::button("Check paper stock", "check");
+    ui::text(ui::get("stock", ""));
+    ui::end();
+}

@@ -1,0 +1,6 @@
+struct Quantity { count: Int }
+
+fn valid(item: Quantity) -> Bool {
+    if item.count < 1 { return false; }
+    return item.count <= 100;
+}

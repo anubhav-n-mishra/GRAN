@@ -1,0 +1,15 @@
+fn double(req: &web::Request) -> web::Response {
+    let item = match Quantity::read(req) {
+        Ok(item) => item,
+        Err(error) => return error,
+    };
+    let count = item.count;
+    if !valid(item) {
+        return web::json(422, r#"{"error":"invalid count"}"#);
+    }
+    Quantity { count: count * 2 }.reply(200)
+}
+
+fn main() -> AppResult {
+    client().post("/double", double).serve()
+}

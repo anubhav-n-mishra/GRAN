@@ -10,7 +10,7 @@ use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
 const USAGE: &str = r#"GRAN — native application compiler
-  gran new NAME [--console | --web | --desktop | --lib]
+  gran new NAME [--console | --web | --fullstack | --desktop | --lib]
   gran FILE.gran [-- args...]
   gran run [PATH] [-- args...]
   gran check [PATH] [--json]
@@ -90,7 +90,7 @@ fn parse(mut args: Vec<String>) -> Checked<Options> {
                 opts.action = "--help".into();
                 break;
             }
-            "--web" | "--desktop" | "--lib" | "--console"
+            "--web" | "--fullstack" | "--desktop" | "--lib" | "--console"
                 if opts.action == "new" && opts.kind.is_empty() =>
             {
                 opts.kind = arg[2..].into()

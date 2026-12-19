@@ -20,6 +20,7 @@ pub struct Project {
     pub root: PathBuf,
     pub name: String,
     pub web: bool,
+    fullstack: bool,
     pub asynchronous: bool,
     pub sqlite: bool,
     pub desktop: bool,
@@ -98,7 +99,7 @@ impl Project {
         let standalone = !manifest.is_file() || !matches!(&*file, "main.gran" | "lib.gran");
         let library = !standalone && file == "lib.gran";
         let mut dependencies = Vec::new();
-        let (mut web, mut desktop) = (false, false);
+        let (mut web, mut desktop, mut fullstack) = (false, false, false);
         let (mut asynchronous, mut sqlite) = (false, false);
         let (root, name) = if standalone {
             let stem = entry
@@ -154,6 +155,7 @@ impl Project {
                     }
                     for (key, flag) in [
                         ("web", &mut web),
+                        ("fullstack", &mut fullstack),
                         ("desktop", &mut desktop),
                         ("async", &mut asynchronous),
                         ("sqlite", &mut sqlite),
@@ -165,6 +167,9 @@ impl Project {
                         }
                     }
                 }
+            }
+            if fullstack && (!web || library) {
+                return Err(Error::new("fullstack requires a web binary"));
             }
             if web && desktop {
                 return Err(Error::new("choose one application host"));
@@ -186,6 +191,7 @@ impl Project {
             root,
             name,
             web,
+            fullstack,
             asynchronous: asynchronous || sqlite,
             sqlite,
             desktop,
@@ -214,6 +220,9 @@ impl Project {
                 err
             })?;
         if depth == 0 {
+            if self.fullstack {
+                out.put(&crate::fullstack::bundle(&self.root)?, usize::MAX);
+            }
             out.put(
                 &assets::prelude(self.web, self.desktop, self.asynchronous, self.sqlite)?,
                 usize::MAX,

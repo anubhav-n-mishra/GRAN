@@ -1,0 +1,27 @@
+use web::{Request, Response};
+
+fn quote(req: &Request) -> Response {
+    let order = match Order::read(req) {
+        Ok(order) => order,
+        Err(error) => return error,
+    };
+    let copies = order.copies;
+    let color = order.color;
+    if !valid(order) {
+        return web::json(422, r#"{"error":"quantity outside print range"}"#);
+    }
+    let rate = if color { 5 } else { 2 };
+    let service = if color { "Full color" } else { "Black ink" };
+    Quote { total: 12 + copies * rate, service: service.to_owned() }.reply(200)
+}
+
+fn stock() -> Response {
+    Stock { available: limit() }.reply(200)
+}
+
+fn main() -> AppResult {
+    client()
+        .get("/api/stock", stock)
+        .post("/api/quote", quote)
+        .serve()
+}

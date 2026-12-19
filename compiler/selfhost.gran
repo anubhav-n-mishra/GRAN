@@ -9,6 +9,14 @@ use std::process::Command;
 fn stage(root: &Path, dir: &Path, compiler: &Path) -> Checked<PathBuf> {
     fs::create_dir_all(dir.join("compiler"))?;
     fs::create_dir_all(dir.join("granlang"))?;
+    let template = dir.join("granlang/fullstack");
+    fs::create_dir_all(&template)?;
+    for (name, _) in crate::assets::FULLSTACK {
+        write_changed(
+            &template.join(name),
+            &fs::read_to_string(root.join("granlang/fullstack").join(name))?,
+        )?;
+    }
     for (name, _) in SOURCES {
         write_changed(
             &dir.join("granlang").join(name),

@@ -1,0 +1,15 @@
+* { box-sizing: border-box }
+body { margin: 0; padding: 8vh 5vw; font: 16px/1.5 system-ui, sans-serif; color: #181926; background: #eeeae1 }
+main { max-width: 580px; margin: auto; background: #fffef8; border-top: 8px solid #f25632; padding: clamp(20px, 5vw, 48px); box-shadow: 0 16px 48px #251f1214 }
+.brand, .result span:first-child { font: 700 14px monospace; letter-spacing: .13em }
+h1 { margin: 32px 0 4px; font: 500 clamp(38px, 9vw, 70px)/1 Georgia, serif; letter-spacing: -.055em }
+label, form, .stock { display: flex; align-items: center; gap: 10px; flex-wrap: wrap }
+label { margin: 30px 0 15px; cursor: pointer }
+input, button { border: 1px solid; background: transparent; font: inherit; padding: 13px }
+input[type=checkbox] { margin: 0; width: 21px; height: 21px; accent-color: #252680 }
+form input { flex: 1; min-width: 0; width: 100% }
+button { cursor: pointer; background: #20215d; color: white; font-weight: 600 }
+button:hover { text-decoration: underline }
+.result { display: grid; gap: 6px; margin: 28px 0 16px; padding: 24px; background: #e9eaff; color: #20215d; font-size: 24px; font-weight: 600 }
+.stock { justify-content: space-between; font-size: 14px }
+.stock button { background: none; border: none; padding: 8px 0; color: #20215d; text-decoration: underline }

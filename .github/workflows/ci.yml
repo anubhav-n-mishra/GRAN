@@ -53,6 +53,11 @@ jobs:
           npm install --prefix target/browser-test --ignore-scripts playwright-core@1.66.1
           gran build --web examples/core_daymark.gran -o target/browser-test/daymark.html
           NODE_PATH="$PWD/target/browser-test/node_modules" CHROME="$(command -v google-chrome)" node tests/browser.cjs target/browser-test/daymark.html
+      - if: runner.os == 'Linux' && matrix.target == 'wasm'
+        run: |
+          npm install --prefix target/browser-test --ignore-scripts playwright-core@1.66.1
+          app="$(gran build examples/pressroom --wasm --locked)"
+          NODE_PATH="$PWD/target/browser-test/node_modules" CHROME="$(command -v google-chrome)" node tests/fullstack.cjs "$app"
       - run: cargo test --locked --release
       - run: gran check examples/site --json --locked
       - if: matrix.target == 'native'

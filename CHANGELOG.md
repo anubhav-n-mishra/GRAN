@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Added `gran new NAME --fullstack`, shared records, generated JSON codecs, browser GET and POST requests and embedded client assets for native and WASI. Try [Pressroom](docs/fullstack.md).
+
 - Added Core JavaScript and HTML output, inline source maps, checked DOM bindings and a [reactive task planner](docs/browser.md) with browser history and local storage.
 
 - Added named HTTP path parameters on native and WASI, optional native Tokio and SQLite adapters, and a [persistent tasks API](docs/services.md). Colon-prefixed route segments now capture parameters. Direct Request literals need a params map.

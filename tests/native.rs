@@ -555,6 +555,129 @@ fn api_routes() {
 }
 
 #[test]
+fn fullstack_round_trip() {
+    let server = serve("examples/pressroom");
+    let port = server.1;
+    let (status, headers, html) = request(port, "GET", "/", b"");
+    assert_eq!(status, 200);
+    assert!(headers.contains("default-src 'self'"));
+    assert!(html.contains("/_gran/client.js") && html.contains("/_gran/client.css"));
+    let (_, headers, script) = request(port, "GET", "/_gran/client.js", b"");
+    assert!(headers.contains("text/javascript"));
+    assert!(script.contains("sourceMappingURL"));
+    assert!(!script.contains("tiny_http") && !script.contains("fn quote(req"));
+    let (_, headers, style) = request(port, "GET", "/_gran/client.css", b"");
+    assert!(headers.contains("text/css") && style.contains(".result"));
+    assert_eq!(request(port, "GET", "/main.gran", b"").0, 404);
+    assert_eq!(
+        request(port, "GET", "/api/stock", b"").2,
+        r#"{"available":"500"}"#
+    );
+    let send = |body: &str| {
+        request_with_type(
+            port,
+            "POST",
+            "/api/quote",
+            body.as_bytes(),
+            "application/json; charset=utf-8",
+        )
+    };
+    assert_eq!(request(port, "POST", "/api/quote", b"{}").0, 415);
+    assert_eq!(send("{").0, 400);
+    for bad in [
+        r#"{"copies":10,"color":true}"#,
+        r#"{"copies":"10","color":"true"}"#,
+        r#"{"copies":"01","color":false}"#,
+        r#"{"copies":"9223372036854775808","color":false}"#,
+        r#"{"copies":"2","color":false,"rate":"0"}"#,
+        r#"{"copies":"3"}"#,
+        r#"{"copies":"0","color":false}"#,
+        r#"{"copies":"501","color":true}"#,
+    ] {
+        assert_eq!(send(bad).0, 422, "{bad}");
+    }
+    for (body, expected) in [
+        (
+            r#"{"copies":"1","color":false}"#,
+            r#"{"service":"Black ink","total":"14"}"#,
+        ),
+        (
+            r#"{"color":true,"copies":"500"}"#,
+            r#"{"service":"Full color","total":"2512"}"#,
+        ),
+    ] {
+        let (status, headers, data) = send(body);
+        assert_eq!(status, 200);
+        assert!(headers.contains("application/json"));
+        assert_eq!(data, expected);
+    }
+}
+
+#[test]
+fn fullstack_starter_rebuilds_shared_rules() {
+    let tmp = Scratch::create().unwrap();
+    invoke(&tmp.0, &["new", "studio", "--fullstack"], true);
+    let project = tmp.0.join("studio");
+    let file = project.join("shared.gran");
+    let original = fs::read_to_string(&file).unwrap();
+    let mut last = String::new();
+    for (limit, status) in [(100, 200), (8, 422)] {
+        fs::write(&file, original.replace("<= 100;", &format!("<= {limit};"))).unwrap();
+        let binary = invoke(&project, &["build", "."], true);
+        let app = start_server(Path::new(binary.trim()), None);
+        let script = request(app.1, "GET", "/_gran/client.js", b"").2;
+        assert_ne!(script, last);
+        assert!(script.contains(&format!("s.push({limit}n)")));
+        last = script;
+        let result = request_with_type(
+            app.1,
+            "POST",
+            "/double",
+            br#"{"count":"9"}"#,
+            "application/json",
+        );
+        assert_eq!(result.0, status);
+    }
+}
+
+#[test]
+fn fullstack_rejects_server_imports_and_incompatible_records() {
+    let dir = Scratch::create().unwrap();
+    for name in ["Cargo.toml", "main.gran", "shared.gran", "client.gran"] {
+        fs::copy(Path::new("examples/pressroom").join(name), dir.0.join(name)).unwrap();
+    }
+    let client = dir.0.join("client.gran");
+    for (file, bad, expected) in [
+        (
+            "client.gran",
+            "mod main; fn main() {}",
+            "cannot import modules",
+        ),
+        (
+            "client.gran",
+            "use sqlite::Database; fn main() {}",
+            "cannot import modules",
+        ),
+        ("shared.gran", "mod main;", "cannot import modules"),
+        (
+            "shared.gran",
+            "struct Invalid { cost: Float }",
+            "shared fields must be",
+        ),
+    ] {
+        fs::write(&client, "fn main() {}").unwrap();
+        fs::write(dir.0.join(file), bad).unwrap();
+        let out = gran(&dir.0).args(["check", "."]).output().unwrap();
+        let message = String::from_utf8_lossy(&out.stderr);
+        assert!(
+            !out.status.success() && message.contains(expected),
+            "{message}"
+        );
+        assert!(!dir.0.join(".gran/main.rs").exists());
+    }
+}
+
+#[test]
 fn web_routes() {
     let server = serve("examples/site");
     let port = server.1;

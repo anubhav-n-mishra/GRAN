@@ -41,7 +41,69 @@ function mount(view, update) {
         const n = BigInt(value);
         return BigInt.asIntN(64, n) === n ? n : initial;
     };
+    function parseInt64(text) {
+        if (!/^(0|-?[1-9]\d{0,18})$/.test(text)) throw Error("expected an integer");
+        return checked(BigInt(text), "Int");
+    }
+    function decode(schema, text) {
+        try {
+            const data = JSON.parse(text);
+            if (!data || Array.isArray(data) || typeof data !== "object" ||
+                Object.keys(data).length !== schema.length) throw Error();
+            const fields = schema.map(([name, type]) => {
+                if (!Object.hasOwn(data, name)) throw Error();
+                const value = data[name];
+                if (typeof value !== (type === "Bool" ? "boolean" : "string")) throw Error();
+                return type === "Int" ? parseInt64(value) : value;
+            });
+            return [true, fields];
+        } catch { return [false, "Invalid response fields"]; }
+    }
+    let queue;
+    const pending = new Map();
+    function request(path, action, body) {
+        if (rendering || !queue) throw Error("requests belong in update");
+        if (!/^\/(?!\/)[a-zA-Z0-9_/?=&.%-]*$/.test(path)) throw Error("expected a local API path");
+        queue.push({path, action, body});
+    }
+    async function send({path, action, body}) {
+        pending.get(action)?.abort();
+        const controller = new AbortController();
+        pending.set(action, controller);
+        const timer = setTimeout(() => controller.abort(), 15000);
+        let result, event = action;
+        try {
+            const response = await fetch(path, {
+                method: body === undefined ? "GET" : "POST", body,
+                headers: body === undefined ? {} : {"Content-Type":"application/json"},
+                mode: "same-origin", redirect: "error", signal: controller.signal
+            });
+            if (!response.ok) throw Error("HTTP " + response.status);
+            if (response.headers.get("content-type")?.split(";")[0].trim().toLowerCase() !== "application/json")
+                throw Error("Expected JSON");
+            result = await response.text();
+        } catch (error) {
+            event += ":error";
+            result = error.message;
+        } finally { clearTimeout(timer); }
+        if (pending.get(action) !== controller) return;
+        pending.delete(action);
+        dispatch(event, result);
+    }
     ui = {
+        int(text) {
+            try { return [true, parseInt64(text)]; }
+            catch { return [false, "Enter a whole number"]; }
+        },
+        fetch: request,
+        post(schema, record, path, action) {
+            const data = Object.create(null);
+            schema.forEach(([key, type], i) => {
+                data[key] = type === "Int" ? String(record[i]) : record[i];
+            });
+            request(path, action, JSON.stringify(data));
+        },
+        decode: (schema, _, text) => decode(schema, text),
         get: (key, initial) => state.get(key) ?? initial,
         number: integer,
         set: write,
@@ -118,6 +180,7 @@ function mount(view, update) {
     }
     function dispatch(action, value) {
         reset();
+        const requests = queue = [];
         const previous = state;
         state = new Map(previous);
         try {
@@ -127,7 +190,8 @@ function mount(view, update) {
             state = previous;
             render();
             throw error;
-        }
+        } finally { queue = undefined; }
+        for (const item of requests) send(item);
         try { localStorage.setItem(storageKey, JSON.stringify([...state])); }
         catch { /* Keep in-memory state when storage is unavailable. */ }
     }

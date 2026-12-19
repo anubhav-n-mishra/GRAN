@@ -1,0 +1,4 @@
+main { margin: 12vh auto; width: min(90%, 32rem); font: 18px system-ui; color: #162c49 }
+form { display: flex; gap: 8px; margin-bottom: 20px }
+input, button { font: inherit; padding: 10px; min-width: 0 }
+button { color: white; background: #254e8c; border: 0; cursor: pointer }

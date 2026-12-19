@@ -8,6 +8,7 @@ mod coreparse;
 mod corecheck;
 mod corevm;
 mod corejs;
+mod fullstack;
 mod corex64;
 mod temp;
 mod tools;

@@ -21,13 +21,14 @@ The executable embeds its templates, prelude, standard library, web runtime and 
 | [corex64.gran](../compiler/corex64.gran) | x86-64 code generation, native runtime and linking |
 | [corevm.gran](../compiler/corevm.gran) | MIR lowering, verification and reference execution |
 | [corejs.gran](../compiler/corejs.gran) | JavaScript emission, source maps and [browser bindings](browser.md) |
+| [fullstack.gran](../compiler/fullstack.gran) | [Client and server builds](fullstack.md), shared records, JSON codecs and asset routes |
 
 ## Bootstrap protocol
 
-1. `cargo install --path . --locked` builds the initial compiler. Its Rust entry point imports the same thirteen compiler modules that GRAN later compiles.
+1. `cargo install --path . --locked` builds the initial compiler. Its Rust entry point imports the same fourteen compiler modules that GRAN later compiles.
 2. `gran bootstrap` prepares two build trees under `target/selfhost`, each with the same GRAN sources, embedded assets, dependencies and lockfile.
 3. The installed compiler builds stage one from `main.gran`. Stage one builds stage two. Each build uses native release mode and its own Cargo target directory.
-4. Compare the fourteen generated Rust modules byte for byte, then invoke stage two on the compiler's named tests. `GRAN_TEST_BIN` selects a built compiler for the external integration suite.
+4. Compare the fifteen generated Rust modules byte for byte, then invoke stage two on the compiler's named tests. `GRAN_TEST_BIN` selects a built compiler for the external integration suite.
 
 This checks a source-generation fixed point. It does not prove behavior, establish binary reproducibility or remove trust in the original bootstrap. The shared subset keeps the bootstrap small and avoids maintaining duplicate lexer and parser implementations.
 

@@ -74,7 +74,7 @@ if (mode === "serve") {
             }
             if (body.includes("\0")) return reject(400, "Invalid text");
             const { status, output } = run([req.method, req.url, req.headers["content-type"] || "", body], true);
-            const header = /^([2-5]\d\d)\n(application\/json|text\/(?:html|css|plain))\n([A-Z, ]*)\n/.exec(output);
+            const header = /^([2-5]\d\d)\n(application\/json|text\/(?:html|css|javascript|plain))\n([A-Z, ]*)\n/.exec(output);
             if (status || !header) {
                 throw Error("Invalid response from GRAN handler");
             }

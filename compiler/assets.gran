@@ -3,7 +3,42 @@ use crate::syntax::{Checked, Error};
 use std::fs;
 use std::path::{Path, PathBuf};
 
+pub const FULLSTACK: &[(&str, &str)] = &[
+    (
+        "main.gran",
+        include_str!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/granlang/fullstack/main.gran"
+        )),
+    ),
+    (
+        "shared.gran",
+        include_str!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/granlang/fullstack/shared.gran"
+        )),
+    ),
+    (
+        "client.gran",
+        include_str!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/granlang/fullstack/client.gran"
+        )),
+    ),
+    (
+        "client.css",
+        include_str!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/granlang/fullstack/client.css"
+        )),
+    ),
+];
+
 pub const SOURCES: &[(&str, &str)] = &[
+    (
+        "wire.rs",
+        include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/granlang/wire.rs")),
+    ),
     (
         "core.js",
         include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/granlang/core.js")),
@@ -227,7 +262,10 @@ pub fn manifest(name: &str, kind: &str) -> String {
     if matches!(kind, "web" | "desktop") {
         out.push_str(&format!("\n[package.metadata.gran]\n{kind} = true\n"));
     }
-    if kind == "web" {
+    if kind == "fullstack" {
+        out.push_str("\n[package.metadata.gran]\nweb = true\nfullstack = true\n");
+    }
+    if matches!(kind, "web" | "fullstack") {
         out.push_str("\n[target.'cfg(not(target_os = \"wasi\"))'.dependencies]\ntiny_http = { version = \"0.12\", default-features = false }\n");
     }
     out
@@ -262,7 +300,13 @@ pub fn create(directory: &Path, kind: &str) -> Checked<PathBuf> {
         "main.gran"
     });
     fs::write(directory.join("Cargo.toml"), manifest(name, kind))?;
-    fs::write(&entry, asset(template))?;
+    if kind == "fullstack" {
+        for (file, source) in FULLSTACK {
+            fs::write(directory.join(file), source)?;
+        }
+    } else {
+        fs::write(&entry, asset(template))?;
+    }
     fs::write(directory.join(".gitignore"), "/target/\n/.gran/\n")?;
     Ok(entry)
 }
