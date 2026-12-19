@@ -1,0 +1,118 @@
+use web::{Request, Response, Router};
+use sqlite::{Database, OptionalExtension, params};
+
+fn task(id: Int, title: Text) -> Text {
+    let quoted = json::stringify(&json::Value::String(title)).unwrap();
+    format!(r#"{{"id":{id},"title":{quoted}}}"#)
+}
+
+fn title(req: &Request) -> Result<Text, Response> {
+    if !req.content_type.split(';').next().unwrap_or("").trim().eq_ignore_ascii_case("application/json") {
+        return Err(web::json(415, r#"{"error":"expected application/json"}"#));
+    }
+    let data = json::parse(req.body).map_err(|e| {
+        web::json(400, format!(r#"{{"error":"invalid JSON","line":{},"column":{}}}"#, e.line, e.column))
+    })?;
+    if let json::Value::Object(fields) = data {
+        if let Some(json::Value::String(value)) = fields.get("title") {
+            let trimmed = value.trim();
+            if fields.len() == 1 && (1..=120).contains(&trimmed.chars().count()) && !trimmed.contains('\0') {
+                return Ok(trimmed.to_owned());
+            }
+        }
+    }
+    Err(web::json(422, r#"{"error":"expected only a title of 1 to 120 characters"}"#))
+}
+
+fn failure(error: sqlite::Error) -> Response {
+    eprintln!("Database operation failed: {error}");
+    web::json(500, r#"{"error":"database unavailable"}"#)
+}
+
+async fn handle(db: &Database, req: &Request<'_>) -> Response {
+    let id = match req.params.get("id") {
+        None => 0,
+        Some(raw) => match raw.parse::<Int>() {
+            Ok(n) if n > 0 && n.to_string() == *raw => n,
+            _ => return web::json(400, r#"{"error":"invalid id"}"#),
+        },
+    };
+    let method = req.method.to_owned();
+    let value = if matches!(req.method, "POST" | "PUT") {
+        match title(req) {
+            Ok(value) => value,
+            Err(response) => return response,
+        }
+    } else { Text::new() };
+    db.transaction(move |tx| {
+        let missing = || web::json(404, r#"{"error":"task not found"}"#);
+        match method.as_str() {
+            "POST" => {
+                tx.execute("INSERT INTO tasks(title) VALUES (?1)", params![value])?;
+                Ok(web::json(201, task(tx.last_insert_rowid(), value)))
+            }
+            "PUT" => {
+                let count = tx.execute("UPDATE tasks SET title=?1 WHERE id=?2", params![value, id])?;
+                Ok(if count == 0 { missing() } else { web::json(200, task(id, value)) })
+            }
+            "DELETE" => {
+                let count = tx.execute("DELETE FROM tasks WHERE id=?1", [id])?;
+                Ok(if count == 0 { missing() } else { web::json(204, "") })
+            }
+            "GET" if id == 0 => {
+                let mut query = tx.prepare("SELECT id,title FROM tasks ORDER BY id DESC LIMIT 100")?;
+                let rows = query.query_map([], |row| Ok(task(row.get(0)?, row.get(1)?)))?;
+                let items = rows.collect::<sqlite::Result<Vec<_>>>()?;
+                Ok(web::json(200, format!("[{}]", items.join(","))))
+            }
+            _ => {
+                let row = tx.query_row("SELECT title FROM tasks WHERE id=?1", [id], |row| row.get::<_, Text>(0)).optional()?;
+                Ok(match row {
+                    Some(name) => web::json(200, task(id, name)),
+                    None => missing(),
+                })
+            }
+        }
+    }).await.unwrap_or_else(failure)
+}
+
+fn app(db: Database) -> Router {
+    let mut router = Router::new().get("/health", || web::json(200, r#"{"status":"ok"}"#));
+    for (method, path) in [("GET", "/tasks"), ("POST", "/tasks"), ("GET", "/tasks/:id"), ("PUT", "/tasks/:id"), ("DELETE", "/tasks/:id")] {
+        let connection = db.clone();
+        router = router.route_async(method, path, async move |req| handle(&connection, req).await);
+    }
+    router
+}
+
+fn main() -> AppResult {
+    let path = std::env::var_os("GRAN_TASKS_DB").unwrap_or_else(|| "tasks.sqlite3".into());
+    let db = Database::open(path)?;
+    tasks::run(db.call(|conn| conn.execute_batch(
+        "CREATE TABLE IF NOT EXISTS tasks(id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL)"
+    )))?;
+    app(db).serve()
+}
+
+test "failed transactions roll back" {
+    let db = Database::open(":memory:").unwrap();
+    tasks::run(async {
+        db.call(|c| c.execute_batch("CREATE TABLE sample(id INTEGER PRIMARY KEY)")).await.unwrap();
+        let failed = db.transaction(|tx| {
+            tx.execute("INSERT INTO sample VALUES (1)", [])?;
+            tx.execute("INSERT INTO sample VALUES (1)", [])
+        }).await;
+        assert!(failed.is_err());
+        let count: Int = db.call(|c| c.query_row("SELECT count(*) FROM sample", [], |row| row.get(0))).await.unwrap();
+        assert_eq!(count, 0);
+    });
+}
+
+test "async tasks yield and time out" {
+    tasks::run(async {
+        let work = tasks::spawn(async { tasks::yield_now().await; 42 });
+        assert_eq!(work.await.unwrap(), 42);
+        let timeout = tasks::timeout(std::time::Duration::from_millis(5), std::future::pending::<()>()).await;
+        assert!(timeout.is_err());
+    });
+}

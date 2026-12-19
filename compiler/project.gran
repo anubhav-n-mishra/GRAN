@@ -20,6 +20,8 @@ pub struct Project {
     pub root: PathBuf,
     pub name: String,
     pub web: bool,
+    pub asynchronous: bool,
+    pub sqlite: bool,
     pub desktop: bool,
     pub library: bool,
     standalone: bool,
@@ -97,6 +99,7 @@ impl Project {
         let library = !standalone && file == "lib.gran";
         let mut dependencies = Vec::new();
         let (mut web, mut desktop) = (false, false);
+        let (mut asynchronous, mut sqlite) = (false, false);
         let (root, name) = if standalone {
             let stem = entry
                 .file_stem()
@@ -149,7 +152,12 @@ impl Project {
                     if options.as_table_like().is_none() {
                         return Err(Error::new("expected [package.metadata.gran]"));
                     }
-                    for (key, flag) in [("web", &mut web), ("desktop", &mut desktop)] {
+                    for (key, flag) in [
+                        ("web", &mut web),
+                        ("desktop", &mut desktop),
+                        ("async", &mut asynchronous),
+                        ("sqlite", &mut sqlite),
+                    ] {
                         if let Some(setting) = options.get(key) {
                             *flag = setting
                                 .as_bool()
@@ -178,6 +186,8 @@ impl Project {
             root,
             name,
             web,
+            asynchronous: asynchronous || sqlite,
+            sqlite,
             desktop,
             library,
             standalone,
@@ -204,7 +214,10 @@ impl Project {
                 err
             })?;
         if depth == 0 {
-            out.put(&assets::prelude(self.web, self.desktop)?, usize::MAX);
+            out.put(
+                &assets::prelude(self.web, self.desktop, self.asynchronous, self.sqlite)?,
+                usize::MAX,
+            );
         }
         let base = if depth == 0 {
             path.parent().unwrap().to_owned()
@@ -356,6 +369,9 @@ impl Project {
         machine: bool,
         diags: &mut Vec<JsonValue>,
     ) -> Checked<PathBuf> {
+        if wasm && self.asynchronous {
+            return Err(Error::new("async and SQLite projects require --native"));
+        }
         let _locks = self.prepare()?;
         let mut cmd = Command::new("cargo");
         cmd.current_dir(&self.root)

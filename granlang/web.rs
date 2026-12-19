@@ -1,4 +1,4 @@
-//! Small synchronous HTTP router shared by the native and WASI adapters.
+//! HTTP routing shared by the native and WASI adapters.
 use super::{AppResult, Map, Text};
 const BODY_LIMIT: usize = 64 * 1024;
 const URL_LIMIT: usize = 8192;
@@ -84,6 +84,7 @@ pub struct Request<'a> {
     pub method: &'a str,
     pub path: &'a str,
     pub query: Map<Text, Text>,
+    pub params: Map<Text, Text>,
     pub body: &'a str,
     pub content_type: &'a str,
 }
@@ -107,11 +108,13 @@ impl Request<'_> {
 enum Handler {
     Simple(fn() -> Response),
     WithRequest(fn(&Request) -> Response),
+    Managed(Box<dyn Fn(&Request) -> Response + Send + Sync>),
 }
 
 #[derive(Default)]
 pub struct Router {
     routes: Map<&'static str, Map<&'static str, Handler>>,
+    patterns: Vec<&'static str>,
 }
 
 impl Router {
@@ -125,6 +128,33 @@ impl Router {
             "GET" | "POST" | "PUT" | "DELETE" | "PATCH"
         ));
         assert!(path.starts_with('/') && !path.contains('?'));
+        if !self.routes.contains_key(path) && path.split('/').any(|s| s.starts_with(':')) {
+            let mut names = std::collections::HashSet::new();
+            for name in path.split('/').filter_map(|s| s.strip_prefix(':')) {
+                assert!(
+                    !name.is_empty()
+                        && name.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'_')
+                        && names.insert(name),
+                    "invalid route parameter in {path}"
+                );
+            }
+            let shape = |p: &str| {
+                p.split('/')
+                    .map(|s| {
+                        if s.starts_with(':') {
+                            String::new()
+                        } else {
+                            format!("={s}")
+                        }
+                    })
+                    .collect::<Vec<_>>()
+            };
+            assert!(
+                !self.patterns.iter().any(|p| shape(p) == shape(path)),
+                "ambiguous route {path}"
+            );
+            self.patterns.push(path);
+        }
         let previous = self.routes.entry(path).or_default().insert(method, handler);
         assert!(previous.is_none(), "duplicate route: {method} {path}");
         self
@@ -165,19 +195,49 @@ impl Router {
         let Some(query) = fields(params) else {
             return plain(400, "Invalid query");
         };
+        let mut captures = Map::new();
+        let route = if self.routes.contains_key(path) && !self.patterns.contains(&path) {
+            path
+        } else {
+            let Some(pattern) = self.patterns.iter().find(|p| {
+                let mut parts = path.split('/');
+                p.split('/').all(|s| {
+                    parts.next().is_some_and(|v| {
+                        if s.starts_with(':') {
+                            !v.is_empty()
+                        } else {
+                            s == v
+                        }
+                    })
+                }) && parts.next().is_none()
+            }) else {
+                return json(404, r#"{"error":"not found"}"#);
+            };
+            for (key, raw) in pattern.split('/').zip(path.split('/')) {
+                if let Some(name) = key.strip_prefix(':') {
+                    let Some(value) = decode(&raw.replace('+', "%2B"))
+                        .filter(|v| !v.contains(['/', '\\']) && !v.chars().any(char::is_control))
+                    else {
+                        return json(400, r#"{"error":"invalid path parameter"}"#);
+                    };
+                    captures.insert(name.to_owned(), value);
+                }
+            }
+            pattern
+        };
         let request = Request {
+            params: captures,
             method,
             path,
             query,
             content_type,
             body,
         };
-        let Some(handlers) = self.routes.get(path) else {
-            return json(404, r#"{"error":"not found"}"#);
-        };
+        let handlers = &self.routes[route];
         let response = match handlers.get(method) {
             Some(Handler::Simple(handler)) => handler(),
             Some(Handler::WithRequest(handler)) => handler(&request),
+            Some(Handler::Managed(handler)) => handler(&request),
             None => {
                 let mut methods: Vec<_> = handlers.keys().copied().collect();
                 methods.sort_unstable();
@@ -242,8 +302,11 @@ impl Router {
                 .find(|h| h.field.equiv("Content-Type"))
                 .map_or("", |h| h.value.as_str());
             let (method, url) = (req.method().as_str(), req.url());
-            std::panic::catch_unwind(|| self.handle(method, url, kind, body))
-                .unwrap_or_else(|_| plain(500, "Internal error"))
+            // Discard this request on panic. Shared state must synchronize its own mutations.
+            std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                self.handle(method, url, kind, body)
+            }))
+            .unwrap_or_else(|_| plain(500, "Internal error"))
         } else {
             plain(400, "Invalid UTF-8")
         };

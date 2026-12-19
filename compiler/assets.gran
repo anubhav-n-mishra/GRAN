@@ -5,6 +5,21 @@ use std::path::{Path, PathBuf};
 
 pub const SOURCES: &[(&str, &str)] = &[
     (
+        "tasks.rs",
+        include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/granlang/tasks.rs")),
+    ),
+    (
+        "sqlite.rs",
+        include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/granlang/sqlite.rs")),
+    ),
+    (
+        "web_async.rs",
+        include_str!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/granlang/web_async.rs"
+        )),
+    ),
+    (
         "core_runtime.c",
         include_str!(concat!(
             env!("CARGO_MANIFEST_DIR"),
@@ -145,7 +160,7 @@ pub fn library_sources() -> impl Iterator<Item = &'static (&'static str, &'stati
     })
 }
 
-pub fn prelude(web: bool, desktop: bool) -> Checked<String> {
+pub fn prelude(web: bool, desktop: bool, asynchronous: bool, sqlite: bool) -> Checked<String> {
     let mut out = String::from("\n#[allow(dead_code, unused_imports)] pub mod gran {\n");
     out.push_str(asset("prelude.rs"));
     for (filename, source) in library_sources() {
@@ -157,7 +172,21 @@ pub fn prelude(web: bool, desktop: bool) -> Checked<String> {
     }
     out.push_str("\npub use strings::{split,join,words};\n");
     if web {
-        out.push_str(&format!("pub mod web {{\n{}\n}}\n", asset("web.rs")));
+        let extra = if asynchronous {
+            asset("web_async.rs")
+        } else {
+            ""
+        };
+        out.push_str(&format!(
+            "pub mod web {{\n{}\n{extra}\n}}\n",
+            asset("web.rs")
+        ));
+    }
+    if asynchronous {
+        out.push_str(&format!("pub mod tasks {{\n{}\n}}\n", asset("tasks.rs")));
+    }
+    if sqlite {
+        out.push_str(&format!("pub mod sqlite {{\n{}\n}}\n", asset("sqlite.rs")));
     }
     if desktop {
         out.push_str("pub mod desktop {\n");

@@ -111,7 +111,7 @@ fn feature_examples() {
         ("examples/transform.gran", 1),
         ("tests/algorithms.gran", 8),
         ("examples/twoSum.gran", 2),
-        ("examples/api", 3),
+        ("examples/api", 4),
         ("examples/site", 1),
         ("examples/desktop", 1),
     ] {
@@ -179,6 +179,9 @@ fn agent_interfaces() {
         "algorithms::lower_bound",
         "desktop::Window::input",
         "web::Router::get",
+        "web::Router::route_async",
+        "sqlite::Database::transaction",
+        "tasks::run",
     ] {
         assert!(api["symbols"].members().any(|i| i["name"] == name));
     }
@@ -361,6 +364,10 @@ impl Drop for Server {
 
 fn serve(path: &str) -> Server {
     let bin = PathBuf::from(run(&["build", path, "--locked"]).trim());
+    start_server(&bin, None)
+}
+
+fn start_server(bin: &Path, database: Option<&Path>) -> Server {
     let tmp = Scratch::create().unwrap();
     let mut cmd = if bin.extension().is_some_and(|s| s == "wasm") {
         let mut c = Command::new("node");
@@ -374,6 +381,9 @@ fn serve(path: &str) -> Server {
         c.env("GRAN_ADDR", "127.0.0.1:0");
         c
     };
+    if let Some(path) = database {
+        cmd.env("GRAN_TASKS_DB", path);
+    }
     let log = tmp.0.join("log");
     let file = fs::File::create(&log).unwrap();
     let child = cmd
@@ -395,11 +405,27 @@ fn serve(path: &str) -> Server {
 }
 
 fn request(port: u16, method: &str, path: &str, body: &[u8]) -> (u16, String, String) {
+    request_with_type(
+        port,
+        method,
+        path,
+        body,
+        "application/x-www-form-urlencoded",
+    )
+}
+
+fn request_with_type(
+    port: u16,
+    method: &str,
+    path: &str,
+    body: &[u8],
+    kind: &str,
+) -> (u16, String, String) {
     let mut stream = TcpStream::connect(("127.0.0.1", port)).unwrap();
     stream
         .set_read_timeout(Some(Duration::from_secs(10)))
         .unwrap();
-    write!(stream,"{method} {path} HTTP/1.0\r\nHost: localhost\r\nContent-Type: application/x-www-form-urlencoded\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",body.len()).unwrap();
+    write!(stream,"{method} {path} HTTP/1.0\r\nHost: localhost\r\nContent-Type: {kind}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",body.len()).unwrap();
     stream.write_all(body).unwrap();
     let mut reader = BufReader::new(stream);
     let mut lines = String::new();
@@ -414,6 +440,102 @@ fn request(port: u16, method: &str, path: &str, body: &[u8]) -> (u16, String, St
     let mut text = String::new();
     reader.read_to_string(&mut text).unwrap();
     (status, lines.to_lowercase(), text)
+}
+
+#[test]
+fn tasks_api() {
+    if std::env::var("GRAN_TARGET").as_deref() == Ok("wasm") {
+        let message = invoke(
+            Path::new("."),
+            &["check", "examples/tasks", "--wasm", "--json"],
+            false,
+        );
+        assert!(message.contains("require --native"), "{message}");
+        return;
+    }
+    assert!(
+        run(&[
+            "test",
+            "examples/tasks",
+            "--native",
+            "--locked",
+            "--release"
+        ])
+        .contains("2 passed")
+    );
+    let bin = PathBuf::from(run(&["build", "examples/tasks", "--native", "--locked"]).trim());
+    let tmp = Scratch::create().unwrap();
+    let path = tmp.0.join("data file.sqlite3");
+    let server = start_server(&bin, Some(&path));
+    let send = |port, method: &str, url: &str, body: &str| {
+        request_with_type(
+            port,
+            method,
+            url,
+            body.as_bytes(),
+            "application/json; charset=utf-8",
+        )
+    };
+    let port = server.1;
+    assert_eq!(send(port, "GET", "/tasks", "").2, "[]");
+    assert_eq!(request(port, "POST", "/tasks", b"{}").0, 415);
+    let bad = send(port, "POST", "/tasks", "{");
+    assert_eq!(bad.0, 400);
+    assert_eq!(json::parse(&bad.2).unwrap()["line"], 1);
+    for body in [
+        r#"{"title":" "}"#,
+        r#"{"title":1}"#,
+        r#"{"title":"x","id":3}"#,
+    ] {
+        assert_eq!(send(port, "POST", "/tasks", body).0, 422);
+    }
+    let created = send(
+        port,
+        "POST",
+        "/tasks",
+        r#"{"title":"  O'Brien \"test\" ✓ "}"#,
+    );
+    assert_eq!(created.0, 201);
+    assert_eq!(
+        json::parse(&created.2).unwrap()["title"],
+        "O'Brien \"test\" ✓"
+    );
+    assert_eq!(send(port, "GET", "/tasks/1", "").2, created.2);
+    assert_eq!(send(port, "GET", "/tasks/-1", "").0, 400);
+    let denied = send(port, "POST", "/tasks/1", "");
+    assert_eq!(denied.0, 405);
+    assert!(denied.1.contains("allow: delete, get, put"));
+    assert_eq!(
+        send(port, "PUT", "/tasks/1", r#"{"title":"updated"}"#).0,
+        200
+    );
+    std::thread::scope(|scope| {
+        let jobs: Vec<_> = (0..8)
+            .map(|_| scope.spawn(|| send(port, "POST", "/tasks", r#"{"title":"parallel"}"#)))
+            .collect();
+        let mut ids = std::collections::HashSet::new();
+        for job in jobs {
+            let response = job.join().unwrap();
+            assert_eq!(response.0, 201);
+            assert!(ids.insert(json::parse(&response.2).unwrap()["id"].as_u64().unwrap()));
+        }
+    });
+    drop(server);
+    let restarted = start_server(&bin, Some(&path));
+    let port = restarted.1;
+    assert_eq!(
+        json::parse(&send(port, "GET", "/tasks", "").2)
+            .unwrap()
+            .len(),
+        9
+    );
+    assert_eq!(
+        json::parse(&send(port, "GET", "/tasks/1", "").2).unwrap()["title"],
+        "updated"
+    );
+    assert_eq!(send(port, "DELETE", "/tasks/1", "").0, 204);
+    assert_eq!(send(port, "GET", "/tasks/1", "").0, 404);
+    assert_eq!(send(port, "DELETE", "/tasks/1", "").0, 404);
 }
 
 #[test]

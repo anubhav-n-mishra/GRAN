@@ -1,3 +1,7 @@
+# Local database and SQLite sidecars for the tasks example
+tasks.sqlite3
+tasks.sqlite3-*
+
 # Build output
 target/
 .gran/

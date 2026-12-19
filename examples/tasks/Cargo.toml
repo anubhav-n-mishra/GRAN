@@ -1,0 +1,20 @@
+[package]
+name = "gran-tasks"
+version = "0.1.0"
+edition = "2024"
+
+[[bin]]
+name = "gran-tasks"
+path = ".gran/main.rs"
+
+[package.metadata.gran]
+web = true
+sqlite = true
+
+[target.'cfg(not(target_os = "wasi"))'.dependencies]
+tiny_http = { version = "0.12", default-features = false }
+rusqlite = { version = "0.32", features = ["bundled"] }
+tokio = { version = "1", features = ["rt-multi-thread", "time", "sync"] }
+
+[profile.release]
+overflow-checks = true

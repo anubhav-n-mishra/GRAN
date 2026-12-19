@@ -5,7 +5,7 @@ Write application code in `.gran`. A normal application has `main.gran`, a libra
 ## Find, change, check
 
 1. Run `gran outline path --json`. Inspect the files and signatures for the relevant declarations, including contracts and existing tests.
-2. Search `gran api split --json` or `gran api Window --json`. The search is case-insensitive and the query can be omitted. A `requires` field of `web` or `desktop` identifies an optional project host.
+2. Search `gran api split --json` or `gran api Window --json`. The search is case-insensitive and the query can be omitted. The `requires` field lists optional project settings such as `web`, `desktop`, `async`, `sqlite` or `web + async`. See the [service guide](services.md) for native dependencies.
 3. Add or update a named `test "behavior" { ... }`. Prefer `Result` or `Option` for expected failures. Keep caller mistakes separate from internal invariants.
 4. Run `gran check path --json`, fix the earliest actionable error at the reported source location and rerun. Then run `gran test path`. For an existing locked project, use `--locked`. Exercise the release path if code depends on arithmetic, contracts or optimizations.
 5. Inspect `gran emit path` for lowering problems. Generated code and macros can have diagnostics without source locations. Verify the target that users will actually run.

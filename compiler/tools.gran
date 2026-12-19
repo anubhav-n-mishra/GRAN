@@ -45,13 +45,15 @@ fn collect(
         }
         let end = find(ts, i + 1, &["{", ";"]);
         let prev = if i > 0 { at(ts, i - 1) } else { "" };
-        let public = prev == "pub" || (scope == "class" && prev != "private");
+        let start = if prev == "async" { i - 1 } else { i };
+        let public =
+            (start > 0 && at(ts, start - 1) == "pub") || (scope == "class" && prev != "private");
         let qualified = format!("{prefix}{name}");
         if kind != "impl"
             && (module.is_empty()
                 || (public && !out.iter().any(|v| v["name"] == qualified.as_str())))
         {
-            let signature = src[ts[i].start..ts[end - 1].end]
+            let signature = src[ts[start].start..ts[end - 1].end]
                 .split_whitespace()
                 .collect::<Vec<_>>()
                 .join(" ");
@@ -59,10 +61,11 @@ fn collect(
             let mut entry = compiler_json::object! {name:qualified.clone(),kind:kind,signature:signature,path:file,line:line};
             if !module.is_empty() {
                 entry["module"] = module.into();
-                entry["requires"] = if matches!(module, "desktop" | "web") {
-                    module.into()
-                } else {
-                    JsonValue::Null
+                entry["requires"] = match module {
+                    "web" if file.ends_with("web_async.rs") => "web + async".into(),
+                    "tasks" => "async".into(),
+                    "desktop" | "web" | "sqlite" => module.into(),
+                    _ => JsonValue::Null,
                 };
             }
             out.push(entry);
@@ -97,7 +100,11 @@ pub fn api(query: &str) -> Checked<Vec<JsonValue>> {
     for (filename, src) in
         library_sources().chain(SOURCES.iter().filter(|(name, _)| name.ends_with(".rs")))
     {
-        let module = filename.split('.').next().unwrap();
+        let module = if *filename == "web_async.rs" {
+            "web"
+        } else {
+            filename.split('.').next().unwrap()
+        };
         symbols(&mut entries, src, &format!("granlang/{filename}"), module)?;
     }
     let lower = query.to_lowercase();

@@ -102,6 +102,10 @@ Commit the sources, Cargo.toml and Cargo.lock. Generated `.gran/` and `target/` 
 
 For portable builds install Node 24+ and the Rust WASI target with `rustup target add wasm32-wasip1`. Use `gran run examples/features.gran --wasm`. Set `GRAN_TARGET=wasm` to change the default, or pass `--native` explicitly. Native console and web binaries run without the GRAN compiler, Node or a language interpreter. Desktop programs require Tk.
 
+## Run a SQLite REST API
+
+From this checkout, start the [tasks service](examples/tasks/main.gran) with `cargo run --release --locked -- serve examples/tasks --native --locked --port 8080`. Visit [the tasks endpoint](http://127.0.0.1:8080/tasks) to see saved tasks. The [service guide](docs/services.md) includes curl and PowerShell requests, named routes, async handlers and transaction behavior.
+
 ## Try Core 3
 
 [Core 3](docs/specification/core3.md) adds F32 and F64, generic functions, interfaces with static dispatch, sibling file modules, exhaustive match statements and recoverable Result errors. Both the reference machine and x86-64 compiler use the same checked program.
