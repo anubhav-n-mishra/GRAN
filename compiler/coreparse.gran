@@ -25,7 +25,17 @@ impl<'a> Source<'a> {
         Ok(tokens)
     }
     pub fn parse(&self, tokens: &[Token]) -> Result<Vec<Function>, Vec<Error>> {
+        self.items(tokens, tokens, "")
+    }
+    fn items(
+        &self,
+        tokens: &[Token],
+        root: &[Token],
+        module: &str,
+    ) -> Result<Vec<Function>, Vec<Error>> {
+        let mut modules = std::collections::HashSet::new();
         let mut p = Parser {
+            root,
             src: self,
             t: tokens,
             i: 0,
@@ -35,10 +45,29 @@ impl<'a> Source<'a> {
         let mut errors = vec![];
         while !p.done() {
             let start = p.i;
-            let parsed = (|| -> Checked<Function> {
-                let pos = p.need("fn")?.start;
-                let name = p.name()?;
-                let mut args = p.group("(")?;
+            let parsed = (|| -> Checked<Option<Function>> {
+                let pos = p.pos();
+                if module.is_empty() && p.eat("mod") {
+                    let id = p.name()?;
+                    if !modules.insert(id.clone()) {
+                        return Err(self.err(pos, "duplicate module"));
+                    }
+                    let body = p.group("{")?;
+                    match self.items(body.t, root, &id) {
+                        Ok(items) => out.extend(items),
+                        Err(mut problems) => errors.append(&mut problems),
+                    }
+                    return Ok(None);
+                }
+                let record = module.is_empty() && p.eat("struct");
+                if !record {
+                    p.need("fn")?;
+                }
+                let mut name = p.name()?;
+                if !module.is_empty() {
+                    name = format!("{module}::{name}")
+                }
+                let mut args = p.group(if record { "{" } else { "(" })?;
                 let mut params = vec![];
                 if !args.done() {
                     loop {
@@ -52,21 +81,34 @@ impl<'a> Source<'a> {
                     }
                 }
                 args.finish()?;
-                let result = if p.eat("->") { p.ty()? } else { Ty::Unit };
-                let body = p.block(0)?;
-                Ok(Function {
+                let result = if record {
+                    Ty::Record(pos)
+                } else if p.eat("->") {
+                    p.ty()?
+                } else {
+                    Ty::Unit
+                };
+                let body = if record { vec![] } else { p.block(0)? };
+                Ok(Some(Function {
+                    record,
                     pos,
                     name,
                     params,
                     result,
                     body,
-                })
+                }))
             })();
             match parsed {
-                Ok(function) => out.push(function),
+                Ok(Some(function)) => out.push(function),
+                Ok(None) => {
+                    if errors.len() >= 16 {
+                        errors.truncate(16);
+                        break;
+                    }
+                }
                 Err(error) => {
                     errors.push(error);
-                    if errors.len() == 16 {
+                    if errors.len() >= 16 {
                         break;
                     }
                     // Group tokens hide nested blocks. Resume only at file scope.
@@ -89,7 +131,10 @@ fn combine(tokens: &mut Vec<Token>) {
         if !t.inner.is_empty() {
             combine(&mut t.inner)
         }
-        if let Some(prev) = out.last_mut()
+        // A closing generic bracket followed by assignment is two tokens.
+        let list_end = matches!(out.as_slice(),[..,a,b,c,d] if matches!(a.word.as_str(),"List"|"Set") && b.word=="<" && c.word=="Int" && d.word==">");
+        if !list_end
+            && let Some(prev) = out.last_mut()
             && t.word == "="
             && prev.end == t.start
             && matches!(prev.word.as_str(), "<" | ">" | "+")
@@ -106,6 +151,11 @@ fn combine(tokens: &mut Vec<Token>) {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Ty {
     Int,
+    UInt,
+    Byte,
+    List,
+    Set,
+    Record(usize),
     Bool,
     String,
     Unit,
@@ -113,6 +163,11 @@ pub enum Ty {
 #[derive(Debug, Clone, PartialEq)]
 pub enum Value {
     Int(i64),
+    UInt(u64),
+    Byte(u8),
+    List(std::rc::Rc<[i64]>),
+    Set(std::rc::Rc<[i64]>),
+    Record(usize, std::rc::Rc<[Value]>),
     Bool(bool),
     String(std::rc::Rc<str>),
     Unit,
@@ -121,6 +176,11 @@ impl Value {
     pub fn ty(&self) -> Ty {
         match self {
             Self::Int(_) => Ty::Int,
+            Self::UInt(_) => Ty::UInt,
+            Self::Byte(_) => Ty::Byte,
+            Self::List(_) => Ty::List,
+            Self::Set(_) => Ty::Set,
+            Self::Record(id, _) => Ty::Record(*id),
             Self::Bool(_) => Ty::Bool,
             Self::String(_) => Ty::String,
             Self::Unit => Ty::Unit,
@@ -130,6 +190,7 @@ impl Value {
 
 #[derive(Debug)]
 pub struct Function {
+    pub record: bool,
     pub pos: usize,
     pub name: String,
     pub params: Vec<(usize, String, Ty)>,
@@ -153,6 +214,7 @@ pub struct Expr(pub usize, pub Kind);
 pub enum Kind {
     Literal(Value),
     Name(String),
+    Field(Box<Expr>, String),
     Call(String, Vec<Expr>),
     Op(String, Vec<Expr>),
 }
@@ -160,6 +222,7 @@ pub enum Kind {
 impl Expr {
     fn height(&self) -> usize {
         match &self.1 {
+            Kind::Field(base, _) => 1 + base.height(),
             Kind::Call(_, args) | Kind::Op(_, args) => {
                 1 + args.iter().map(Self::height).max().unwrap_or(0)
             }
@@ -169,6 +232,7 @@ impl Expr {
 }
 
 struct Parser<'a> {
+    root: &'a [Token],
     src: &'a Source<'a>,
     t: &'a [Token],
     i: usize,
@@ -211,6 +275,7 @@ impl<'a> Parser<'a> {
         let t = self.need(w)?;
         Ok(Self {
             src: self.src,
+            root: self.root,
             t: &t.inner,
             i: 0,
             end: t.end - 1,
@@ -230,6 +295,12 @@ impl<'a> Parser<'a> {
                     | "true"
                     | "false"
                     | "Int"
+                    | "mod"
+                    | "struct"
+                    | "UInt"
+                    | "Byte"
+                    | "List"
+                    | "Set"
                     | "Bool"
                     | "String"
                     | "Unit"
@@ -244,10 +315,31 @@ impl<'a> Parser<'a> {
     fn ty(&mut self) -> Checked<Ty> {
         let ty = match self.word() {
             "Int" => Ty::Int,
+            "UInt" => Ty::UInt,
+            "Byte" => Ty::Byte,
+            "List" | "Set" => {
+                let collection = if self.word() == "Set" {
+                    Ty::Set
+                } else {
+                    Ty::List
+                };
+                self.i += 1;
+                self.need("<")?;
+                self.need("Int")?;
+                self.need(">")?;
+                return Ok(collection);
+            }
             "Bool" => Ty::Bool,
             "String" => Ty::String,
             "Unit" => Ty::Unit,
-            _ => return Err(self.err("expected Int, Bool, String or Unit")),
+            name => {
+                let decl = self
+                    .root
+                    .windows(2)
+                    .find(|pair| pair[0].word == "struct" && pair[1].word == name);
+                let pair=decl.ok_or_else(||self.err("expected Int, UInt, Byte, Bool, String, Unit, List<Int>, Set<Int> or a declared struct"))?;
+                Ty::Record(pair[0].start)
+            }
         };
         self.i += 1;
         Ok(ty)
@@ -348,15 +440,36 @@ impl<'a> Parser<'a> {
             self.i += 1;
             Expr(start, Kind::Literal(Value::String(s.into())))
         } else if w.starts_with(|c: char| c.is_ascii_digit()) {
-            let n = w
-                .parse()
-                .map_err(|_| self.err("expected decimal Int within i64 range"))?;
+            let v = if let Some(raw) = w.strip_suffix("u8") {
+                Value::Byte(
+                    raw.parse()
+                        .map_err(|_| self.err("Byte must be in 0..255"))?,
+                )
+            } else if let Some(raw) = w.strip_suffix('u') {
+                Value::UInt(raw.parse().map_err(|_| self.err("UInt out of range"))?)
+            } else {
+                Value::Int(
+                    w.parse()
+                        .map_err(|_| self.err("expected decimal Int within i64 range"))?,
+                )
+            };
             self.i += 1;
-            Expr(start, Kind::Literal(Value::Int(n)))
+            Expr(start, Kind::Literal(v))
         } else {
-            let id = if self.eat("print") { w } else { self.name()? };
-            if self.word() == "(" {
-                let mut p = self.group("(")?;
+            let list = w == "[";
+            let mut id = if list {
+                "[]".into()
+            } else if self.eat("print") {
+                w
+            } else {
+                self.name()?
+            };
+            if !list && self.eat("::") {
+                id.push_str("::");
+                id.push_str(&self.name()?);
+            }
+            if list || self.word() == "(" {
+                let mut p = self.group(if list { "[" } else { "(" })?;
                 let mut args = vec![];
                 if !p.done() {
                     loop {
@@ -372,6 +485,20 @@ impl<'a> Parser<'a> {
                 Expr(start, Kind::Name(id))
             }
         };
+        while matches!(self.word(), "." | "[") {
+            let pos = self.pos();
+            left = if self.eat(".") {
+                Expr(pos, Kind::Field(Box::new(left), self.name()?))
+            } else {
+                let mut index = self.group("[")?;
+                let sub = index.expr(0, d + 1)?;
+                index.finish()?;
+                Expr(pos, Kind::Call("index".into(), vec![left, sub]))
+            };
+            if left.height() > 64 {
+                return Err(self.err("expression tree exceeds 64 levels"));
+            }
+        }
         let mut count = 0;
         loop {
             let prec = match self.word() {

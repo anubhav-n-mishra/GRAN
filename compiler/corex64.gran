@@ -1,0 +1,278 @@
+//! Direct GNU x86-64 emitter. r12 is next free word, r13 is locals base.
+//! r14 and r15 track fuel and call depth. Internal calls share the value stack.
+use crate::corecheck::{Hir, Node, Step};
+use crate::coreparse::{Ty, Value};
+use crate::corevm::Instr;
+use crate::syntax::{Checked, Error};
+use crate::temp::Scratch;
+use std::fmt::Write as _;
+use std::fs;
+use std::process::Command;
+
+fn helper(s: &mut String, name: &str) {
+    if cfg!(windows) {
+        s.push_str("mov rcx,rdi\nmov rdx,rsi\n")
+    }
+    writeln!(s, "call gran_{name}").unwrap();
+}
+
+fn operation(s: &mut String, op: &str, n: usize, input: Ty) -> Checked<()> {
+    let unsigned = matches!(input, Ty::UInt | Ty::Byte);
+    if op == "[]" {
+        writeln!(s, "sub r12,{}\nmov rdi,r12\nmov rsi,{n}", 8 * n).unwrap();
+        helper(s, "pack");
+        return Ok(());
+    }
+    s.push_str("sub r12,8\nmov rax,[r12]\n");
+    if op == "set" {
+        s.push_str("mov rdi,rax\n");
+        helper(s, "set");
+        return Ok(());
+    }
+    if n == 1 {
+        s.push_str(match op {
+            "!" => "xor eax,1\n",
+            "-" => "neg rax\njo gran_overflow_trap\n",
+            "len" => "mov rax,[rax]\n",
+            _ => return Err(Error::new("unknown native unary operation")),
+        });
+        return Ok(());
+    }
+    s.push_str("mov rsi,rax\nsub r12,8\nmov rdi,[r12]\nmov rax,rdi\n");
+    match op {
+        "append" | "index" | "insert" | "contains" => helper(s, op),
+        "==" | "!=" if input == Ty::String => {
+            helper(s, "equal");
+            if op == "!=" {
+                s.push_str("xor eax,1\n")
+            }
+        }
+        "+" | "-" | "*" => {
+            s.push_str(match op {
+                "+" => "add rax,rsi\n",
+                "-" => "sub rax,rsi\n",
+                "*" if unsigned => "mul rsi\n",
+                _ => "imul rax,rsi\n",
+            });
+            s.push_str(if unsigned {
+                "jc gran_unsigned_trap\n"
+            } else {
+                "jo gran_overflow_trap\n"
+            });
+            if input == Ty::Byte {
+                s.push_str("cmp rax,255\nja gran_unsigned_trap\n")
+            }
+        }
+        "/" | "%" => {
+            s.push_str("test rsi,rsi\njz gran_zero_trap\n");
+            if unsigned {
+                s.push_str("xor edx,edx\ndiv rsi\n")
+            } else {
+                s.push_str("cmp rsi,-1\njne 1f\nmov rdx,0x8000000000000000\ncmp rax,rdx\nje gran_overflow_trap\n1:\ncqo\nidiv rsi\n")
+            }
+            if op == "%" {
+                s.push_str("mov rax,rdx\n")
+            }
+        }
+        _ => {
+            let cc = match (op, unsigned) {
+                ("==", _) => "e",
+                ("!=", _) => "ne",
+                ("<", false) => "l",
+                ("<=", false) => "le",
+                (">", false) => "g",
+                (">=", false) => "ge",
+                ("<", true) => "b",
+                ("<=", true) => "be",
+                (">", true) => "a",
+                (">=", true) => "ae",
+                _ => return Err(Error::new("unknown native binary operation")),
+            };
+            writeln!(s, "cmp rax,rsi\nset{cc} al\nmovzx eax,al").unwrap();
+        }
+    }
+    Ok(())
+}
+
+pub fn emit(all: &[Hir], codes: &[Vec<Instr>]) -> Checked<String> {
+    if !cfg!(all(
+        target_arch = "x86_64",
+        any(target_os = "linux", windows)
+    )) {
+        return Err(Error::new("Core native requires Linux or Windows x86-64"));
+    }
+    let entry = all.iter().position(|f| f.name == "main").unwrap();
+    let capacity = all
+        .iter()
+        .zip(codes)
+        .map(|(f, c)| f.slots.len() + c.len() + 1)
+        .max()
+        .unwrap();
+    let mut s = format!(
+        ".intel_syntax noprefix
+.bss
+.balign 16
+gran_values: .zero {}
+.text
+.globl gran_entry
+gran_entry:
+push rdi
+push rsi
+push r12
+push r13
+push r14
+push r15
+sub rsp,40
+lea r12,[rip+gran_values]
+mov r14,1000000
+xor r15d,r15d
+call gran_fn_{entry}
+add rsp,40
+pop r15
+pop r14
+pop r13
+pop r12
+pop rsi
+pop rdi
+ret\n",
+        capacity * 128 * 8
+    );
+    let mut data = String::from(".data\n");
+    for (i, (f, code)) in all.iter().zip(codes).enumerate() {
+        writeln!(s,"gran_fn_{i}:\npush r13\nsub rsp,32\ninc r15\ncmp r15,128\nja gran_depth_trap\nlea r13,[r12-{}]\nlea r12,[r13+{}]",f.params*8,f.slots.len()*8).unwrap();
+        for (pc, ins) in code.iter().enumerate() {
+            writeln!(s, ".L{i}_{pc}:\nsub r14,1\njc gran_limit_trap").unwrap();
+            match ins {
+                Instr::Jump(_, to) => writeln!(s, "jmp .L{i}_{to}").unwrap(),
+                Instr::False(_, to) => {
+                    writeln!(s, "sub r12,8\ncmp QWORD PTR [r12],0\nje .L{i}_{to}").unwrap()
+                }
+                Instr::Do(Node(_, _, step)) => {
+                    match step {
+                        Step::Constant(Value::String(v)) => {
+                            writeln!(data, ".balign 8\n.Lstr{i}_{pc}: .quad {}", v.len()).unwrap();
+                            for chunk in v.as_bytes().chunks(32) {
+                                writeln!(
+                                    data,
+                                    ".byte {}",
+                                    chunk
+                                        .iter()
+                                        .map(u8::to_string)
+                                        .collect::<Vec<_>>()
+                                        .join(",")
+                                )
+                                .unwrap();
+                            }
+                            writeln!(s, "lea rax,[rip+.Lstr{i}_{pc}]").unwrap()
+                        }
+                        Step::Constant(v) => {
+                            let bits = match v {
+                                Value::Int(n) => *n as u64,
+                                Value::UInt(n) => *n,
+                                Value::Byte(n) => *n as u64,
+                                Value::Bool(b) => *b as u64,
+                                Value::Unit => 0,
+                                _ => return Err(Error::new("unsupported native constant")),
+                            };
+                            writeln!(s, "mov rax,0x{bits:x}").unwrap()
+                        }
+                        Step::Load(j) => writeln!(s, "mov rax,[r13+{}]", j * 8).unwrap(),
+                        Step::Store(j) => {
+                            writeln!(s, "sub r12,8\nmov rax,[r12]\nmov [r13+{}],rax", j * 8)
+                                .unwrap();
+                            continue;
+                        }
+                        Step::Discard => {
+                            s.push_str("sub r12,8\n");
+                            continue;
+                        }
+                        Step::Call(j) => {
+                            writeln!(s, "call gran_fn_{j}").unwrap();
+                            continue;
+                        }
+                        Step::Return => {
+                            s.push_str("mov rax,[r12-8]\nmov [r13],rax\nlea r12,[r13+8]\ndec r15\nadd rsp,32\npop r13\nret\n");
+                            continue;
+                        }
+                        Step::Pack => {
+                            writeln!(s, "mov rdi,r13\nmov rsi,{}", f.params).unwrap();
+                            helper(&mut s, "pack")
+                        }
+                        Step::Field(_, j) => {
+                            writeln!(s, "sub r12,8\nmov rax,[r12]\nmov rax,[rax+{}]", (j + 1) * 8)
+                                .unwrap()
+                        }
+                        Step::Print(input) => {
+                            let kind = match input {
+                                Ty::Int => 0,
+                                Ty::Byte | Ty::UInt => 1,
+                                Ty::Bool => 2,
+                                Ty::String => 3,
+                                _ => return Err(Error::new("invalid print type")),
+                            };
+                            writeln!(s, "sub r12,8\nmov rdi,[r12]\nmov esi,{kind}").unwrap();
+                            helper(&mut s, "print");
+                            s.push_str("xor eax,eax\n")
+                        }
+                        Step::Op(op, n, input) => operation(&mut s, op, *n, *input)?,
+                        _ => return Err(Error::new("unlowered native control flow")),
+                    }
+                    s.push_str("mov [r12],rax\nadd r12,8\n");
+                }
+            }
+        }
+        writeln!(s, ".L{i}_{}:\nud2", code.len()).unwrap();
+    }
+    for name in ["overflow", "unsigned", "depth", "zero", "limit"] {
+        writeln!(s, "gran_{name}_trap:\ncall gran_{name}\nud2").unwrap()
+    }
+    s.push_str(&data);
+    if !cfg!(windows) {
+        s.push_str(".section .note.GNU-stack,\"\",@progbits\n")
+    }
+    Ok(s)
+}
+
+pub fn compile(asm: &str, destination: Option<&str>) -> Checked<i32> {
+    let tmp = Scratch::create()?;
+    let source = tmp.0.join("program.s");
+    let runtime = tmp.0.join("runtime.c");
+    let exe = tmp
+        .0
+        .join(format!("application{}", std::env::consts::EXE_SUFFIX));
+    fs::write(&source, asm)?;
+    fs::write(
+        &runtime,
+        include_str!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/granlang/core_runtime.c"
+        )),
+    )?;
+    let output = Command::new("gcc")
+        .args(["-std=c11", "-O2"])
+        .arg(source)
+        .arg(runtime)
+        .arg("-o")
+        .arg(&exe)
+        .output()
+        .map_err(|e| Error::new(format!("Core native requires GCC on PATH: {e}")))?;
+    if !output.status.success() {
+        return Err(Error::new(format!(
+            "native assembly/link failed: {}",
+            String::from_utf8_lossy(&output.stderr)
+        )));
+    }
+    if let Some(path) = destination {
+        let mut file = fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(path)
+            .map_err(|e| Error::new(format!("cannot create '{path}': {e}")))?;
+        std::io::copy(&mut fs::File::open(&exe)?, &mut file)?;
+        file.set_permissions(fs::metadata(&exe)?.permissions())?;
+        println!("{path}");
+        Ok(0)
+    } else {
+        Ok(Command::new(exe).status()?.code().unwrap_or(1))
+    }
+}

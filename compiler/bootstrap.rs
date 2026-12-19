@@ -10,6 +10,8 @@ mod corecheck;
 mod coreparse;
 #[path = "corevm.gran"]
 mod corevm;
+#[path = "corex64.gran"]
+mod corex64;
 #[path = "lower.gran"]
 mod lower;
 #[path = "project.gran"]

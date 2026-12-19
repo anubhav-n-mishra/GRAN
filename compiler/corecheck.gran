@@ -19,8 +19,10 @@ pub enum Step {
     Load(usize),
     Store(usize),
     Call(usize),
-    Print,
-    Op(String, usize),
+    Print(Ty),
+    Pack,
+    Field(usize, usize),
+    Op(String, usize, Ty),
     Discard,
     Return,
     Branch(Vec<Node>, Vec<Node>),
@@ -34,11 +36,18 @@ struct Checker<'a> {
     scopes: Vec<HashMap<String, (usize, bool)>>,
     slots: Vec<Ty>,
     result: Ty,
+    module: Option<&'a str>,
 }
 
 pub fn check(src: &Source, functions: &[Function]) -> Result<Vec<Hir>, Vec<Error>> {
     let mut ids = HashMap::new();
     for (i, f) in functions.iter().enumerate() {
+        if matches!(
+            f.name.rsplit("::").next(),
+            Some("len" | "append" | "index" | "set" | "contains" | "insert")
+        ) {
+            return Err(vec![src.err(f.pos, "reserved collection function")]);
+        }
         if ids.insert(f.name.clone(), i).is_some() {
             return Err(vec![src.err(f.pos, "duplicate function")]);
         }
@@ -63,12 +72,16 @@ pub fn check(src: &Source, functions: &[Function]) -> Result<Vec<Hir>, Vec<Error
                 scopes: vec![HashMap::new()],
                 slots: vec![],
                 result: f.result,
+                module: f.name.split_once("::").map(|(module, _)| module),
             };
             for (pos, id, ty) in &f.params {
                 c.bind(*pos, id, *ty, false)?;
             }
             let (mut body, returns) = c.block(&f.body, false)?;
-            if !returns {
+            if f.record {
+                body.push(Node(f.pos, f.result, Step::Pack));
+                body.push(Node(f.pos, Ty::Unit, Step::Return));
+            } else if !returns {
                 if f.result != Ty::Unit {
                     return Err(src.err(f.pos, "missing return on some paths"));
                 }
@@ -107,7 +120,20 @@ pub fn operator(op: &str, args: &[Ty]) -> Option<Ty> {
         ("!", [Bool]) => Some(Bool),
         ("-", [Int]) | ("+" | "-" | "*" | "/" | "%", [Int, Int]) => Some(Int),
         ("<" | ">" | "<=" | ">=", [Int, Int]) => Some(Bool),
-        ("==" | "!=", [a, b]) if a == b => Some(Bool),
+        ("+" | "-" | "*" | "/" | "%", [a, b]) if a == b && matches!(a, Ty::Byte | Ty::UInt) => {
+            Some(*a)
+        }
+        ("<" | ">" | "<=" | ">=", [a, b]) if a == b && matches!(a, Ty::Byte | Ty::UInt) => {
+            Some(Bool)
+        }
+        ("[]", items) if items.iter().all(|t| *t == Int) => Some(Ty::List),
+        ("set", [Ty::List]) | ("insert", [Ty::Set, Int]) => Some(Ty::Set),
+        ("contains", [Ty::Set, Int]) => Some(Bool),
+        ("len", [Ty::List | Ty::Set]) | ("index", [Ty::List, Int]) => Some(Int),
+        ("append", [Ty::List, Int]) => Some(Ty::List),
+        ("==" | "!=", [a, b]) if a == b && !matches!(a, Ty::List | Ty::Set | Ty::Record(_)) => {
+            Some(Bool)
+        }
         _ => None,
     }
 }
@@ -152,16 +178,61 @@ impl Checker<'_> {
                 let (slot, _) = self.lookup(pos, id)?;
                 (self.slots[slot], Step::Load(slot))
             }
+            Kind::Field(base, name) => {
+                let Ty::Record(site) = self.expr(base, out, depth + 1)? else {
+                    return Err(self.src.err(pos, "field access requires a struct"));
+                };
+                let (index, decl) = self
+                    .functions
+                    .iter()
+                    .enumerate()
+                    .find(|(_, f)| f.record && f.pos == site)
+                    .ok_or_else(|| self.src.err(pos, "unknown struct"))?;
+                let field = decl
+                    .params
+                    .iter()
+                    .position(|(_, id, _)| id == name)
+                    .ok_or_else(|| self.src.err(pos, &format!("unknown field '{name}'")))?;
+                (decl.params[field].2, Step::Field(index, field))
+            }
             Kind::Call(id, args) if id == "print" => {
-                if args.len() != 1 || self.expr(&args[0], out, depth + 1)? == Ty::Unit {
-                    return Err(self.src.err(pos, "print expects one Int, Bool or String"));
+                if args.len() != 1 {
+                    return Err(self.src.err(pos, "print expects one scalar"));
                 }
-                (Ty::Unit, Step::Print)
+                let t = self.expr(&args[0], out, depth + 1)?;
+                if matches!(t, Ty::Unit | Ty::List | Ty::Set | Ty::Record(_)) {
+                    return Err(self.src.err(pos, "print expects one scalar"));
+                }
+                (Ty::Unit, Step::Print(t))
+            }
+            Kind::Call(id, args)
+                if matches!(
+                    id.as_str(),
+                    "[]" | "len" | "append" | "index" | "set" | "insert" | "contains"
+                ) =>
+            {
+                let types = args
+                    .iter()
+                    .map(|e| self.expr(e, out, depth + 1))
+                    .collect::<Checked<Vec<_>>>()?;
+                let t = operator(id, &types).ok_or_else(|| {
+                    self.src
+                        .err(pos, &format!("invalid collection arguments for {id}"))
+                })?;
+                (
+                    t,
+                    Step::Op(
+                        id.clone(),
+                        args.len(),
+                        types.first().copied().unwrap_or(Ty::List),
+                    ),
+                )
             }
             Kind::Call(id, args) => {
                 let index = *self
-                    .ids
-                    .get(id)
+                    .module
+                    .and_then(|m| self.ids.get(&format!("{m}::{id}")))
+                    .or_else(|| self.ids.get(id))
                     .ok_or_else(|| self.src.err(pos, &format!("unknown function '{id}'")))?;
                 let f = &self.functions[index];
                 if args.len() != f.params.len() {
@@ -183,7 +254,7 @@ impl Checker<'_> {
                     self.src
                         .err(pos, &format!("operator '{op}' cannot accept {types:?}"))
                 })?;
-                (ty, Step::Op(op.clone(), args.len()))
+                (ty, Step::Op(op.clone(), args.len(), types[0]))
             }
         };
         out.push(Node(pos, ty, step));

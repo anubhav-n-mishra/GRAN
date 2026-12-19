@@ -18,14 +18,15 @@ The executable embeds its templates, prelude, standard library, web runtime and 
 | [selfhost.gran](../compiler/selfhost.gran) | Native rebuild and fixed-point check |
 | [coreparse.gran](../compiler/coreparse.gran) | Core 1 input limits, token normalization, grammar and AST |
 | [corecheck.gran](../compiler/corecheck.gran) | Name resolution, type checking and structured HIR |
+| [corex64.gran](../compiler/corex64.gran) | x86-64 code generation, native runtime and linking |
 | [corevm.gran](../compiler/corevm.gran) | MIR lowering, verification and reference execution |
 
 ## Bootstrap protocol
 
-1. `cargo install --path . --locked` builds the initial compiler. Its Rust entry point imports the same eleven compiler modules that GRAN later compiles.
+1. `cargo install --path . --locked` builds the initial compiler. Its Rust entry point imports the same twelve compiler modules that GRAN later compiles.
 2. `gran bootstrap` prepares two build trees under `target/selfhost`, each with the same GRAN sources, embedded assets, dependencies and lockfile.
 3. The installed compiler builds stage one from `main.gran`. Stage one builds stage two. Each build uses native release mode and its own Cargo target directory.
-4. Compare the twelve generated Rust modules byte for byte, then invoke stage two on the compiler's named tests. `GRAN_TEST_BIN` selects a built compiler for the external integration suite.
+4. Compare the thirteen generated Rust modules byte for byte, then invoke stage two on the compiler's named tests. `GRAN_TEST_BIN` selects a built compiler for the external integration suite.
 
 This checks a source-generation fixed point. It does not prove behavior, establish binary reproducibility or remove trust in the original bootstrap. The shared subset keeps the bootstrap small and avoids maintaining duplicate lexer and parser implementations.
 
@@ -35,7 +36,7 @@ Both paths reach the same optimizing Rust backend. This design prioritizes nativ
 
 GRAN inherits [ownership](https://doc.rust-lang.org/book/ch04-00-understanding-ownership.html) and [traits](https://doc.rust-lang.org/book/ch10-02-traits.html). [Rattle](https://github.com/anthropics/rattle) inspired the contract syntax. GRAN executes preconditions and postconditions at runtime. A successful check does not prove predicates.
 
-The longer-term goal is an independent toolchain written in GRAN. To move beyond the shared subset, preserve a tested stage-zero release, migrate compiler modules to GRAN-only constructs and compare successive generations on the same corpus. The [Core 1 experiment](internals/core.md) introduces a GRAN-owned semantic checker, intermediate representations and reference machine. Independent native emission remains open. Keep the Rust backend as a comparison target until both implementations agree on diagnostics, program behavior and resource limits. The current release still requires Cargo and rustc.
+The longer-term goal is an independent toolchain written in GRAN. To move beyond the shared subset, preserve a tested stage-zero release, migrate compiler modules to GRAN-only constructs and compare successive generations on the same corpus. The [Core 1 experiment](internals/core.md) introduces a GRAN-owned semantic checker, intermediate representations and reference machine. The [native experiment](architecture/native.md) emits x86-64 assembly from verified Core MIR. Keep the Rust backend as a comparison target until both implementations agree on diagnostics, program behavior and resource limits. The current release still requires Cargo and rustc.
 
 ## Runtime boundary
 

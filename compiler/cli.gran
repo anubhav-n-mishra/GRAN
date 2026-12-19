@@ -16,7 +16,9 @@ const USAGE: &str = r#"GRAN — native application compiler
   gran check [PATH] [--json]
   gran check --reference FILE.gran [--json]
   gran run --reference FILE.gran          experimental Core 1
-  gran inspect tokens|ast|hir|mir FILE.gran
+  gran inspect tokens|ast|hir|mir|asm FILE.gran
+  gran run --core FILE.gran               x86-64 native, requires GCC
+  gran build --core FILE.gran -o OUTPUT
   gran build [PATH]                       optimized binary or library
   gran test [PATH] [-- filter]
   gran serve [PATH] [--port 8080]          loopback web server
@@ -317,14 +319,23 @@ fn run(opts: Options, diags: &mut Vec<JsonValue>) -> Checked<i32> {
 }
 
 fn dispatch(args: Vec<String>, diags: &mut Vec<JsonValue>) -> Checked<i32> {
+    match args.as_slice() {
+        [cmd, flag, path] if cmd == "run" && flag == "--core" => {
+            return crate::corevm::drive("native", path, diags, None);
+        }
+        [cmd, flag, path, opt, dest] if cmd == "build" && flag == "--core" && opt == "-o" => {
+            return crate::corevm::drive("native", path, diags, Some(dest));
+        }
+        _ => {}
+    }
     if args.first().is_some_and(|s| s == "inspect") {
         if let [_, stage, path] = args.as_slice()
-            && matches!(stage.as_str(), "tokens" | "ast" | "hir" | "mir")
+            && matches!(stage.as_str(), "tokens" | "ast" | "hir" | "mir" | "asm")
         {
-            return crate::corevm::drive(stage, path, diags);
+            return crate::corevm::drive(stage, path, diags, None);
         }
         return Err(Error::new(
-            "expected gran inspect tokens|ast|hir|mir FILE.gran",
+            "expected gran inspect tokens|ast|hir|mir|asm FILE.gran",
         ));
     }
     if args
@@ -347,7 +358,7 @@ fn dispatch(args: Vec<String>, diags: &mut Vec<JsonValue>) -> Checked<i32> {
             }
         }
         let path = file.ok_or_else(|| Error::new("expected reference source file"))?;
-        let result = crate::corevm::drive(&args[0], path, diags)?;
+        let result = crate::corevm::drive(&args[0], path, diags, None)?;
         if machine {
             println!(
                 "{}",
