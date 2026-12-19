@@ -4,7 +4,7 @@ use crate::syntax::{Checked, Error};
 use std::io::Write;
 
 #[derive(Debug)]
-enum Instr<'a> {
+pub enum Instr<'a> {
     Do(&'a Node),
     False(usize, usize),
     Jump(usize, usize),
@@ -66,8 +66,26 @@ fn verify(f: &Hir, all: &[Hir], code: &[Instr]) -> Result<(), usize> {
                         }
                         None
                     }
-                    Step::Print => {
-                        if stack.pop().ok_or(pos)? == Ty::Unit {
+                    Step::Pack => {
+                        if f.result != Ty::Record(f.pos) || f.params != f.slots.len() {
+                            return Err(pos);
+                        }
+                        Some(f.result)
+                    }
+                    Step::Field(i, j) => {
+                        let record = all.get(*i).ok_or(pos)?;
+                        if record.result != Ty::Record(record.pos)
+                            || stack.pop() != Some(record.result)
+                            || *j >= record.params
+                        {
+                            return Err(pos);
+                        }
+                        Some(record.slots[*j])
+                    }
+                    Step::Print(input) => {
+                        if stack.pop() != Some(*input)
+                            || matches!(input, Ty::Unit | Ty::List | Ty::Set | Ty::Record(_))
+                        {
                             return Err(pos);
                         }
                         Some(Ty::Unit)
@@ -91,8 +109,11 @@ fn verify(f: &Hir, all: &[Hir], code: &[Instr]) -> Result<(), usize> {
                         stack.truncate(stack.len() - args.len());
                         Some(callee.result)
                     }
-                    Step::Op(name, n) => {
+                    Step::Op(name, n, input) => {
                         let start = stack.len().checked_sub(*n).ok_or(pos)?;
+                        if stack.get(start).copied().unwrap_or(Ty::List) != *input {
+                            return Err(pos);
+                        }
                         let result = operator(name, &stack[start..]).ok_or(pos)?;
                         stack.truncate(start);
                         Some(result)
@@ -142,12 +163,80 @@ fn verify(f: &Hir, all: &[Hir], code: &[Instr]) -> Result<(), usize> {
     Ok(())
 }
 
+fn unsigned(op: &str, a: u64, b: u64, byte: bool) -> Result<Value, &'static str> {
+    let result = match op {
+        "+" => a.checked_add(b),
+        "-" => a.checked_sub(b),
+        "*" => a.checked_mul(b),
+        "/" | "%" if b == 0 => return Err("division by zero"),
+        "/" => a.checked_div(b),
+        "%" => a.checked_rem(b),
+        "<" => return Ok(Value::Bool(a < b)),
+        ">" => return Ok(Value::Bool(a > b)),
+        "<=" => return Ok(Value::Bool(a <= b)),
+        ">=" => return Ok(Value::Bool(a >= b)),
+        _ => return Err("invalid unsigned operation"),
+    }
+    .ok_or("unsigned overflow")?;
+    if byte {
+        Ok(Value::Byte(
+            result.try_into().map_err(|_| "unsigned overflow")?,
+        ))
+    } else {
+        Ok(Value::UInt(result))
+    }
+}
+
 fn calc(op: &str, args: &[Value]) -> Result<Value, &'static str> {
     use Value::{Bool, Int};
     let n = match (op, args) {
         ("!", [Bool(b)]) => return Ok(Bool(!b)),
         ("==", [a, b]) => return Ok(Bool(a == b)),
         ("!=", [a, b]) => return Ok(Bool(a != b)),
+        ("[]", values) => {
+            return Ok(Value::List(
+                values
+                    .iter()
+                    .map(|v| {
+                        if let Int(n) = v {
+                            Ok(*n)
+                        } else {
+                            Err("expected Int")
+                        }
+                    })
+                    .collect::<Result<Vec<_>, _>>()?
+                    .into(),
+            ));
+        }
+        ("set", [Value::List(v)]) => {
+            let mut copy = v.to_vec();
+            copy.sort_unstable();
+            copy.dedup();
+            return Ok(Value::Set(copy.into()));
+        }
+        ("contains", [Value::Set(v), Int(i)]) => return Ok(Bool(v.binary_search(i).is_ok())),
+        ("insert", [Value::Set(v), Int(i)]) => {
+            let mut copy = v.to_vec();
+            if let Err(index) = copy.binary_search(i) {
+                copy.insert(index, *i)
+            }
+            return Ok(Value::Set(copy.into()));
+        }
+        ("len", [Value::List(v) | Value::Set(v)]) => return Ok(Int(v.len() as i64)),
+        ("index", [Value::List(v), Int(i)]) => {
+            return Ok(Int(*v
+                .get(usize::try_from(*i).map_err(|_| "index out of bounds")?)
+                .ok_or("index out of bounds")?));
+        }
+        ("append", [Value::List(v), Int(i)]) => {
+            let mut copy = v.to_vec();
+            copy.push(*i);
+            return Ok(Value::List(copy.into()));
+        }
+        (_, [Value::UInt(a), Value::UInt(b)]) => return unsigned(op, *a, *b, false),
+        (_, [Value::Byte(a), Value::Byte(b)]) => {
+            return unsigned(op, (*a).into(), (*b).into(), true);
+        }
         ("-", [Int(a)]) => a.checked_neg(),
         ("+", [Int(a), Int(b)]) => a.checked_add(*b),
         ("-", [Int(a), Int(b)]) => a.checked_sub(*b),
@@ -183,6 +272,7 @@ fn execute(
     }];
     let mut stack = Vec::new();
     let mut remaining = 1048576usize;
+    let mut words = 1_048_576usize;
     for _ in 0..1_000_000 {
         let frame = frames.last_mut().unwrap();
         let instr = &codes[frame.function][frame.pc];
@@ -207,18 +297,52 @@ fn execute(
                     Step::Discard => {
                         stack.pop();
                     }
-                    Step::Op(op, n) => {
+                    Step::Pack => {
+                        words = words
+                            .checked_sub(frame.locals.len() + 1)
+                            .ok_or_else(|| err("aggregate budget exhausted"))?;
+                        stack.push(Value::Record(
+                            all[frame.function].pos,
+                            frame
+                                .locals
+                                .iter()
+                                .flatten()
+                                .cloned()
+                                .collect::<Vec<_>>()
+                                .into(),
+                        ))
+                    }
+                    Step::Field(_, i) => {
+                        let Some(Value::Record(_, values)) = stack.pop() else {
+                            return Err(err("invalid record"));
+                        };
+                        stack.push(values[*i].clone())
+                    }
+                    Step::Op(op, n, _) => {
                         let start = stack.len() - n;
+                        let cost = match (op.as_str(), stack.get(start)) {
+                            ("[]", _) => n + 1,
+                            ("append", Some(Value::List(v))) | ("insert", Some(Value::Set(v))) => {
+                                v.len() + 2
+                            }
+                            ("set", Some(Value::List(v))) => v.len() + 1,
+                            _ => 0,
+                        };
+                        words = words
+                            .checked_sub(cost)
+                            .ok_or_else(|| err("aggregate budget exhausted"))?;
                         let v = calc(op, &stack[start..]).map_err(err)?;
                         stack.truncate(start);
                         stack.push(v)
                     }
-                    Step::Print => {
+                    Step::Print(_) => {
                         let line = match stack.pop().unwrap() {
                             Value::Int(v) => v.to_string(),
                             Value::Bool(v) => v.to_string(),
                             Value::String(v) => v.to_string(),
-                            Value::Unit => return Err(err("invalid print operand")),
+                            Value::UInt(v) => v.to_string(),
+                            Value::Byte(v) => v.to_string(),
+                            _ => return Err(err("invalid print operand")),
                         };
                         remaining = remaining
                             .checked_sub(line.len() + 1)
@@ -271,7 +395,12 @@ fn report(errors: Vec<Error>, code: &str, diags: &mut Vec<::json::JsonValue>) ->
     Error::new(messages.join("\n"))
 }
 
-pub fn drive(mode: &str, file: &str, diags: &mut Vec<::json::JsonValue>) -> Checked<i32> {
+pub fn drive(
+    mode: &str,
+    file: &str,
+    diags: &mut Vec<::json::JsonValue>,
+    dest: Option<&str>,
+) -> Checked<i32> {
     let src = Source::read(file).map_err(|e| report(vec![e], "G1000", diags))?;
     let tokens = src.tokens().map_err(|e| report(vec![e], "G1001", diags))?;
     let mut out = std::io::stdout().lock();
@@ -301,6 +430,8 @@ pub fn drive(mode: &str, file: &str, diags: &mut Vec<::json::JsonValue>) -> Chec
         codes.push(code);
     }
     match mode {
+        "asm" => write!(out, "{}", crate::corex64::emit(&hir, &codes)?)?,
+        "native" => return crate::corex64::compile(&crate::corex64::emit(&hir, &codes)?, dest),
         "mir" => {
             for (f, code) in hir.iter().zip(codes) {
                 writeln!(out, "fn {} {:?} -> {:?}", f.name, f.slots, f.result)?;

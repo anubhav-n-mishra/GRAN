@@ -7,6 +7,7 @@ mod cli;
 mod coreparse;
 mod corecheck;
 mod corevm;
+mod corex64;
 mod temp;
 mod tools;
 mod selfhost;

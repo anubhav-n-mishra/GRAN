@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Added direct x86-64 assembly and standalone builds for Core via GCC, unsigned integers and bytes, lists, sets, nominal records and inline function modules.
+
 - Added opt-in Core 1 checking and execution, token through MIR inspection, multi-function diagnostics and cross-backend regression tests.
 
 - Bundled JSON and CSV parsers and writers with line and column diagnostics, runnable examples and round-trip tests.

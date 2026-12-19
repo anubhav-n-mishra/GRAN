@@ -1,0 +1,24 @@
+struct Report { title: String, values: List<Int>, count: UInt }
+
+mod stats {
+    fn twice(n: Int) -> Int { return n * 2; }
+    fn total(xs: List<Int>) -> Int {
+        var sum = 0;
+        var i = 0;
+        while i < len(xs) {
+            sum += twice(xs[i]);
+            i += 1;
+        }
+        return sum;
+    }
+}
+
+fn main() {
+    let base = [2, 3, 5];
+    let result: Report = Report("Doubled total", append(base, 7), 3u + 1u);
+    print(result.title);
+    print(stats::total(result.values));
+    print(result.count);
+    print(len(base));
+    print(250u8 + 5u8);
+}

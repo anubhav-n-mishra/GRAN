@@ -102,7 +102,19 @@ Commit the sources, Cargo.toml and Cargo.lock. Generated `.gran/` and `target/` 
 
 For portable builds install Node 24+ and the Rust WASI target with `rustup target add wasm32-wasip1`. Use `gran run examples/features.gran --wasm`. Set `GRAN_TARGET=wasm` to change the default, or pass `--native` explicitly. Native console and web binaries run without the GRAN compiler, Node or a language interpreter. Desktop programs require Tk.
 
-## Try the Core 1 reference compiler
+## Build a standalone Core program
+
+[Core 2](docs/specification/core2.md) adds UInt, Byte, immutable integer lists and sets, records and inline modules to the reference compiler. On Linux and Windows x86-64 with GCC on PATH, build directly from GRAN instructions to assembly and link an executable.
+
+```sh
+gran run --core examples/core_native.gran
+gran inspect asm examples/core_native.gran
+gran build --core examples/core_native.gran -o report
+```
+
+Use a fresh output path and add .exe on Windows. The [native backend](docs/architecture/native.md) is experimental. The wider preview language keeps the default Rust-backed build.
+
+## Try the reference compiler
 
 After installing from this checkout, run the [recursive example](examples/core.gran) through GRAN's experimental single-file compiler. No application build or external dependencies are needed for reference execution.
 
@@ -115,11 +127,11 @@ gran inspect hir examples/core.gran
 gran inspect mir examples/core.gran
 ```
 
-This profile supports Int, Bool, String, Unit, functions, local variables, if, while and print. Normal run and build commands keep the wider preview language. Read the [grammar](docs/specification/core.md), [compiler walkthrough](docs/internals/core.md), [design decisions](docs/architecture/foundation.md), [roadmap](ROADMAP.md) and [status](docs/status.md).
+The original Core 1 subset supports Int, Bool, String, Unit, functions, local variables, if, while and print. Normal run and build commands keep the wider preview language. Read the [grammar](docs/specification/core.md), [compiler walkthrough](docs/internals/core.md), [design decisions](docs/architecture/foundation.md), [roadmap](ROADMAP.md) and [status](docs/status.md).
 
 ## How GRAN builds itself
 
-The [Rust bootstrap](compiler/bootstrap.rs) compiles the shared compiler modules in the common subset of Rust and GRAN. The [GRAN entry point](compiler/main.gran) uses GRAN's prelude and named tests. The resulting compiler builds another generation from the same twelve `.gran` sources. `gran bootstrap` checks their generated Rust for byte equality and runs the resulting compiler's tests. Preview builds delegate type and borrow checking, optimization and linking to Rust and Cargo. Core 1 checks and executes its own instructions.
+The [Rust bootstrap](compiler/bootstrap.rs) compiles the shared compiler modules in the common subset of Rust and GRAN. The [GRAN entry point](compiler/main.gran) uses GRAN's prelude and named tests. The resulting compiler builds another generation from the same thirteen `.gran` sources. `gran bootstrap` checks their generated Rust for byte equality and runs the resulting compiler's tests. Preview builds delegate type and borrow checking, optimization and linking to Rust and Cargo. Core checks and executes its own instructions.
 
 Run `cargo test --locked --release` for the regression suite. Read the [architecture decision](docs/architecture.md), [verification record](docs/verification.md), [benchmarks](benchmarks/README.md) and [CI matrix](.github/workflows/ci.yml) before evaluating a deployment. GRAN 0.4 is experimental. Compatibility can change before 1.0.
 
