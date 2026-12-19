@@ -1,0 +1,79 @@
+// Run with a native compiler from the checkout. Pass its path as the first argument if needed.
+use std::io::{BufRead, BufReader, Read, Write};
+use std::net::TcpStream;
+use std::process::{Command, Stdio};
+use std::time::{Duration, Instant};
+
+fn timed(values: &mut [Float]) -> Text {
+    values.sort_by(Float::total_cmp);
+    let n = values.len();
+    let median = (values[(n-1)/2] + values[n/2]) * 0.5;
+    let p95 = values[(95*n).div_ceil(100) - 1];
+    format!(r#"{{"samples":{n},"median_ms":{median:.4},"p95_ms":{p95:.4}}}"#)
+}
+
+fn execute(compiler: &str, arguments: &[&str]) -> Text {
+    let output = Command::new(compiler).args(arguments).output().unwrap();
+    assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+    String::from_utf8(output.stdout).unwrap().trim().to_owned()
+}
+
+fn request(port: u16) -> Float {
+    let start = Instant::now();
+    let mut stream = TcpStream::connect(("127.0.0.1", port)).unwrap();
+    stream.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+    let body = "source=red+blue+red";
+    write!(stream, "POST / HTTP/1.0\r\nHost: localhost\r\nContent-Type: application/x-www-form-urlencoded\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}", body.len(), body).unwrap();
+    let mut data = Text::new();
+    stream.read_to_string(&mut data).unwrap();
+    assert!(data.contains("200 OK") && data.contains("Words</dt><dd>3"));
+    start.elapsed().as_secs_f64() * 1000.0
+}
+
+fn http(binary: &str) -> Text {
+    let mut server = Command::new(binary).env("GRAN_ADDR", "127.0.0.1:0")
+        .stderr(Stdio::piped()).spawn().unwrap();
+    let measured = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let mut first = Text::new();
+        BufReader::new(server.stderr.take().unwrap()).read_line(&mut first).unwrap();
+        let port: u16 = first.trim().rsplit(':').next().unwrap().parse().unwrap();
+        for _ in 0..20 { request(port); }
+        let start = Instant::now();
+        let workers: List<_> = (0..4).map(|_| thread::spawn(move || {
+            (0..75).map(|_| request(port)).collect::<List<_>>()
+        })).collect();
+        let mut times: List<_> = workers.into_iter().flat_map(|h| h.join().unwrap()).collect();
+        let rps = 300.0 / start.elapsed().as_secs_f64();
+        format!(r#"{{"requests_per_second":{rps:.1},"latency":{}}}"#, timed(&mut times))
+    }));
+    let _ = server.kill();
+    let _ = server.wait();
+    measured.unwrap()
+}
+
+fn main() {
+    let gran = args().next().unwrap_or_else(|| text("gran"));
+    let site = execute(&gran, &["build", "examples/site", "--locked", "--native"]);
+    let mut emit = List::new();
+    for _ in 0..51 {
+        let start = Instant::now();
+        let output = execute(&gran, &["emit", "examples/site"]);
+        assert!(output.contains("fn main"));
+        emit.push(start.elapsed().as_secs_f64() * 1000.0);
+    }
+    let samples = execute(&gran, &["run", "benchmarks/workload.gran", "--native", "--release"]);
+    let mut batch: List<_> = samples.lines().map(|s| s.parse::<Float>().unwrap() / 1000.0).collect();
+    assert_eq!(batch.len(), 21);
+    let console = execute(&gran, &["bench", "examples/console.gran", "--native", "--iterations", "20", "--json", "--", "--text", "one two three"]);
+    let response = http(&site);
+    let report = format!(r#"{{
+  "os": "{}",
+  "arch": "{}",
+  "site_emit_process": {},
+  "split_frequency_10000": {},
+  "cli_process": {},
+  "http_post": {}
+}}"#, env::consts::OS, env::consts::ARCH, timed(&mut emit[1..]), timed(&mut batch[1..]), console, response);
+    files::write("benchmarks/results.json", &report).unwrap();
+    print(report);
+}

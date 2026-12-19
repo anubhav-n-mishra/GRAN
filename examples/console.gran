@@ -1,0 +1,27 @@
+// Accept a pipe, an input file, or --text "some words".
+fn report(data: &str, unique: Bool) -> Text {
+    let tokens = words(data);
+    if unique { join(&lists::unique(&tokens), "\n") } else { text(tokens.len()) }
+}
+
+fn main() -> AppResult {
+    let options = console::arguments();
+    if options.has("--help") {
+        print("Usage: wordcount [--file PATH | --text TEXT] [--unique]");
+        return Ok(());
+    }
+    let data = match (options.option("--file"), options.option("--text")) {
+        (Some(_), Some(_)) => return Err("choose --text or --file".into()),
+        (Some(path), None) => files::read(path)?,
+        (None, Some(value)) => text(value),
+        _ if options.has("--file") || options.has("--text") => return Err("missing option value".into()),
+        _ => console::stdin_text()?,
+    };
+    print(report(&data, options.has("--unique")));
+    Ok(())
+}
+
+test "count all or keep distinct words in order" {
+    assert_eq!(report("red blue red", false), "3");
+    assert_eq!(report("red blue red", true), "red\nblue");
+}

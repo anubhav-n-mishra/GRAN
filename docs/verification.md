@@ -1,0 +1,41 @@
+# GRAN 0.4 verification record
+
+19 December 2026 · Alpine Linux 3.25.1 x86-64 under WSL 2 · Rust and Cargo 1.100.1 · Node 26.15.1 for WASI.
+
+## What ran
+
+| Check | Result |
+| --- | --- |
+| Bootstrap | GRAN built itself twice. All nine generated Rust modules matched and the stage-two compiler passed its embedded test. |
+| Native Linux | Four compiler regression tests and thirteen end-to-end tests passed with the stage-two compiler selected for integration runs. |
+| WebAssembly | The four front-end tests passed again and all thirteen end-to-end tests passed with the stage-two compiler targeting WASI. |
+| GUI | The installed compiler ran both native and WASI desktop examples with a hidden X server. The real Tk controls handled a text edit, checkbox toggle and two clicks, including Unicode and percent-encoded text. |
+| Windows | The Windows GNU compiler binary linked. Windows Application Control denied locally linked programs on the test PC. The PowerShell command therefore runs the native Linux installation in WSL. |
+| Other targets | Release checks of the compiler and test sources passed for Windows x64 MSVC and GNU, Linux x64 and ARM64 GNU, and Apple Silicon. Cross-checks stop before linking. |
+| Tooling | Cargo formatting and Clippy with warnings denied passed. PowerShell resolved `gran` on PATH, checked the web project, searched the API and passed arguments to a console program. |
+
+[Front-end tests](../tests/frontend.rs) cover Unicode spans, malformed declarations, literal and macro preservation, nesting limits and 25,000 deterministic token sequences. [Integration tests](../tests/native.rs) exercise standalone scripts, original examples, contract failures, ownership and type errors, library rebuilds, concurrent checks, output symlink rejection on Unix, lockfiles, argument forwarding, directory enumeration, file operations, JSON diagnostics and benchmark output.
+
+Loopback web tests check HTML, CSS, JSON, escaping, unsupported methods, malformed percent escapes, invalid UTF-8, duplicate fields, body limits and 24 independent requests issued by four workers. [Benchmarks](../benchmarks/README.md) record the separate performance run.
+
+## Reproduce from the checkout
+
+```sh
+cargo fmt --check
+cargo clippy --all-targets --locked -- -D warnings
+cargo install --path . --locked
+gran bootstrap
+export GRAN_TEST_BIN="$PWD/target/selfhost/stage2/target/release/gran"
+cargo test --locked --release
+GRAN_TARGET=wasm cargo test --locked --release
+```
+
+The WASI suite requires the Rust `wasm32-wasip1` target and Node. On a Linux machine with Tk, Xvfb and xauth, run the widget test with `chmod +x tests/desktop-smoke.tcl` and `GRAN_WISH="$PWD/tests/desktop-smoke.tcl" xvfb-run -a gran run examples/desktop --release --locked`. Append `--wasm` for the second host. The [CI matrix](../.github/workflows/ci.yml) covers Windows, macOS and Linux. Remote CI has not been run as part of this record.
+
+## Hardening and boundaries
+
+- Generated crates forbid unsafe code. Release overflow checks and runtime contracts remain enabled. Input files have an 8 MiB limit, delimiters and expressions have depth limits, and each translation caps module depth at 64 and module count at 4,096.
+- The driver locks application and local dependency outputs in sorted order through Cargo's build. Changed files use create-new temporary siblings and replacement. Generated directories and destination files reject direct symlinks. These are reliability safeguards for trusted projects. Build scripts and procedural macros still execute locally.
+- HTTP bodies are limited to 64 KiB, request targets to 8 KiB and response bodies to 4 MiB. Form and query decoding rejects malformed encodings, duplicate fields and more than 256 keys. Native handlers use four workers by default. `GRAN_WORKERS` accepts 1 through 64. This bounds active handler concurrency, not all connections or memory. Handler panic recovery requires unwinding.
+- The WASI web adapter creates a fresh instance per request with no preopened directory or application environment. It executes synchronously. The CLI exposes the working directory and environment to trusted code. Neither runtime should host untrusted submissions.
+- Before public deployment, run the target OS suite, review dependencies and error handling, test recovery, and measure sustained load and memory use. Use appropriate TLS, request deadlines, rate limits, authentication and CSRF defenses. This preview has no independent audit, formal correctness proof or production reliability guarantee.

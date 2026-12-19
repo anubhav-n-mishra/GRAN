@@ -1,0 +1,34 @@
+use desktop::Window;
+
+fn window() -> Window {
+    Window::new("List cleaner")
+        .input("items", "Comma-separated items", "Tea, Coffee, tea, Cocoa")
+        .checkbox("case", "Ignore capitalization", true)
+        .button("clean", "Remove duplicates")
+        .label("result", "Your cleaned list will appear here.")
+}
+
+fn clicked(event: &str, ui: &mut Window) {
+    if event == "clean" {
+        let pieces = split(ui.get("items"), ",");
+        let mut items = List::new();
+        for part in pieces {
+            let value = part.trim();
+            if !value.is_empty() {
+                items.push(if ui.get("case") == "true" { strings::lower(value) } else { text(value) });
+            }
+        }
+        ui.set("result", join(&lists::unique(&items), " · "));
+    }
+}
+
+fn main() -> AppResult { window().run(clicked) }
+
+test "button removes duplicates" {
+    var ui = window();
+    clicked("clean", &mut ui);
+    assert_eq!(ui.get("result"), "tea · coffee · cocoa");
+    ui.set("case", "false");
+    clicked("clean", &mut ui);
+    assert_eq!(ui.get("result"), "Tea · Coffee · tea · Cocoa");
+}

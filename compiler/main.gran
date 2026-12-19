@@ -1,0 +1,20 @@
+// Stage one and later. This entry point is compiled by GRAN.
+mod syntax;
+mod lower;
+mod project;
+mod assets;
+mod cli;
+mod temp;
+mod tools;
+mod selfhost;
+
+fn main() {
+    let arguments: List<Text> = args().collect();
+    let code = cli::start(arguments);
+    std::process::exit(code);
+}
+
+test "compiler can lower its own language" {
+    let program = lower::compile("demo.gran", "var xs = list[1, 2]; print(xs.len());", true, false).unwrap();
+    assert!(program.code.contains("let mut xs = vec!"));
+}

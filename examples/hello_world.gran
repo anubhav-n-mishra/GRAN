@@ -1,15 +1,1 @@
-// Hello world, and the basics of Gran.
-
-var message = "Hello, World!";
-screenit message;
-
-var x = 10;
-var y = 32;
-screenit "x + y =";
-screenit x + y;
-
-if (x < y) {
-    screenit "x is smaller";
-} else {
-    screenit "y is smaller";
-}
+screenit "Hello World" ;

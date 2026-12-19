@@ -1,0 +1,261 @@
+use json::JsonValue;
+
+pub type Checked<T> = Result<T, Error>;
+
+#[derive(Debug)]
+pub struct Error {
+    pub message: String,
+    pub diagnostic: Box<JsonValue>,
+}
+
+impl Error {
+    pub fn new(message: impl Into<String>) -> Self {
+        let message = message.into();
+        let diagnostic = json::object! {level:"error",code:"GRAN",message:message.clone()};
+        Self {
+            message,
+            diagnostic: Box::new(diagnostic),
+        }
+    }
+}
+
+impl From<std::io::Error> for Error {
+    fn from(value: std::io::Error) -> Self {
+        Self::new(value.to_string())
+    }
+}
+
+pub fn located(file: &str, source: &str, at: usize, problem: &str) -> Error {
+    let mut pos = at.min(source.len());
+    while !source.is_char_boundary(pos) {
+        pos -= 1;
+    }
+    let prefix = &source[..pos];
+    let line = prefix.bytes().filter(|b| *b == b'\n').count() + 1;
+    let left = prefix.rsplit('\n').next().unwrap_or("");
+    let column = left.chars().count() + 1;
+    let snippet = source[pos - left.len()..].split('\n').next().unwrap_or("");
+    let padding = " ".repeat(left.replace('\t', "    ").chars().count());
+    let diagnostic = json::object! {
+        level:"error", code:"GRAN_SYNTAX", path:file, line:line, column:column, message:problem
+    };
+    Error {
+        message: format!(
+            "{file}:{line}:{column}: {problem}\n  {}\n  {padding}^",
+            snippet.replace('\t', "    ")
+        ),
+        diagnostic: Box::new(diagnostic),
+    }
+}
+
+#[derive(Clone, Debug)]
+pub struct Token {
+    pub word: String,
+    pub start: usize,
+    pub end: usize,
+    pub inner: Vec<Token>,
+}
+
+impl Token {
+    pub fn name(&self) -> bool {
+        let mut chars = self.word.chars();
+        chars.next().is_some_and(|c| c == '_' || c.is_alphabetic())
+            && chars.all(|c| c == '_' || c.is_alphanumeric())
+    }
+}
+
+pub fn at(tokens: &[Token], i: usize) -> &str {
+    tokens.get(i).map_or("", |t| t.word.as_str())
+}
+
+pub fn find(tokens: &[Token], start: usize, words: &[&str]) -> usize {
+    (start..tokens.len())
+        .find(|i| words.contains(&at(tokens, *i)))
+        .unwrap_or(tokens.len())
+}
+
+pub fn close(word: &str) -> &'static str {
+    match word {
+        "(" => ")",
+        "[" => "]",
+        "{" => "}",
+        _ => "",
+    }
+}
+
+fn literal_end(s: &str) -> Option<usize> {
+    let quote = s.find(['"', '\''])?;
+    let mut escaped = false;
+    for (i, c) in s.char_indices().skip_while(|(i, _)| *i <= quote) {
+        if escaped {
+            escaped = false;
+        } else if c == '\\' {
+            escaped = true;
+        } else if c == '"' {
+            return Some(i + 1);
+        }
+    }
+    None
+}
+
+// A leading apostrophe also begins a Rust lifetime or label.
+fn character(s: &str) -> Option<usize> {
+    let after = s.strip_prefix('\'')?;
+    let n = if after.starts_with('\\') {
+        after
+            .find('\'')
+            .filter(|i| *i > 1)
+            .or_else(|| after.starts_with("\\''").then_some(2))?
+    } else {
+        after.chars().next()?.len_utf8()
+    };
+    after[n..].starts_with('\'').then_some(n + 2)
+}
+
+pub fn tokenize(file: &str, src: &str) -> Checked<Vec<Token>> {
+    let mut stack: Vec<(usize, Vec<Token>)> = Vec::new();
+    let mut tokens = Vec::new();
+    let mut i = 0;
+    while i < src.len() {
+        let start = i;
+        let s = &src[i..];
+        let c = s.chars().next().unwrap();
+        let bad = |problem: &str| located(file, src, start, problem);
+        if c.is_whitespace() {
+            i += c.len_utf8();
+            continue;
+        }
+        if s.starts_with("//") {
+            i += s.find('\n').unwrap_or(s.len());
+            continue;
+        }
+        if s.starts_with("/*") {
+            i += 2;
+            let mut depth = 1;
+            while depth > 0 {
+                if i >= src.len() {
+                    return Err(bad("unterminated block comment"));
+                }
+                if src[i..].starts_with("/*") {
+                    depth += 1;
+                    i += 2;
+                } else if src[i..].starts_with("*/") {
+                    depth -= 1;
+                    i += 2;
+                } else {
+                    i += src[i..].chars().next().unwrap().len_utf8();
+                }
+            }
+            continue;
+        }
+        if matches!(c, '(' | '[' | '{') {
+            if stack.len() == 128 {
+                return Err(bad("nesting exceeds 128 delimiters"));
+            }
+            stack.push((start, std::mem::take(&mut tokens)));
+            i += 1;
+            continue;
+        }
+        if matches!(c, ')' | ']' | '}') {
+            let Some((pos, mut parent)) = stack.pop() else {
+                return Err(bad("unexpected closing delimiter"));
+            };
+            let word = &src[pos..pos + 1];
+            if !s.starts_with(close(word)) {
+                return Err(bad(&format!("expected '{}', found '{c}'", close(word))));
+            }
+            i += 1;
+            parent.push(Token {
+                word: word.into(),
+                start: pos,
+                end: i,
+                inner: tokens,
+            });
+            tokens = parent;
+            continue;
+        }
+        let raw = s
+            .strip_prefix("br")
+            .or_else(|| s.strip_prefix("cr"))
+            .or_else(|| s.strip_prefix('r'));
+        let hashes = raw
+            .map(|r| r.bytes().take_while(|ch| *ch == b'#').count())
+            .unwrap_or(0);
+        if let Some(r) = raw.filter(|r| r[hashes..].starts_with('"')) {
+            if hashes > 255 {
+                return Err(bad("too many raw string delimiters"));
+            }
+            let tail = &r[hashes + 1..];
+            let stop = format!("\"{}", "#".repeat(hashes));
+            i += s.len() - tail.len()
+                + tail
+                    .find(&stop)
+                    .ok_or_else(|| bad("unterminated raw string"))?
+                + stop.len();
+        } else if c == '"' || s.starts_with("b\"") || s.starts_with("c\"") {
+            i += literal_end(s).ok_or_else(|| bad("unterminated string"))?;
+        } else if let Some(size) =
+            character(s).or_else(|| s.strip_prefix('b').and_then(character).map(|v| v + 1))
+        {
+            i += size;
+        } else if c.is_alphanumeric() || c == '_' {
+            if s.starts_with("r#") {
+                i += 2;
+            }
+            i += src[i..]
+                .chars()
+                .take_while(|ch| ch.is_alphanumeric() || *ch == '_')
+                .map(char::len_utf8)
+                .sum::<usize>();
+        } else if let Some(op) = ["::", "->", "=>", "==", "!=", "..=", ".."]
+            .into_iter()
+            .find(|op| s.starts_with(op))
+        {
+            i += op.len();
+        } else {
+            i += c.len_utf8();
+        }
+        tokens.push(Token {
+            word: src[start..i].into(),
+            start,
+            end: i,
+            inner: Vec::new(),
+        });
+    }
+    if let Some((pos, _)) = stack.pop() {
+        return Err(located(file, src, pos, "unclosed delimiter"));
+    }
+    Ok(tokens)
+}
+
+#[derive(Default)]
+pub struct Output {
+    pub code: String,
+    pub modules: Vec<Token>,
+    // generated byte offset, original byte offset, exact copy
+    spans: Vec<(usize, usize, bool)>,
+}
+
+impl Output {
+    pub fn put(&mut self, text: &str, pos: usize) {
+        self.spans.push((self.code.len(), pos, false));
+        self.code.push_str(text);
+    }
+
+    pub fn copy(&mut self, src: &str, start: usize, end: usize) {
+        self.spans.push((self.code.len(), start, true));
+        self.code.push_str(&src[start..end]);
+    }
+
+    pub fn locate(&self, byte: usize) -> Option<usize> {
+        let index = self
+            .spans
+            .partition_point(|span| span.0 <= byte)
+            .checked_sub(1)?;
+        let (base, pos, exact) = self.spans[index];
+        if pos == usize::MAX {
+            return None;
+        }
+        Some(pos + if exact { byte - base } else { 0 })
+    }
+}

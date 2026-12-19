@@ -1,0 +1,25 @@
+pub fn read(file: impl AsRef<path::Path>) -> io::Result<Text> {
+    fs::read_to_string(file)
+}
+
+pub fn read_lines(file: impl AsRef<path::Path>) -> io::Result<List<Text>> {
+    Ok(strings::lines(&read(file)?))
+}
+
+pub fn write(file: impl AsRef<path::Path>, value: &str) -> io::Result<()> {
+    fs::write(file, value)
+}
+
+pub fn append(file: impl AsRef<path::Path>, value: &str) -> io::Result<()> {
+    use io::Write;
+    let mut handle = fs::OpenOptions::new().append(true).create(true).open(file)?;
+    handle.write_all(value.as_bytes())
+}
+
+pub fn entries(directory: impl AsRef<path::Path>) -> io::Result<List<path::PathBuf>> {
+    let mut paths = fs::read_dir(directory)?
+        .map(|entry| entry.map(|file| file.path()))
+        .collect::<io::Result<List<_>>>()?;
+    paths.sort();
+    Ok(paths)
+}

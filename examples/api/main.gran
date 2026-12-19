@@ -1,0 +1,34 @@
+mod pricing;
+use pricing::Plan;
+use web::{Router, Response, json};
+
+fn health() -> Response {
+    json(200, r#"{"status":"ok"}"#)
+}
+
+fn plans() -> Response {
+    let team = Plan::new(1200);
+    let total = team.annual(5);
+    json(200, format!(r#"{{"seats":5,"annual_cents":{total}}}"#))
+}
+
+fn app() -> Router {
+    Router::new()
+        .get("/health", health)
+        .get("/plans/team", plans)
+}
+
+fn main() -> AppResult {
+    app().serve()
+}
+
+test "team plan uses annual pricing" {
+    let response = app().dispatch("GET", "/plans/team?source=app");
+    assert_eq!(response.status, 200);
+    assert_eq!(response.body, r#"{"seats":5,"annual_cents":72000}"#);
+}
+
+test "missing routes and unsupported methods" {
+    assert_eq!(app().dispatch("GET", "/other").status, 404);
+    assert_eq!(app().dispatch("POST", "/health").status, 405);
+}

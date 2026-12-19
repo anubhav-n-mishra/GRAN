@@ -1,0 +1,55 @@
+use std::hash::Hash;
+
+pub fn unique<T: Clone + Eq + Hash>(values: &[T]) -> List<T> {
+    let mut seen = Set::new();
+    values.iter().filter(|x| seen.insert(*x)).cloned().collect()
+}
+
+pub fn frequencies<T: Clone + Eq + Hash>(values: &[T]) -> Map<T, usize> {
+    let mut counts = Map::new();
+    for value in values {
+        *counts.entry(value.clone()).or_insert(0) += 1;
+    }
+    counts
+}
+
+pub fn sorted<T: Clone + Ord>(values: &[T]) -> List<T> {
+    var copy = values.to_vec();
+    copy.sort();
+    copy
+}
+
+pub fn flatten<T: Clone>(rows: &[List<T>]) -> List<T> {
+    rows.concat()
+}
+
+pub fn chunks<T: Clone>(values: &[T], size: usize) -> Option<List<List<T>>> {
+    if size == 0 { return None; }
+    Some(values.chunks(size).map(|c| c.to_vec()).collect())
+}
+
+pub fn group_by<T: Clone, K: Eq + Hash>(values: &[T], key: impl Fn(&T) -> K) -> Map<K, List<T>> {
+    let mut groups = Map::new();
+    for value in values {
+        groups.entry(key(value)).or_insert_with(List::new).push(value.clone());
+    }
+    groups
+}
+
+pub fn sum(values: &[Int]) -> Option<Int> {
+    values.iter().try_fold(0i64, |acc, &n| acc.checked_add(n))
+}
+
+pub fn mean(values: &[Int]) -> Option<Float> {
+    if values.is_empty() { return None; }
+    Some(values.iter().map(|&n| n as Float).sum::<Float>() / values.len() as Float)
+}
+
+pub fn median(values: &[Int]) -> Option<Float> {
+    let data = sorted(values);
+    let n = data.len();
+    if n == 0 { return None; }
+    let a = data[(n - 1) / 2] as i128;
+    let b = data[n / 2] as i128;
+    Some((a + b) as Float / 2.0)
+}

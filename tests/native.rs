@@ -1,0 +1,410 @@
+//! End-to-end tests with no interpreter in the test harness.
+#[path = "../compiler/temp.gran"]
+mod temp;
+use std::fs;
+use std::io::{BufRead, BufReader, Read, Write};
+use std::net::TcpStream;
+use std::path::{Path, PathBuf};
+use std::process::{Child, Command, Stdio};
+use std::time::Duration;
+use temp::Scratch;
+
+fn gran(dir: &Path) -> Command {
+    let mut cmd = Command::new(
+        std::env::var_os("GRAN_TEST_BIN").unwrap_or_else(|| env!("CARGO_BIN_EXE_gran").into()),
+    );
+    cmd.current_dir(dir)
+        .env_remove("CARGO_TARGET_DIR")
+        .env("CARGO_INCREMENTAL", "0");
+    cmd
+}
+
+fn invoke(dir: &Path, args: &[&str], ok: bool) -> String {
+    let result = gran(dir).args(args).output().unwrap();
+    let stderr = String::from_utf8_lossy(&result.stderr);
+    assert_eq!(
+        result.status.success(),
+        ok,
+        "{args:?}: {stderr}\n{}",
+        String::from_utf8_lossy(&result.stdout)
+    );
+    assert!(!stderr.contains("index out of bounds"));
+    String::from_utf8(result.stdout).unwrap()
+}
+
+fn run(args: &[&str]) -> String {
+    invoke(Path::new("."), args, true)
+}
+
+#[test]
+fn legacy_scripts_and_loops() {
+    for (source, expected) in [
+        ("factorial.gran", "120"),
+        ("a.gran", "100"),
+        ("test.gran", "57"),
+        ("examples/hello_world.gran", "Hello, World!"),
+        ("examples/test.gran", "120"),
+    ] {
+        assert!(run(&[source]).lines().any(|line| line == expected));
+    }
+    let dir = Scratch::create().unwrap();
+    fs::write(
+        dir.0.join("with spaces.gran"),
+        "var x=0; for (var i=0;i<10;i+=1) {if i%2==0 {continue;} if i>6 {break;} x+=i;} print(x);",
+    )
+    .unwrap();
+    assert_eq!(invoke(&dir.0, &["with spaces.gran"], true).trim(), "9");
+}
+
+#[test]
+fn feature_examples() {
+    assert!(run(&["run", "examples/features.gran"]).contains("Balance: 20"));
+    let report = run(&[
+        "run",
+        "examples/inventory.gran",
+        "--",
+        "examples/receipts.tsv",
+    ]);
+    assert_eq!(
+        report.lines().collect::<Vec<_>>(),
+        ["cocoa\t9", "coffee\t12", "tea\t27"]
+    );
+    for (path, count) in [
+        ("examples/features.gran", 1),
+        ("examples/inventory.gran", 2),
+        ("tests/stdlib.gran", 5),
+        ("examples/api", 3),
+        ("examples/site", 1),
+        ("examples/desktop", 1),
+    ] {
+        assert!(run(&["test", path, "--release"]).contains(&format!("{count} passed")));
+    }
+}
+
+#[test]
+fn release_contracts() {
+    let dir = Scratch::create().unwrap();
+    for (source, expected) in [
+        ("fn f(n:Int) requires(n>0) {} f(0);", "requires"),
+        (
+            "fn f()->Int ensures(result>0){return -1;} print(f());",
+            "ensures",
+        ),
+    ] {
+        fs::write(dir.0.join("bad.gran"), source).unwrap();
+        let result = gran(&dir.0)
+            .args(["run", "bad.gran", "--release"])
+            .output()
+            .unwrap();
+        let err = String::from_utf8_lossy(&result.stderr);
+        assert!(!result.status.success());
+        assert!(
+            err.contains(&format!("{expected} failed in f at bad.gran:1")),
+            "{err}"
+        );
+    }
+}
+
+#[test]
+fn source_diagnostics() {
+    let dir = Scratch::create().unwrap();
+    for (bad, message) in [
+        ("let n: Int = \"x\";", "mismatched types"),
+        ("let n=1; n+=1;", "immutable"),
+        ("let s=text(\"x\"); let t=s; print(s);", "moved value"),
+        ("unsafe { print(1); }", "unsafe"),
+        ("mod missing;", "missing module"),
+        ("print(1];", "expected"),
+    ] {
+        fs::write(dir.0.join("err.gran"), format!("// café\r\n{bad}")).unwrap();
+        let report = json::parse(&invoke(&dir.0, &["check", "err.gran", "--json"], false)).unwrap();
+        assert!(
+            report["diagnostics"]
+                .members()
+                .any(|d| d["line"] == 2 && d["message"].to_string().contains(message)),
+            "{report}"
+        );
+    }
+}
+
+#[test]
+fn agent_interfaces() {
+    let api = json::parse(&run(&["api", "--json"])).unwrap();
+    for name in [
+        "strings::split",
+        "desktop::Window::input",
+        "web::Router::get",
+    ] {
+        assert!(api["symbols"].members().any(|i| i["name"] == name));
+    }
+    assert!(run(&["outline", "examples/api", "--json"]).contains("Plan::annual"));
+    let result = json::parse(&run(&["check", "examples/site", "--locked", "--json"])).unwrap();
+    assert_eq!(result["ok"], true);
+    assert!(run(&["emit", "factorial.gran"]).contains("fn factorial"));
+}
+
+#[test]
+fn templates_and_locks() {
+    let dir = Scratch::create().unwrap();
+    let go = |args: &[&str]| invoke(&dir.0, args, true);
+    go(&["new", "hello"]);
+    invoke(&dir.0, &["new", "hello"], false);
+    invoke(&dir.0, &["check", "hello", "--locked"], false);
+    go(&["check", "hello"]);
+    assert_eq!(
+        go(&["run", "hello", "--locked", "--", "Ada Lovelace"]).trim(),
+        "Hello, Ada Lovelace!"
+    );
+    for kind in ["desktop", "web", "console", "lib"] {
+        let name = format!("test-{kind}");
+        go(&["new", &name, &format!("--{kind}")]);
+        assert!(go(&["test", &name]).contains("1 passed"));
+    }
+    fs::write(
+        dir.0.join("hello/Cargo.toml"),
+        "[package]\nname='bad'\nmetadata=2\n",
+    )
+    .unwrap();
+    invoke(&dir.0, &["check", "hello"], false);
+}
+
+#[test]
+fn library_rebuilds() {
+    let dir = Scratch::create().unwrap();
+    let go = |args: &[&str]| invoke(&dir.0, args, true);
+    go(&["new", "math-kit", "--lib"]);
+    go(&["new", "app"]);
+    fs::OpenOptions::new()
+        .append(true)
+        .open(dir.0.join("app/Cargo.toml"))
+        .unwrap()
+        .write_all(b"\n[dependencies]\nmath-kit={path='../math-kit'}\n")
+        .unwrap();
+    fs::write(
+        dir.0.join("app/main.gran"),
+        "let n=math_kit::double(6); print(f\"answer {n}\");",
+    )
+    .unwrap();
+    assert_eq!(go(&["run", "app"]).trim(), "answer 12");
+    assert!(Path::new(go(&["build", "math-kit"]).trim()).is_file());
+    fs::write(
+        dir.0.join("math-kit/lib.gran"),
+        "pub fn double(n:Int)->Int {n*3}",
+    )
+    .unwrap();
+    assert_eq!(go(&["run", "app"]).trim(), "answer 18");
+    invoke(&dir.0, &["run", "math-kit"], false);
+}
+
+#[test]
+fn console_and_files() {
+    let mut pipe = gran(Path::new("."))
+        .args(["run", "examples/console.gran"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    pipe.stdin
+        .take()
+        .unwrap()
+        .write_all(b"red green\nblue\n")
+        .unwrap();
+    let result = pipe.wait_with_output().unwrap();
+    assert_eq!(String::from_utf8(result.stdout).unwrap().trim(), "3");
+    let dir = Scratch::create().unwrap();
+    let sub = dir.0.join("nested");
+    fs::create_dir(&sub).unwrap();
+    for n in 0..200 {
+        fs::write(sub.join(format!("{n}-café.txt")), "").unwrap();
+    }
+    fs::write(
+        dir.0.join("storage.gran"),
+        r#"
+        fn main() -> AppResult {
+            let file="nested/data.txt";
+            files::write(file,"a\n")?;
+            files::append(file,"b")?;
+            let entries=files::entries("nested")?;
+            assert_eq!(entries.len(),201);
+            assert!(entries.iter().any(|p|p.ends_with("199-café.txt")));
+            print(join(&files::read_lines(file)?, "/"));
+            Ok(())
+        }
+    "#,
+    )
+    .unwrap();
+    assert_eq!(invoke(&dir.0, &["storage.gran"], true).trim(), "a/b");
+}
+
+#[test]
+fn bench() {
+    let result = json::parse(&run(&[
+        "bench",
+        "examples/console.gran",
+        "--iterations",
+        "2",
+        "--json",
+        "--",
+        "--text",
+        "abc",
+    ]))
+    .unwrap();
+    assert_eq!(result["samples"], 2);
+    assert!(result["median_ms"].as_f64().unwrap() <= result["p95_ms"].as_f64().unwrap());
+    invoke(Path::new("."), &["bench", "examples/site"], false);
+}
+
+#[test]
+fn concurrent_checks_share_outputs() {
+    let dir = Scratch::create().unwrap();
+    let path = &dir.0;
+    invoke(path, &["new", "app"], true);
+    std::thread::scope(|s| {
+        for _ in 0..4 {
+            s.spawn(|| {
+                let report = invoke(path, &["check", "app", "--json"], true);
+                assert_eq!(json::parse(&report).unwrap()["ok"], true);
+            });
+        }
+    });
+    assert!(path.join("app/.gran/main.rs").is_file());
+}
+
+#[cfg(unix)]
+#[test]
+fn rejects_redirected_generated_directory() {
+    let dir = Scratch::create().unwrap();
+    let path = &dir.0;
+    invoke(path, &["new", "app"], true);
+    fs::create_dir(path.join("other")).unwrap();
+    std::os::unix::fs::symlink(path.join("other"), path.join("app/.gran")).unwrap();
+    let report = invoke(path, &["check", "app", "--json"], false);
+    assert!(report.contains("symlink"));
+    assert!(!path.join("other/main.rs").exists());
+}
+
+struct Server(Child, u16, Scratch);
+impl Drop for Server {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}
+
+fn serve(path: &str) -> Server {
+    let bin = PathBuf::from(run(&["build", path, "--locked"]).trim());
+    let tmp = Scratch::create().unwrap();
+    let mut cmd = if bin.extension().is_some_and(|s| s == "wasm") {
+        let mut c = Command::new("node");
+        c.arg("--disable-warning=ExperimentalWarning")
+            .arg("granlang/runner.mjs")
+            .arg(bin)
+            .args(["serve", "0"]);
+        c
+    } else {
+        let mut c = Command::new(bin);
+        c.env("GRAN_ADDR", "127.0.0.1:0");
+        c
+    };
+    let log = tmp.0.join("log");
+    let file = fs::File::create(&log).unwrap();
+    let child = cmd
+        .stdout(file.try_clone().unwrap())
+        .stderr(file)
+        .spawn()
+        .unwrap();
+    let mut server = Server(child, 0, tmp);
+    for _ in 0..200 {
+        for line in fs::read_to_string(&log).unwrap().lines() {
+            if line.starts_with("Listening on ") {
+                server.1 = line.rsplit(':').next().unwrap().parse().unwrap();
+                return server;
+            }
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    panic!("server failed: {}", fs::read_to_string(log).unwrap());
+}
+
+fn request(port: u16, method: &str, path: &str, body: &[u8]) -> (u16, String, String) {
+    let mut stream = TcpStream::connect(("127.0.0.1", port)).unwrap();
+    stream
+        .set_read_timeout(Some(Duration::from_secs(10)))
+        .unwrap();
+    write!(stream,"{method} {path} HTTP/1.0\r\nHost: localhost\r\nContent-Type: application/x-www-form-urlencoded\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",body.len()).unwrap();
+    stream.write_all(body).unwrap();
+    let mut reader = BufReader::new(stream);
+    let mut lines = String::new();
+    loop {
+        let mut line = String::new();
+        if reader.read_line(&mut line).unwrap() == 0 || line == "\r\n" {
+            break;
+        }
+        lines.push_str(&line);
+    }
+    let status = lines.split_whitespace().nth(1).unwrap().parse().unwrap();
+    let mut text = String::new();
+    reader.read_to_string(&mut text).unwrap();
+    (status, lines.to_lowercase(), text)
+}
+
+#[test]
+fn api_routes() {
+    let server = serve("examples/api");
+    for (method, path, status, body) in [
+        ("GET", "/health", 200, "ok"),
+        ("GET", "/plans/team?ref=test", 200, "72000"),
+        ("GET", "/missing", 404, "not found"),
+        ("POST", "/health", 405, "method not allowed"),
+    ] {
+        let (actual, headers, text) = request(server.1, method, path, b"");
+        assert_eq!(actual, status);
+        assert!(headers.contains("application/json"));
+        assert!(text.contains(body), "{text}");
+    }
+}
+
+#[test]
+fn web_routes() {
+    let server = serve("examples/site");
+    let port = server.1;
+    let (status, headers, text) = request(port, "POST", "/", b"source=%3Ctag%3E+tea+tea+%C3%A9");
+    assert_eq!(status, 200);
+    assert!(headers.contains("frame-ancestors 'none'"));
+    assert!(text.contains("&lt;tag&gt; tea tea é"));
+    assert!(!text.contains("<tag>"));
+    assert!(
+        request(port, "GET", "/style.css", b"")
+            .1
+            .contains("text/css")
+    );
+    assert!(
+        request(port, "PUT", "/", b"")
+            .1
+            .contains("allow: get, post")
+    );
+    for bad in [
+        "source=%zz",
+        "source=%ff",
+        "source=a&source=b",
+        "source=%00",
+        "missing=1",
+    ] {
+        assert_eq!(request(port, "POST", "/", bad.as_bytes()).0, 400);
+    }
+    assert_eq!(request(port, "POST", "/", b"\xff").0, 400);
+    assert_eq!(request(port, "POST", "/", &vec![b'a'; 65537]).0, 413);
+    std::thread::scope(|scope| {
+        for i in 0..4 {
+            scope.spawn(move || {
+                for n in 0..6 {
+                    let value = format!("request-{i}-{n}");
+                    let (_, _, page) =
+                        request(port, "POST", "/", format!("source={value}").as_bytes());
+                    assert!(page.contains(&format!(">{value}</textarea>")));
+                }
+            });
+        }
+    });
+    assert!(server.2.0.exists());
+}

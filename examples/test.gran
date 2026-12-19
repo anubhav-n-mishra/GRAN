@@ -20,9 +20,11 @@ func main() {
     }
 
     // While loop
-    while (true) {
+    var remaining = 2;
+    while (remaining > 0) {
         print "Looping...";
-        if (false) {
+        remaining -= 1;
+        if (remaining == 0) {
             break;
         }
     }
@@ -31,4 +33,4 @@ func main() {
     for (var i = 0; i < 5; i = i + 1) {
         print i;
     }
-} 
+}

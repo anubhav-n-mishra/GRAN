@@ -1,0 +1,14 @@
+pub class Plan(monthly_cents: Int) {
+    fn annual(self, seats: Int) -> Int
+        requires(seats > 0)
+        requires(self.monthly_cents >= 0)
+        ensures(result >= 0)
+    {
+        self.monthly_cents * seats * 12
+    }
+}
+
+test "free plan" {
+    let free = Plan::new(0);
+    assert_eq!(free.annual(1), 0);
+}

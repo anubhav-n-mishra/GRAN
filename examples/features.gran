@@ -1,0 +1,53 @@
+enum Event {
+    Deposit(Int),
+    Withdraw(Int),
+}
+
+class Wallet(balance: Int) {
+    fn apply(mut self, event: Event) -> Result<Int, Text>
+        ensures(self.balance >= 0)
+        ensures(result.is_ok() || self.balance == old(self.balance))
+    {
+        let next = match event {
+            Event::Deposit(n) if n > 0 => self.balance.checked_add(n),
+            Event::Withdraw(n) if n > 0 => self.balance.checked_sub(n),
+            _ => None,
+        };
+        match next {
+            Some(n) if n >= 0 => {
+                self.balance = n;
+                Ok(n)
+            }
+            _ => Err(text("invalid transaction")),
+        }
+    }
+}
+
+class History<T>(items: List<T>) {
+    fn push(mut self, value: T) {
+        self.items.push(value);
+    }
+
+    fn latest(self) -> Option<&T> {
+        self.items.last()
+    }
+}
+
+fn main() {
+    var wallet = Wallet::new(0);
+    var history = History::new(list[]);
+    for event in list[Event::Deposit(30), Event::Withdraw(10)] {
+        if let Ok(balance) = wallet.apply(event) {
+            history.push(balance);
+        }
+    }
+    if let Some(balance) = history.latest() {
+        print("Balance: {}", balance);
+    }
+}
+
+test "declined withdrawal leaves balance intact" {
+    var wallet = Wallet::new(5);
+    assert!(wallet.apply(Event::Withdraw(10)).is_err());
+    assert_eq!(wallet.balance, 5);
+}

@@ -1,0 +1,34 @@
+// Function definition
+func towsum(n) {
+    int arr[10] = {1,2,3,4,5,6,7,8,9};
+    return {1,2};
+}
+
+// Main function
+func main() {
+    // Print statements
+    print "Factorial of 5:";
+    print factorial(5);
+
+    // If statement
+    if (true) {
+        print "This is true!";
+    } else {
+        print "This is false!";
+    }
+
+    // While loop
+    var remaining = 2;
+    while (remaining > 0) {
+        print "Looping...";
+        remaining -= 1;
+        if (remaining == 0) {
+            break;
+        }
+    }
+
+    // For loop
+    for (var i = 0; i < 5; i = i + 1) {
+        print i;
+    }
+}

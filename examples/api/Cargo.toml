@@ -1,0 +1,17 @@
+[package]
+name = "gran-api"
+version = "0.1.0"
+edition = "2024"
+
+[package.metadata.gran]
+web = true
+
+[[bin]]
+name = "gran-api"
+path = ".gran/main.rs"
+
+[target.'cfg(not(target_os = "wasi"))'.dependencies]
+tiny_http = { version = "0.12", default-features = false }
+
+[profile.release]
+overflow-checks = true

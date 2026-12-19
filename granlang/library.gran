@@ -1,0 +1,9 @@
+pub fn double(n: Int) -> Int
+    ensures(result == n * 2)
+{
+    n * 2
+}
+
+test "doubles an integer" {
+    assert_eq!(double(21), 42);
+}

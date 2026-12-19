@@ -1,0 +1,8 @@
+{
+  "os": "linux",
+  "arch": "x86_64",
+  "site_emit_process": {"samples":50,"median_ms":10.9987,"p95_ms":11.8217},
+  "split_frequency_10000": {"samples":20,"median_ms":11.0725,"p95_ms":11.1940},
+  "cli_process": {"schema":1,"samples":20,"warmups":1,"target":"native","artifact_bytes":482176,"min_ms":4.512639,"median_ms":4.765240500000001,"p95_ms":5.154819},
+  "http_post": {"requests_per_second":12540.4,"latency":{"samples":300,"median_ms":0.2753,"p95_ms":0.4495}}
+}

@@ -1,0 +1,15 @@
+fn greet(name: &str) -> Text
+    requires(!name.is_empty())
+    ensures(result.starts_with("Hello"))
+{
+    f"Hello, {name}!"
+}
+
+fn main() {
+    let name = args().next().unwrap_or_else(|| text("GRAN"));
+    print(greet(&name));
+}
+
+test "greets a user" {
+    assert_eq!(greet("Ada"), "Hello, Ada!");
+}

@@ -1,0 +1,32 @@
+// Named options accept --name=value and --name value.
+pub class Arguments(items: List<Text>) {
+    fn has(self, name: &str) -> Bool {
+        self.items.iter().take_while(|s| *s != "--").any(|s| s == name)
+    }
+
+    fn option(self, name: &str) -> Option<&str> {
+        for (i, token) in self.items.iter().enumerate() {
+            if token == "--" { break; }
+            if let Some(value) = token.strip_prefix(name).and_then(|v| v.strip_prefix('=')) {
+                return Some(value);
+            }
+            if token == name {
+                return self.items.get(i + 1).map(Text::as_str).filter(|v| !v.starts_with("--"));
+            }
+        }
+        None
+    }
+}
+
+pub fn arguments() -> Arguments {
+    Arguments::new(args().collect())
+}
+
+pub fn stdin_text() -> io::Result<Text> {
+    use io::Read;
+    let mut data = Text::new();
+    io::stdin().read_to_string(&mut data)?;
+    Ok(data)
+}
+
+pub fn error(message: &str) { eprintln!("{message}"); }

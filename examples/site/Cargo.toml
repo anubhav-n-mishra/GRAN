@@ -1,0 +1,17 @@
+[package]
+name = "site"
+version = "0.1.0"
+edition = "2024"
+
+[[bin]]
+name = "site"
+path = ".gran/main.rs"
+
+[profile.release]
+overflow-checks = true
+
+[package.metadata.gran]
+web = true
+
+[target.'cfg(not(target_os = "wasi"))'.dependencies]
+tiny_http = { version = "0.12", default-features = false }

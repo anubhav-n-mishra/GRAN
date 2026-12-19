@@ -1,0 +1,188 @@
+use crate::lower::compile;
+use crate::syntax::{Checked, Error};
+use std::fs;
+use std::path::{Path, PathBuf};
+
+pub const SOURCES: &[(&str, &str)] = &[
+    (
+        "prelude.rs",
+        include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/granlang/prelude.rs")),
+    ),
+    (
+        "strings.gran",
+        include_str!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/granlang/strings.gran"
+        )),
+    ),
+    (
+        "numbers.gran",
+        include_str!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/granlang/numbers.gran"
+        )),
+    ),
+    (
+        "lists.gran",
+        include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/granlang/lists.gran")),
+    ),
+    (
+        "files.gran",
+        include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/granlang/files.gran")),
+    ),
+    (
+        "console.gran",
+        include_str!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/granlang/console.gran"
+        )),
+    ),
+    (
+        "web.rs",
+        include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/granlang/web.rs")),
+    ),
+    (
+        "desktop.rs",
+        include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/granlang/desktop.rs")),
+    ),
+    (
+        "desktop.tcl",
+        include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/granlang/desktop.tcl")),
+    ),
+    (
+        "runner.mjs",
+        include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/granlang/runner.mjs")),
+    ),
+    (
+        "windows-wasi.mjs",
+        include_str!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/granlang/windows-wasi.mjs"
+        )),
+    ),
+    (
+        "starter.gran",
+        include_str!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/granlang/starter.gran"
+        )),
+    ),
+    (
+        "wordcount.gran",
+        include_str!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/granlang/wordcount.gran"
+        )),
+    ),
+    (
+        "web.gran",
+        include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/granlang/web.gran")),
+    ),
+    (
+        "desktop.gran",
+        include_str!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/granlang/desktop.gran"
+        )),
+    ),
+    (
+        "library.gran",
+        include_str!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/granlang/library.gran"
+        )),
+    ),
+];
+
+pub fn asset(name: &str) -> &'static str {
+    SOURCES
+        .iter()
+        .find(|(file, _)| *file == name)
+        .expect("missing embedded asset")
+        .1
+}
+
+pub fn prelude(web: bool, desktop: bool) -> Checked<String> {
+    let mut out = String::from("\n#[allow(dead_code, unused_imports)] pub mod gran {\n");
+    out.push_str(asset("prelude.rs"));
+    for (filename, source) in &SOURCES[1..6] {
+        let name = filename.trim_end_matches(".gran");
+        out.push_str(&format!(
+            "\npub mod {name} {{\n{}\n}}",
+            compile(filename, source, false, false)?.code
+        ));
+    }
+    out.push_str("\npub use strings::{split,join,words};\n");
+    if web {
+        out.push_str(&format!("pub mod web {{\n{}\n}}\n", asset("web.rs")));
+    }
+    if desktop {
+        out.push_str("pub mod desktop {\n");
+        out.push_str(&format!(
+            "#[cfg(not(target_os=\"wasi\"))] const HOST:&str={:?};\n",
+            asset("desktop.tcl")
+        ));
+        out.push_str(include_str!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/compiler/temp.gran"
+        )));
+        out.push_str(asset("desktop.rs"));
+        out.push_str("\n}\n");
+    }
+    out.push_str("}\n");
+    Ok(out)
+}
+
+pub fn manifest(name: &str, kind: &str) -> String {
+    let mut out =
+        format!("[package]\nname = \"{name}\"\nversion = \"0.1.0\"\nedition = \"2024\"\n\n");
+    if kind == "lib" {
+        out.push_str("[lib]\npath = \".gran/lib.rs\"\n");
+    } else {
+        out.push_str(&format!(
+            "[[bin]]\nname = \"{name}\"\npath = \".gran/main.rs\"\n"
+        ));
+    }
+    out.push_str("\n[profile.release]\noverflow-checks = true\n");
+    if matches!(kind, "web" | "desktop") {
+        out.push_str(&format!("\n[package.metadata.gran]\n{kind} = true\n"));
+    }
+    if kind == "web" {
+        out.push_str("\n[target.'cfg(not(target_os = \"wasi\"))'.dependencies]\ntiny_http = { version = \"0.12\", default-features = false }\n");
+    }
+    out
+}
+
+pub fn create(directory: &Path, kind: &str) -> Checked<PathBuf> {
+    let name = directory.file_name().and_then(|n| n.to_str()).unwrap_or("");
+    if !name.starts_with(|c: char| c.is_ascii_alphabetic())
+        || !name
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_'))
+    {
+        return Err(Error::new(
+            "project names start with a letter and use letters, digits, - or _",
+        ));
+    }
+    if let Some(parent) = directory.parent() {
+        fs::create_dir_all(parent)?;
+    }
+    fs::create_dir(directory)
+        .map_err(|e| Error::new(format!("cannot create {}: {e}", directory.display())))?;
+    let template = match kind {
+        "lib" => "library.gran",
+        "web" => "web.gran",
+        "desktop" => "desktop.gran",
+        "console" => "wordcount.gran",
+        _ => "starter.gran",
+    };
+    let entry = directory.join(if kind == "lib" {
+        "lib.gran"
+    } else {
+        "main.gran"
+    });
+    fs::write(directory.join("Cargo.toml"), manifest(name, kind))?;
+    fs::write(&entry, asset(template))?;
+    fs::write(directory.join(".gitignore"), "/target/\n/.gran/\n")?;
+    Ok(entry)
+}

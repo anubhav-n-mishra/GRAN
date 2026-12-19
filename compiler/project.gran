@@ -1,0 +1,418 @@
+use crate::assets;
+use crate::lower::compile;
+use crate::syntax::{Checked, Error, Output, located};
+use json::JsonValue;
+use std::collections::{BTreeMap, BTreeSet};
+use std::fs;
+use std::io::Write;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+use toml_edit::DocumentMut;
+
+pub struct Unit {
+    pub source: String,
+    pub path: PathBuf,
+    pub out: Output,
+}
+
+pub struct Project {
+    pub entry: PathBuf,
+    pub root: PathBuf,
+    pub name: String,
+    pub web: bool,
+    pub desktop: bool,
+    pub library: bool,
+    standalone: bool,
+    dependencies: Vec<PathBuf>,
+    pub units: BTreeMap<PathBuf, Unit>,
+}
+
+fn read(path: &Path) -> Checked<String> {
+    let size = fs::metadata(path)?.len();
+    if size > 8 * 1024 * 1024 {
+        return Err(Error::new(format!("{} exceeds 8 MiB", path.display())));
+    }
+    let mut source =
+        fs::read_to_string(path).map_err(|e| Error::new(format!("{}: {e}", path.display())))?;
+    if source.starts_with('\u{feff}') {
+        source.drain(..3);
+    }
+    Ok(source.replace("\r\n", "\n"))
+}
+
+fn directory(path: &Path) -> Checked<()> {
+    if path.is_symlink() {
+        return Err(Error::new(format!(
+            "refusing generated directory symlink {}",
+            path.display()
+        )));
+    }
+    fs::create_dir_all(path)?;
+    Ok(())
+}
+
+pub fn write_changed(path: &Path, data: &str) -> Checked<()> {
+    if path.is_symlink() {
+        return Err(Error::new(format!(
+            "refusing output symlink {}",
+            path.display()
+        )));
+    }
+    if fs::read(path).is_ok_and(|old| old == data.as_bytes()) {
+        return Ok(());
+    }
+    let temp = path.with_extension(format!("tmp-{}", std::process::id()));
+    let mut file = fs::File::create_new(&temp)?;
+    let result = file.write_all(data.as_bytes());
+    drop(file);
+    if let Err(e) = result.and_then(|_| fs::rename(&temp, path)) {
+        let _ = fs::remove_file(&temp);
+        return Err(e.into());
+    }
+    Ok(())
+}
+
+impl Project {
+    pub fn open(path: &Path) -> Checked<Self> {
+        let input = if path.is_dir() {
+            path.join(if path.join("main.gran").is_file() {
+                "main.gran"
+            } else {
+                "lib.gran"
+            })
+        } else {
+            path.to_owned()
+        };
+        if input.extension().and_then(|s| s.to_str()) != Some("gran") || !input.is_file() {
+            return Err(Error::new(format!(
+                "expected a .gran source or a project containing main.gran or lib.gran at {}",
+                path.display()
+            )));
+        }
+        let entry = input.canonicalize()?;
+        let parent = entry.parent().unwrap();
+        let file = entry.file_name().unwrap().to_string_lossy();
+        let manifest = parent.join("Cargo.toml");
+        let standalone = !manifest.is_file() || !matches!(&*file, "main.gran" | "lib.gran");
+        let library = !standalone && file == "lib.gran";
+        let mut dependencies = Vec::new();
+        let (mut web, mut desktop) = (false, false);
+        let (root, name) = if standalone {
+            let stem = entry
+                .file_stem()
+                .unwrap()
+                .to_string_lossy()
+                .replace(|c: char| !c.is_ascii_alphanumeric(), "_");
+            (parent.join(".gran").join(&*file), format!("gran_{stem}"))
+        } else {
+            let config = read(&manifest)?
+                .parse::<DocumentMut>()
+                .map_err(|e| Error::new(format!("{}: {e}", manifest.display())))?;
+            let pkg = config
+                .get("package")
+                .ok_or_else(|| Error::new("missing Cargo [package]"))?;
+            let name = pkg
+                .get("name")
+                .and_then(|n| n.as_str())
+                .ok_or_else(|| Error::new("expected a package name"))?;
+            let mut target = name.to_string();
+            if library {
+                if config
+                    .get("lib")
+                    .and_then(|v| v.get("path"))
+                    .and_then(|s| s.as_str())
+                    != Some(".gran/lib.rs")
+                {
+                    return Err(Error::new("expected [lib] path = \".gran/lib.rs\""));
+                }
+                target = target.replace('-', "_");
+            } else {
+                let bin = config
+                    .get("bin")
+                    .and_then(|v| v.as_array_of_tables())
+                    .and_then(|bins| {
+                        bins.iter().find(|b| {
+                            b.get("path").and_then(|v| v.as_str()) == Some(".gran/main.rs")
+                        })
+                    })
+                    .and_then(|b| b.get("name"))
+                    .and_then(|n| n.as_str());
+                target = bin
+                    .ok_or_else(|| Error::new("expected a named [[bin]] at .gran/main.rs"))?
+                    .to_owned();
+            }
+            if let Some(meta) = pkg.get("metadata") {
+                if meta.as_table_like().is_none() {
+                    return Err(Error::new("expected a [package.metadata] table"));
+                }
+                if let Some(options) = meta.get("gran") {
+                    if options.as_table_like().is_none() {
+                        return Err(Error::new("expected [package.metadata.gran]"));
+                    }
+                    for (key, flag) in [("web", &mut web), ("desktop", &mut desktop)] {
+                        if let Some(setting) = options.get(key) {
+                            *flag = setting
+                                .as_bool()
+                                .ok_or_else(|| Error::new(format!("expected boolean {key}")))?;
+                        }
+                    }
+                }
+            }
+            if web && desktop {
+                return Err(Error::new("choose one application host"));
+            }
+            if let Some(deps) = config.get("dependencies").and_then(|d| d.as_table_like()) {
+                for (_, dep) in deps.iter() {
+                    if let Some(path) = dep.get("path").and_then(|s| s.as_str()) {
+                        let lib = parent.join(path).join("lib.gran");
+                        if lib.is_file() {
+                            dependencies.push(lib.canonicalize()?);
+                        }
+                    }
+                }
+            }
+            (parent.to_owned(), target)
+        };
+        Ok(Self {
+            entry,
+            root,
+            name,
+            web,
+            desktop,
+            library,
+            standalone,
+            dependencies,
+            units: BTreeMap::new(),
+        })
+    }
+
+    pub fn translate(&mut self) -> Checked<()> {
+        let file = if self.library { "lib.rs" } else { "main.rs" };
+        self.visit(self.entry.clone(), self.root.join(".gran").join(file), 0)
+    }
+
+    fn visit(&mut self, path: PathBuf, dest: PathBuf, depth: usize) -> Checked<()> {
+        if depth > 64 || self.units.len() >= 4096 {
+            return Err(Error::new("module limit exceeded"));
+        }
+        let source = read(&path)?;
+        let filename = path.file_name().unwrap().to_string_lossy();
+        let mut out =
+            compile(&filename, &source, depth == 0, self.library).map_err(|mut err| {
+                err.diagnostic["path"] = path.display().to_string().into();
+                err.message = format!("{}: {}", path.display(), err.message);
+                err
+            })?;
+        if depth == 0 {
+            out.put(&assets::prelude(self.web, self.desktop)?, usize::MAX);
+        }
+        let base = if depth == 0 {
+            path.parent().unwrap().to_owned()
+        } else {
+            path.with_extension("")
+        };
+        let children = if depth == 0 {
+            dest.parent().unwrap().to_owned()
+        } else {
+            dest.with_extension("")
+        };
+        let mut nested = Vec::new();
+        for t in &out.modules {
+            let sub = base.join(format!("{}.gran", t.word));
+            let child = children.join(format!("{}.rs", t.word));
+            if !sub.is_file() {
+                return Err(located(
+                    &path.to_string_lossy(),
+                    &source,
+                    t.start,
+                    &format!("missing module {}", sub.display()),
+                ));
+            }
+            if child == dest || nested.iter().any(|(_, p)| p == &child) {
+                return Err(located(
+                    &path.to_string_lossy(),
+                    &source,
+                    t.start,
+                    "duplicate module",
+                ));
+            }
+            nested.push((sub, child));
+        }
+        self.units.insert(dest, Unit { source, path, out });
+        for (sub, child) in nested {
+            self.visit(sub, child, depth + 1)?;
+        }
+        Ok(())
+    }
+
+    fn prepare(&mut self) -> Checked<Vec<fs::File>> {
+        let mut seen = BTreeSet::from([self.entry.clone()]);
+        let mut pending = self.dependencies.clone();
+        let mut roots = BTreeSet::from([self.root.clone()]);
+        while let Some(path) = pending.pop() {
+            if !seen.insert(path.clone()) {
+                continue;
+            }
+            let mut dep = Self::open(&path)?;
+            if !dep.library {
+                return Err(Error::new("local GRAN library requires Cargo.toml"));
+            }
+            dep.translate()?;
+            roots.insert(dep.root);
+            self.units.extend(dep.units);
+            pending.extend(dep.dependencies);
+        }
+        if self.standalone {
+            directory(self.root.parent().unwrap())?;
+            directory(&self.root)?;
+        }
+        // Hold locks in path order through Cargo's read of all generated files.
+        let mut locks = Vec::new();
+        for root in roots {
+            let dir = root.join(".gran");
+            directory(&dir)?;
+            let lock = fs::OpenOptions::new()
+                .write(true)
+                .create(true)
+                .truncate(false)
+                .open(dir.join("build.lock"))?;
+            lock.lock()?;
+            locks.push(lock);
+        }
+        if self.standalone {
+            let data = assets::manifest(&self.name, "") + "\n[workspace]\n";
+            write_changed(&self.root.join("Cargo.toml"), &data)?;
+        }
+        for (path, unit) in &self.units {
+            directory(path.parent().unwrap())?;
+            write_changed(path, &unit.out.code)?;
+        }
+        Ok(locks)
+    }
+
+    fn report(&self, msg: &JsonValue, diags: &mut Vec<JsonValue>, machine: bool) {
+        let code = msg["code"]["code"].as_str().unwrap_or("RUST");
+        let level = msg["level"].as_str().unwrap_or("error");
+        if level == "warning" && matches!(code, "unused_mut" | "unused_parens") {
+            return;
+        }
+        let problem = msg["message"].as_str().unwrap_or("compiler error");
+        for primary in [true, false] {
+            for initial in msg["spans"]
+                .members()
+                .filter(|s| s["is_primary"].as_bool() == Some(primary))
+            {
+                let mut span = initial;
+                while let Some(file) = span["file_name"].as_str() {
+                    let dest = self.root.join(file);
+                    let unit = self
+                        .units
+                        .get(&dest)
+                        .or_else(|| dest.canonicalize().ok().and_then(|p| self.units.get(&p)));
+                    if let Some(unit) = unit
+                        && let Some(pos) = span["byte_start"]
+                            .as_usize()
+                            .and_then(|b| unit.out.locate(b))
+                    {
+                        let mut err =
+                            located(&unit.path.to_string_lossy(), &unit.source, pos, problem);
+                        let help: Vec<_> = msg["children"]
+                            .members()
+                            .filter(|c| matches!(c["level"].as_str(), Some("note" | "help")))
+                            .filter_map(|c| c["message"].as_str())
+                            .collect();
+                        if !machine {
+                            eprintln!("{level}[{code}] {}", err.message);
+                            if let Some(label) = span["label"].as_str() {
+                                eprintln!("  {label}");
+                            }
+                            for note in &help {
+                                eprintln!("  {note}");
+                            }
+                        }
+                        err.diagnostic["level"] = level.into();
+                        err.diagnostic["code"] = code.into();
+                        err.diagnostic["label"] = span["label"].clone();
+                        err.diagnostic["help"] = help.into();
+                        diags.push(*err.diagnostic);
+                        return;
+                    }
+                    span = &span["expansion"]["span"];
+                }
+            }
+        }
+        if !machine {
+            eprintln!("{}", msg["rendered"].as_str().unwrap_or(problem));
+        }
+        diags.push(json::object! {code:code,level:level,message:problem});
+    }
+
+    pub fn build(
+        &mut self,
+        action: &str,
+        wasm: bool,
+        release: bool,
+        locked: bool,
+        machine: bool,
+        diags: &mut Vec<JsonValue>,
+    ) -> Checked<PathBuf> {
+        let _locks = self.prepare()?;
+        let mut cmd = Command::new("cargo");
+        cmd.current_dir(&self.root)
+            .args([action, "--message-format=json", "--quiet"])
+            .env("CARGO_PROFILE_RELEASE_OVERFLOW_CHECKS", "true");
+        if self.library {
+            cmd.arg("--lib");
+        } else {
+            cmd.args(["--bin", &self.name]);
+        }
+        if action == "test" {
+            cmd.arg("--no-run");
+        }
+        if wasm {
+            cmd.args(["--target", "wasm32-wasip1"]);
+        }
+        if release {
+            cmd.arg("--release");
+        }
+        if locked {
+            cmd.arg("--locked");
+        }
+        let result = cmd
+            .output()
+            .map_err(|e| Error::new(format!("could not run Cargo: {e}")))?;
+        let mut artifact = None;
+        for line in String::from_utf8_lossy(&result.stdout).lines() {
+            let Ok(msg) = json::parse(line) else {
+                continue;
+            };
+            match msg["reason"].as_str() {
+                Some("compiler-message") => self.report(&msg["message"], diags, machine),
+                Some("compiler-artifact") if msg["target"]["name"] == self.name.as_str() => {
+                    if let Some(exe) = msg["executable"].as_str() {
+                        artifact = Some(PathBuf::from(exe));
+                    } else if self.library
+                        && action == "build"
+                        && let Some(file) = msg["filenames"]
+                            .members()
+                            .filter_map(|f| f.as_str())
+                            .find(|f| f.ends_with(".rlib"))
+                    {
+                        artifact = Some(PathBuf::from(file));
+                    }
+                }
+                _ => {}
+            }
+        }
+        if !result.status.success() {
+            return Err(Error::new(format!(
+                "{action} failed: {}",
+                String::from_utf8_lossy(&result.stderr).trim()
+            )));
+        }
+        if action == "check" {
+            return Ok(PathBuf::new());
+        }
+        artifact.ok_or_else(|| Error::new("Cargo returned no artifact"))
+    }
+}

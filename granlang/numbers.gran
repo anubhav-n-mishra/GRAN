@@ -1,0 +1,24 @@
+pub fn integer(value: &str) -> Option<Int> {
+    value.trim().parse().ok()
+}
+
+pub fn decimal(value: &str) -> Option<Float> {
+    value.trim().parse::<Float>().ok().filter(|v| v.is_finite())
+}
+
+pub fn between(n: Int, start: Int, end: Int) -> Bool {
+    (start..=end).contains(&n)
+}
+
+pub fn gcd(a: Int, b: Int) -> u64 {
+    let (mut x, mut y) = (a.unsigned_abs(), b.unsigned_abs());
+    while y != 0 { (x, y) = (y, x % y); }
+    x
+}
+
+pub fn hex(n: u64) -> Text { format!("{n:x}") }
+
+pub fn from_hex(value: &str) -> Option<u64> {
+    let digits = value.trim();
+    u64::from_str_radix(digits.strip_prefix("0x").unwrap_or(digits), 16).ok()
+}

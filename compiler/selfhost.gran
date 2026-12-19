@@ -1,0 +1,105 @@
+//! Build two fresh generations and compare every generated compiler module.
+use crate::assets::SOURCES;
+use crate::project::write_changed;
+use crate::syntax::{Checked, Error};
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+fn stage(root: &Path, dir: &Path, compiler: &Path) -> Checked<PathBuf> {
+    fs::create_dir_all(dir.join("compiler"))?;
+    fs::create_dir_all(dir.join("granlang"))?;
+    for (name, _) in SOURCES {
+        write_changed(
+            &dir.join("granlang").join(name),
+            &fs::read_to_string(root.join("granlang").join(name))?,
+        )?;
+    }
+    for item in fs::read_dir(root.join("compiler"))? {
+        let file = item?.path();
+        if file.extension().is_some_and(|s| s == "gran") {
+            write_changed(
+                &dir.join(file.file_name().unwrap()),
+                &fs::read_to_string(&file)?,
+            )?;
+        }
+    }
+    write_changed(
+        &dir.join("compiler/temp.gran"),
+        &fs::read_to_string(dir.join("temp.gran"))?,
+    )?;
+    let manifest = fs::read_to_string(root.join("Cargo.toml"))?
+        .replace("compiler/bootstrap.rs", ".gran/main.rs")
+        + "\n[workspace]\n";
+    write_changed(&dir.join("Cargo.toml"), &manifest)?;
+    write_changed(
+        &dir.join("Cargo.lock"),
+        &fs::read_to_string(root.join("Cargo.lock"))?,
+    )?;
+    let output = Command::new(compiler)
+        .current_dir(dir)
+        .args(["build", "--native", "--locked"])
+        .env_remove("CARGO_TARGET_DIR")
+        .env_remove("CARGO_BUILD_TARGET")
+        .output()?;
+    if !output.status.success() {
+        return Err(Error::new(
+            String::from_utf8_lossy(&output.stderr).to_string(),
+        ));
+    }
+    let exe = PathBuf::from(String::from_utf8_lossy(&output.stdout).trim());
+    if !exe.is_file() {
+        return Err(Error::new("bootstrap did not produce an executable"));
+    }
+    Ok(exe)
+}
+
+pub fn bootstrap(root: &Path) -> Checked<()> {
+    let root = root.canonicalize()?;
+    if !root.join("compiler/bootstrap.rs").is_file() || !root.join("compiler/main.gran").is_file() {
+        return Err(Error::new("bootstrap requires a GRAN source checkout"));
+    }
+    let target = root.join("target/selfhost");
+    fs::create_dir_all(&target)?;
+    let lock = fs::OpenOptions::new()
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .open(target.join("bootstrap.lock"))?;
+    lock.lock()?;
+    let first = target.join("stage1");
+    let second = target.join("stage2");
+    let one = stage(&root, &first, &std::env::current_exe()?)?;
+    let two = stage(&root, &second, &one)?;
+    let mut count = 0;
+    for item in fs::read_dir(root.join("compiler"))? {
+        let path = item?.path();
+        if !path.extension().is_some_and(|s| s == "gran") {
+            continue;
+        }
+        let file = Path::new(".gran")
+            .join(path.file_name().unwrap())
+            .with_extension("rs");
+        if fs::read(first.join(&file))? != fs::read(second.join(&file))? {
+            return Err(Error::new(format!(
+                "self-host output mismatch: {}",
+                file.display()
+            )));
+        }
+        count += 1;
+    }
+    let status = Command::new(&two)
+        .current_dir(&second)
+        .args(["test", "--native", "--release", "--locked"])
+        .env_remove("CARGO_TARGET_DIR")
+        .env_remove("CARGO_BUILD_TARGET")
+        .status()?;
+    if !status.success() {
+        return Err(Error::new("stage two tests failed"));
+    }
+    println!(
+        "Matched {count} compiler modules across two generations.\n{}",
+        two.display()
+    );
+    Ok(())
+}

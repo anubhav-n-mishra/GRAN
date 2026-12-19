@@ -1,0 +1,336 @@
+use crate::assets::{asset, create};
+use crate::project::Project;
+use crate::syntax::{Checked, Error};
+use crate::temp::Scratch;
+use crate::{selfhost, tools};
+use json::JsonValue;
+use std::fs;
+use std::path::Path;
+use std::process::{Command, Stdio};
+use std::time::{Duration, Instant};
+
+const USAGE: &str = r#"GRAN — native application compiler
+  gran new NAME [--console | --web | --desktop | --lib]
+  gran FILE.gran [-- args...]
+  gran run [PATH] [-- args...]
+  gran check [PATH] [--json]
+  gran build [PATH]                       optimized binary or library
+  gran test [PATH] [-- filter]
+  gran serve [PATH] [--port 8080]          loopback web server
+  gran bench [PATH] [--iterations 10] [--json] [-- args...]
+  gran emit [PATH]                        inspect generated Rust
+  gran outline [PATH] [--json]             inspect source declarations
+  gran api [QUERY] [--json]                search bundled library signatures
+  gran bootstrap [CHECKOUT]               compare two compiler generations
+
+Build options: --release, --locked, --native (default), --wasm
+Paths default to the current project. Only build trusted sources."#;
+
+#[derive(Default)]
+struct Options {
+    action: String,
+    path: String,
+    args: Vec<String>,
+    kind: String,
+    port: u16,
+    iterations: usize,
+    machine: bool,
+    wasm: bool,
+    release: bool,
+    locked: bool,
+}
+
+fn parse(mut args: Vec<String>) -> Checked<Options> {
+    let idx = args.iter().position(|s| s == "--").unwrap_or(args.len());
+    let extra = args.split_off(idx).into_iter().skip(1).collect::<Vec<_>>();
+    if args.first().is_some_and(|v| v.ends_with(".gran")) {
+        args.insert(0, "run".into());
+    }
+    let mut iter = args.into_iter();
+    let action = iter.next().unwrap_or_else(|| "--help".into());
+    let builds = matches!(
+        action.as_str(),
+        "check" | "build" | "run" | "test" | "serve" | "bench"
+    );
+    if !builds
+        && !matches!(
+            action.as_str(),
+            "new" | "outline" | "emit" | "api" | "bootstrap" | "--help" | "-h" | "--version" | "-V"
+        )
+    {
+        return Err(Error::new(format!(
+            "unknown command '{action}', see gran --help"
+        )));
+    }
+    if !extra.is_empty() && !matches!(action.as_str(), "test" | "run" | "bench") {
+        return Err(Error::new(
+            "only run, test and bench accept arguments after --",
+        ));
+    }
+    let mut opts = Options {
+        action,
+        args: extra,
+        wasm: std::env::var("GRAN_TARGET").is_ok_and(|s| s == "wasm"),
+        port: 8080,
+        iterations: 10,
+        ..Options::default()
+    };
+    let mut host = false;
+    while let Some(arg) = iter.next() {
+        match arg.as_str() {
+            "-h" | "--help" => {
+                opts.action = "--help".into();
+                break;
+            }
+            "--web" | "--desktop" | "--lib" | "--console"
+                if opts.action == "new" && opts.kind.is_empty() =>
+            {
+                opts.kind = arg[2..].into()
+            }
+            "--json" if matches!(opts.action.as_str(), "check" | "bench" | "api" | "outline") => {
+                opts.machine = true
+            }
+            "--locked" if builds => opts.locked = true,
+            "--release" if builds => opts.release = true,
+            "--wasm" | "--native" if builds && !host => {
+                host = true;
+                opts.wasm = arg == "--wasm";
+            }
+            "--port" if opts.action == "serve" => {
+                opts.port = iter
+                    .next()
+                    .and_then(|v| v.parse().ok())
+                    .ok_or_else(|| Error::new("expected a port between 0 and 65535"))?
+            }
+            "--iterations" if opts.action == "bench" => {
+                opts.iterations = iter
+                    .next()
+                    .and_then(|v| v.parse().ok())
+                    .filter(|n| (1..=1000).contains(n))
+                    .ok_or_else(|| Error::new("iterations must be between 1 and 1000"))?
+            }
+            _ if !arg.starts_with('-') && opts.path.is_empty() => opts.path = arg,
+            _ => return Err(Error::new(format!("unexpected argument {arg}"))),
+        }
+    }
+    if opts.path.is_empty() && opts.action == "new" {
+        return Err(Error::new("expected a project name"));
+    }
+    if opts.path.is_empty() && opts.action != "api" {
+        opts.path = ".".into();
+    }
+    Ok(opts)
+}
+
+fn benchmark(cmd: &mut Command, binary: &Path, opts: &Options) -> Checked<i32> {
+    cmd.stdin(Stdio::null()).stdout(Stdio::null());
+    let mut times = Vec::new();
+    for i in 0..=opts.iterations {
+        let start = Instant::now();
+        let mut child = cmd.spawn()?;
+        let status = loop {
+            if let Some(status) = child.try_wait()? {
+                break (status, start.elapsed());
+            }
+            if start.elapsed() > Duration::from_secs(60) {
+                let _ = child.kill();
+                let _ = child.wait();
+                return Err(Error::new("benchmark run exceeded 60 seconds"));
+            }
+            std::thread::sleep(Duration::from_micros(100));
+        };
+        if !status.0.success() {
+            return Err(Error::new(format!("benchmark failed: {}", status.0)));
+        }
+        if i > 0 {
+            times.push(status.1.as_secs_f64() * 1000.0);
+        }
+    }
+    times.sort_by(f64::total_cmp);
+    let n = times.len();
+    let median = (times[(n - 1) / 2] + times[n / 2]) / 2.0;
+    let p95 = times[(n * 95).div_ceil(100) - 1];
+    let target = if opts.wasm { "wasm32-wasip1" } else { "native" };
+    let size = fs::metadata(binary)?.len();
+    if opts.machine {
+        println!(
+            "{}",
+            json::object! {schema:1,samples:n,warmups:1,target:target,artifact_bytes:size,min_ms:times[0],median_ms:median,p95_ms:p95}
+        );
+    } else {
+        println!("{n} runs on {target}, median {median:.3} ms, p95 {p95:.3} ms, {size} bytes");
+    }
+    Ok(0)
+}
+
+fn wasm_desktop(cmd: &mut Command, dir: &Path) -> Checked<i32> {
+    let script = dir.join("desktop.tcl");
+    fs::write(&script, asset("desktop.tcl"))?;
+    let mut app = cmd.stdin(Stdio::piped()).stdout(Stdio::piped()).spawn()?;
+    let wish = std::env::var_os("GRAN_WISH").unwrap_or_else(|| "wish".into());
+    let status = Command::new(wish)
+        .arg(script)
+        .stdin(app.stdout.take().unwrap())
+        .stdout(app.stdin.take().unwrap())
+        .status();
+    if status.is_err() || !status.as_ref().is_ok_and(|v| v.success()) {
+        let _ = app.kill();
+        let _ = app.wait();
+        return Err(Error::new(
+            "desktop host failed, install Tk wish or set GRAN_WISH",
+        ));
+    }
+    Ok(app.wait()?.code().unwrap_or(1))
+}
+
+fn run(opts: Options, diags: &mut Vec<JsonValue>) -> Checked<i32> {
+    let path = Path::new(&opts.path);
+    let action = opts.action.as_str();
+    match action {
+        "--help" | "-h" => {
+            println!("{USAGE}");
+            return Ok(0);
+        }
+        "--version" | "-V" => {
+            println!("GRAN {}", env!("CARGO_PKG_VERSION"));
+            return Ok(0);
+        }
+        "new" => {
+            println!("Created {}", create(path, &opts.kind)?.display());
+            return Ok(0);
+        }
+        "api" => {
+            tools::display(tools::api(&opts.path)?, opts.machine);
+            return Ok(0);
+        }
+        "bootstrap" => {
+            selfhost::bootstrap(path)?;
+            return Ok(0);
+        }
+        _ => {}
+    }
+    let mut project = Project::open(path)?;
+    if project.library && matches!(action, "run" | "bench" | "serve") {
+        return Err(Error::new("library projects cannot run as programs"));
+    }
+    if action == "serve" && !project.web {
+        return Err(Error::new("serve requires a --web project"));
+    }
+    if action == "bench" && (project.web || project.desktop) {
+        return Err(Error::new("bench requires a terminating console program"));
+    }
+    project.translate()?;
+    if action == "emit" {
+        for (dest, unit) in &project.units {
+            println!(
+                "// {}\n{}",
+                dest.strip_prefix(project.root.join(".gran"))
+                    .unwrap_or(dest)
+                    .display(),
+                unit.out.code
+            );
+        }
+        return Ok(0);
+    }
+    if action == "outline" {
+        let mut items = Vec::new();
+        for unit in project.units.values() {
+            tools::symbols(&mut items, &unit.source, &unit.path.to_string_lossy(), "")?;
+        }
+        tools::display(items, opts.machine);
+        return Ok(0);
+    }
+    let method = if matches!(action, "check" | "test") {
+        action
+    } else {
+        "build"
+    };
+    let binary = project.build(
+        method,
+        opts.wasm,
+        opts.release || matches!(action, "bench" | "build"),
+        opts.locked,
+        opts.machine,
+        diags,
+    )?;
+    if action == "check" {
+        if opts.machine {
+            println!(
+                "{}",
+                json::object! {schema:1,ok:true,diagnostics:diags.clone()}
+            );
+        }
+        return Ok(0);
+    }
+    if action == "build" {
+        println!("{}", binary.display());
+        return Ok(0);
+    }
+    let scratch;
+    let mut cmd = if opts.wasm {
+        scratch = Scratch::create()?;
+        let runner = scratch.0.join("runner.mjs");
+        fs::write(&runner, asset("runner.mjs"))?;
+        fs::write(
+            scratch.0.join("windows-wasi.mjs"),
+            asset("windows-wasi.mjs"),
+        )?;
+        let mut cmd = Command::new("node");
+        cmd.arg("--disable-warning=ExperimentalWarning")
+            .arg(runner)
+            .arg(&binary);
+        if action == "serve" || (action == "run" && project.web && opts.args.is_empty()) {
+            cmd.arg("serve").arg(opts.port.to_string());
+        } else {
+            cmd.arg(action);
+        }
+        if action == "test" {
+            cmd.arg("--test-threads=1");
+            // The single-threaded WASI harness can stall on its capture mutex.
+            if !opts
+                .args
+                .iter()
+                .any(|s| s == "--nocapture" || s == "--no-capture")
+            {
+                cmd.arg("--nocapture");
+            }
+        }
+        if action == "run" && project.desktop {
+            return wasm_desktop(cmd.args(&opts.args), &scratch.0);
+        }
+        cmd
+    } else {
+        let mut cmd = Command::new(&binary);
+        if action == "serve" {
+            cmd.env("GRAN_ADDR", format!("127.0.0.1:{}", opts.port));
+        }
+        cmd
+    };
+    cmd.args(&opts.args);
+    if action == "bench" {
+        return benchmark(&mut cmd, &binary, &opts);
+    }
+    Ok(cmd.status()?.code().unwrap_or(1))
+}
+
+pub fn start(args: Vec<String>) -> i32 {
+    let machine = args
+        .iter()
+        .take_while(|s| s.as_str() != "--")
+        .any(|s| s == "--json");
+    let mut diags = Vec::new();
+    match parse(args).and_then(|opts| run(opts, &mut diags)) {
+        Ok(code) => code,
+        Err(e) => {
+            if machine {
+                if !diags.iter().any(|d| d["level"] == "error") {
+                    diags.push(*e.diagnostic);
+                }
+                println!("{}", json::object! {schema:1,ok:false,diagnostics:diags});
+            } else {
+                eprintln!("gran: {}", e.message);
+            }
+            1
+        }
+    }
+}

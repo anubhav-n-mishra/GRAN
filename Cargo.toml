@@ -1,0 +1,21 @@
+[package]
+name = "gran-lang"
+version = "0.4.0"
+edition = "2024"
+rust-version = "1.89"
+description = "GRAN native compiler and project tools"
+repository = "https://github.com/anubhav-n-mishra/GRAN"
+license = "Apache-2.0"
+include = ["/compiler/**", "/granlang/**", "/LICENSE", "/NOTICE", "/README.md", "/Cargo.lock", "/LANGUAGE_SYNTAX.md", "/docs/**"]
+
+[[bin]]
+name = "gran"
+path = "compiler/bootstrap.rs"
+
+[dependencies]
+json = "0.12.4"
+toml_edit = { version = "0.23", default-features = false, features = ["parse"] }
+
+[profile.release]
+overflow-checks = true
+strip = "debuginfo"

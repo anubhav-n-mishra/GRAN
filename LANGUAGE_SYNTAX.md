@@ -1,177 +1,162 @@
-# Gran Language Syntax Guide
+# Writing GRAN
 
-This document describes the syntax and features currently supported by your Gran language compiler.
-
----
-
-## 1. **Comments**
-- Single-line comments start with `//` and continue to the end of the line.
+## Start with a script
 
 ```gran
-// This is a comment
-```
-
----
-
-## 2. **Variable Declaration**
-- Use `var` to declare a variable. You can initialize it with an expression.
-
-```gran
-var x = 10;
-var y = 20;
-var name = "Gran";
-```
-
----
-
-## 3. **Expressions**
-- Supported: integer literals, float literals, string literals, boolean literals (`true`, `false`), variables, arithmetic, grouping, assignment.
-
-```gran
-var z = x + y * 2;
-var a = (x + y) / 2;
-var b = -x;
-```
-
----
-
-## 4. **Screenit Statement**
-- Use `screenit` to print a value (string or integer) to the console.
-
-```gran
-screenit "Hello Gran";
-screenit x;
-```
-
----
-
-## 5. **Blocks**
-- Use `{ ... }` to group statements into a block.
-
-```gran
-{
-    var temp = 5;
-    screenit temp;
+let name = "Ada";
+var total: Int = 0;
+for n in list[2, 3, 5] {
+    total += n;
 }
+print(f"{name} scored {total}");
 ```
 
----
+Top-level statements become the entry point. Alternatively, declare `fn main()` or `fn main() -> AppResult`. Mixing both is an error. Imported modules and library roots contain declarations only. Use semicolons after statements and braces around blocks. A final expression without a semicolon returns its value. Use `//` or nested `/* ... */` comments.
 
-## 6. **If Statement**
-- Conditional execution.
+Bindings created with `let` are immutable. Use `var` or `let mut` for mutation. The compiler infers local types. Bare integer literals follow Rust inference and can default to `i32`. Annotate public interfaces, counters and persisted data explicitly.
 
-```gran
-if (x > 0) {
-    screenit "Positive";
-} else {
-    screenit "Non-positive";
-}
-```
+| GRAN | Representation or behavior |
+| --- | --- |
+| `Int`, `Float`, `Bool` | Signed 64-bit integer, 64-bit float, boolean |
+| `Text`, `&str` | Owned UTF-8 String, borrowed text slice |
+| `text(value)`, `f"Hi {name}"` | Convert to owned text, interpolate named values using Rust formatting |
+| `List<T>`, `list[1, 2]` | Growable Vec and its literal |
+| `Map<K, V>`, `Set<T>` | HashMap and HashSet |
+| `Option<T>` | `Some(value)` or `None` |
+| `Result<T, E>` | `Ok(value)` or `Err(error)` |
+| `AppResult<T>` | Result with a boxed Send + Sync error, default success type `()` |
 
----
+Fixed arrays, tuples, slices, ranges, closures and iterators use Rust syntax. Use `print(value)` for a displayable value, `print("{:?}", items)` for debugging, and `print("{}: {}", label, count)` for formatting. A single ordinary string prints literally. The `f` prefix opts in to interpolation. Inside Rust macros use Rust expressions, for example `assert_eq!(values, vec![1, 2])`.
 
-## 7. **While Loop**
-- Repeats a block while a condition is true.
-
-```gran
-while (x < 10) {
-    screenit x;
-    x = x + 1;
-}
-```
-
----
-
-## 8. **For Loop**
-- C-style for loop.
+## Functions and errors
 
 ```gran
-for (var i = 0; i < 5; i = i + 1) {
-    screenit i;
-}
-```
-
----
-
-## 9. **Functions**
-- Define functions with `func`.
-
-```gran
-func add(a, b) {
-    return a + b;
-}
-
-func main() {
-    screenit add(2, 3);
-}
-```
-
----
-
-## 10. **Return Statement**
-- Return a value from a function.
-
-```gran
-return x;
-```
-
----
-
-## 11. **Break Statement**
-- Exit a loop early.
-
-```gran
-while (true) {
-    break;
-}
-```
-
----
-
-## 12. **Supported Operators**
-- Arithmetic: `+`, `-`, `*`, `/`
-- Comparison: `==`, `!=`, `<`, `<=`, `>`, `>=`
-- Assignment: `=`
-- Logical: (not yet implemented)
-
----
-
-## 13. **Literals**
-- Integer: `123`
-- Float: `3.14`
-- String: `"hello"`
-- Boolean: `true`, `false`
-
----
-
-## 14. **Example Program**
-
-```gran
-// Factorial example
-func factorial(n) {
-    var result = 1;
-    while (n > 1) {
-        result = result * n;
-        n = n - 1;
+fn ratio(n: Float, d: Float) -> Result<Float, Text> {
+    if d == 0.0 {
+        return Err(text("division by zero"));
     }
-    return result;
+    Ok(n / d)
 }
 
-func main() {
-    screenit "Factorial of 5:";
-    screenit factorial(5);
+fn main() -> AppResult {
+    let value = ratio(42.0, 2.0)?;
+    print(value);
+    Ok(())
 }
 ```
 
----
+Functions use typed parameters and `-> Type` for a return value. Use `?` to propagate a compatible error and `match` to handle each case. Use `&&`, `||` and `!` for short-circuit boolean logic. `for item in collection`, `while`, `loop`, `break` and `continue` work as in Rust. Use `.checked_add()` and similar methods for recoverable arithmetic errors. Ordinary overflow checks stay enabled in the default release configuration.
 
-## 15. **Notes**
-- Only `screenit` for strings and integers is currently supported.
-- All variables are currently treated as integers unless assigned a string literal.
-- Function calls and user-defined functions are parsed, but code generation for them may be incomplete.
-- No arrays, objects, or advanced types yet.
-- No logical operators (`&&`, `||`, `!`) yet.
+Passing an owned value can move it. Borrow with `&value` for shared access or `&mut value` for exclusive mutation. Clone only when a separate owned copy is needed. The backend rejects uses after a move, dangling references and conflicting borrows.
 
----
+## Classes and interfaces
 
-**Update this file as you add more features!**
+```gran
+interface Label {
+    fn label(self) -> Text;
+}
+
+class Meter(value: Int) {
+    fn add(mut self, delta: Int) {
+        self.value += delta;
+    }
+}
+
+impl Label for Meter {
+    fn label(self) -> Text {
+        let value = self.value;
+        f"Reading: {value}"
+    }
+}
+
+fn show(item: &dyn Label) {
+    print(item.label());
+}
+
+var meter = Meter::new(1);
+meter.add(3);
+show(&meter);
+```
+
+A class has named fields, a generated `Type::new(...)` constructor in declaration order, and public methods by default. Fields and `private fn` methods are module-private. Export a class from its module with `pub class`. Use `class Pair<A, B>(left: A, right: B) { }` for simple generic parameters. Use ordinary `struct` and `impl` declarations for custom construction or more advanced generic bounds.
+
+Method `self` borrows, `mut self` borrows exclusively. Explicit `&self` and `&mut self` work too. Use `self: Self` for a consuming receiver. A function without a receiver is associated with the type. An `interface` is a trait. Use `impl Interface for Type`, generic bounds or `&dyn Interface` for polymorphism. Share behavior through composition and trait defaults. There is no implementation inheritance or implicit null.
+
+## Contracts and tests
+
+```gran
+fn clamp_low(n: Int, floor: Int) -> Int
+    requires(floor >= 0)
+    ensures(result >= floor)
+{
+    if n < floor { return floor; }
+    n
+}
+
+test "below the floor" {
+    assert_eq!(clamp_low(-1, 0), 0);
+}
+```
+
+Multiple `requires(condition)` and `ensures(condition)` clauses are allowed on functions with bodies. A precondition runs on entry. Postconditions run on normal completion, including early `return` and propagated `?` errors. `result` is the returned value, including the full `Result` if applicable. In a postcondition, `old(expr)` clones the expression's value after the preconditions and before the body. Use read-only expressions and reserve the `__gran_` prefix for the compiler.
+
+Failed checks panic in debug and release. Prefer `Result` for invalid user input. `gran check` checks the predicate types. It cannot prove predicates or run tests. Postconditions wrap a body in a closure or async block. Some borrowed return types, opaque `impl Trait` returns and captured mutable references may require rewriting. `old` inside a Rust macro is unsupported.
+
+Run tests with `gran test` or `gran test --release`. Named tests map to Rust's test harness. Rust assertions and regular `#[test] fn` declarations also work.
+
+## Modules and libraries
+
+In `main.gran`, write `mod pricing;` to compile `pricing.gran` beside the entry file. Import public declarations with `use pricing::Plan;`. A `mod tax;` declaration in `pricing.gran` looks in `pricing/tax.gran`. See [the API](examples/api/main.gran).
+
+Create two sibling projects with `gran new math-kit --lib` and `gran new demo`. Append this table to `demo/Cargo.toml`.
+
+```toml
+[dependencies]
+math-kit = { path = "../math-kit" }
+```
+
+Replace `demo/main.gran` with `print(math_kit::double(21));` and run `gran run demo`. GRAN translates local library sources reachable through ordinary `[dependencies]` path entries before Cargo builds. A library's own tests run via `gran test math-kit`. Generated Rust libraries use the Rust ABI and are tied to the target and toolchain.
+
+Use the same Cargo table for Rust crates. Import their public APIs with `use crate_name::Item;`. Rust attributes, derive macros, generic functions, enum variants, `match`, `async fn` and `.await` are available within the supported declaration grammar. Async execution needs an executor. Libraries with native code, build scripts, procedural macros or OS-specific APIs may require additional tools and may be unavailable on WASI. The front end does not parse every Rust item or transform GRAN syntax inside macros.
+
+## Built-in library
+
+The prelude imports `args()` (excluding the program name), `input(prompt)`, `text` and the aliases above. `fs`, `env`, `io`, `path`, `time`, `sync` and `thread` expose Rust standard modules. Native examples include `fs::read_to_string(file)?`, `env::var("PORT")` and `thread::spawn(|| 42)`. The WASI host has limited OS support, including no general thread or socket support.
+
+`split`, `words` and `join` are available without imports. Search `gran api` to see actual signatures and source locations. The following program prints `tea / coffee`.
+
+```gran
+let parts = split("tea,coffee,tea", ",");
+let unique = lists::unique(&parts);
+print(join(&unique, " / "));
+```
+
+| Module | Operations |
+| --- | --- |
+| [strings](granlang/strings.gran) | `split`, `words`, `lines`, `join`, `length`, `at`, `slice`, `reverse`, `trim`, `upper`, `lower`, `blank`, `before`, `after`, `replace`, `count`, `pad_left`, `pad_right` |
+| [lists](granlang/lists.gran) | `unique`, `frequencies`, `sorted`, `flatten`, `chunks`, `group_by`, `sum`, `mean`, `median` |
+| [numbers](granlang/numbers.gran) | `integer`, `decimal`, `between`, `gcd`, `hex`, `from_hex` |
+| [files](granlang/files.gran) | `read`, `read_lines`, `write`, `append`, `entries` |
+| [console](granlang/console.gran) | `arguments`, `Arguments::has`, `Arguments::option`, `stdin_text`, `error` |
+
+`split("a,,b,", ",")` preserves empty fields. An empty delimiter splits Unicode scalar values. `strings::slice` uses zero-based scalar indices and excludes the end. Invalid bounds return `None`. Combining characters remain distinct. Rust's `s.len()` counts UTF-8 bytes, and `s.split(",")` yields an iterator. `words` splits Unicode whitespace. `lists::unique` preserves first occurrence order, `sum` returns `None` on overflow and `mean` and `median` return `None` on empty input.
+
+File operations return `io::Result`. `write` replaces file contents, `append` creates or extends a file, and `entries` returns sorted paths. For WASI use forward slashes and paths relative to the launch directory. For console arguments, use `console::arguments().has("--help")` or bind the arguments to a local variable and call `options.option("--file")`. Options accept `--name=value` and `--name value`. See [the console starter](examples/console.gran).
+
+## Web applications
+
+`gran new service --web` creates a complete [word counter](examples/site/main.gran). Run `gran serve service` for loopback development. Configure a native server with `GRAN_ADDR`. The router matches exact paths. Register `get(path, handler)` for a handler taking no arguments. Use `post(path, handler)` or `route(method, path, handler)` for a function taking `&web::Request`. Supported methods are GET, POST, PUT, PATCH and DELETE.
+
+Read `request.method`, `request.path`, `request.query`, `request.content_type` and `request.body`. `request.form()` returns decoded URL-encoded fields or an error response. Use `router.handle(method, url, content_type, body)` in tests or `router.dispatch(method, url)` for a request without a body.
+
+`web::html`, `web::plain` and `web::json` take a status and text. `web::css` takes a stylesheet. Use `web::escape` on user-provided text inserted into HTML text nodes or quoted attributes. `json` expects serialized JSON. Use a serializer for dynamic data. Reserve stdout for responses in the WASI web adapter.
+
+## Desktop applications
+
+`gran new cleaner --desktop` generates a [list cleaner](examples/desktop/main.gran). `gran run cleaner` opens its Tk window. Build a layout with `desktop::Window::new(title)` followed by `input(id, caption, initial)`, `checkbox(id, caption, checked)`, `button(id, caption)` and `label(id, text)`. IDs must be unique. Use `window.run(handler)` with a function or closure accepting `(&str, &mut Window)`. Each button passes its ID and the current window. Read `ui.get(id)` and write `ui.set(id, value)`. Checkboxes use `"true"` and `"false"`. Keep callbacks short and reserve stdout for widget updates under WASI. `console::error` writes to stderr.
+
+Native desktop builds embed the window host script and launch Tcl/Tk through `wish`. Set `GRAN_WISH` to its executable if needed. WASI desktop builds require the GRAN launcher, Tk and Node. The current widget set uses a fixed vertical layout.
+
+## Migrating the original syntax
+
+The original `screenit expr;`, `print expr;`, `var`, `func`, parenthesized conditions and `for (init; condition; step)` remain supported. Untyped `func` parameters and inferred value returns default to `Int`. New functions should use `fn` with explicit parameter and result types. The historical lexer fixture under `legacy/tests` used a separate draft syntax, including `then` and `give`, which is outside this grammar.

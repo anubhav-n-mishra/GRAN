@@ -1,0 +1,71 @@
+use web::{Router, Request, Response, css, escape, html, json};
+
+fn page(source: &str) -> Response {
+    let tokens = words(source);
+    let count = tokens.len();
+    let unique = lists::unique(&tokens).len();
+    let chars = strings::length(source);
+    let safe = escape(source);
+    html(200, format!(r#"<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Word count · GRAN</title><link rel="stylesheet" href="/style.css"></head>
+<body><main>
+<header><b>GRAN</b> / Writing tools</header>
+<h1>Word count</h1>
+<form method="post" action="/">
+<label for="source">Paste or type your text</label>
+<textarea id="source" name="source" rows="8" maxlength="5000" placeholder="A few words go a long way…">{safe}</textarea>
+<button>Count words</button>
+</form>
+<dl><div><dt>Words</dt><dd>{count}</dd></div>
+<div><dt>Distinct words</dt><dd>{unique}</dd></div>
+<div><dt>Characters</dt><dd>{chars}</dd></div></dl>
+<footer>Words are separated by whitespace. Capitalization and punctuation count.</footer>
+</main></body></html>"#))
+}
+
+fn home() -> Response { page("") }
+
+fn count(request: &Request) -> Response {
+    let fields = match request.form() {
+        Ok(values) => values,
+        Err(problem) => return problem,
+    };
+    match fields.get("source") {
+        Some(value) => page(&value.replace("\r\n", "\n")),
+        None => web::plain(400, "Missing source field"),
+    }
+}
+
+fn style() -> Response {
+    css(r#"
+*{box-sizing:border-box}
+body{margin:0;background:#f5f5ef;color:#142f2f;font:17px/1.45 system-ui,sans-serif}
+main{max-width:820px;margin:auto;padding:clamp(20px,5vw,56px) 24px}
+header,footer{font-size:.85rem;color:#436260} header b{letter-spacing:.12em;color:#142f2f}
+h1{font-size:clamp(2.5rem,8vw,5rem);letter-spacing:-.065em;line-height:1.05;margin:.65em 0 .45em}
+textarea{display:block;width:100%;resize:vertical;font:inherit;color:inherit;padding:18px;border:1px solid #819590;border-radius:12px;margin:10px 0 16px}
+button{font:inherit;font-weight:650;background:#134b42;color:white;cursor:pointer;border:0;border-radius:8px;padding:12px 24px}
+button:hover{background:#0b3830} :focus-visible{outline:3px solid #b65a13;outline-offset:3px}
+dl{display:grid;grid-template-columns:repeat(3,1fr);gap:1rem;padding:22px;background:#d7eeaf;border-radius:12px;margin:32px 0 16px}
+dt{font-size:.92rem}dd{margin:0;font-size:2rem;font-weight:650}
+@media(max-width:480px){dl{grid-template-columns:1fr}dl div{display:flex;align-items:center;justify-content:space-between}}
+"#)
+}
+
+fn health() -> Response { json(200, r#"{"status":"ok"}"#) }
+
+fn app() -> Router {
+    Router::new().get("/", home).post("/", count)
+        .get("/style.css", style).get("/health", health)
+}
+
+fn main() -> AppResult { app().serve() }
+
+test "submitted text appears as text" {
+    let response = app().handle("POST", "/", "application/x-www-form-urlencoded", "source=one+%3Ctwo%3E");
+    assert_eq!(response.status, 200);
+    assert!(response.body.contains("one &lt;two&gt;"));
+    assert!(response.body.contains("Words</dt><dd>2"));
+}

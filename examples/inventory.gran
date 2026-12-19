@@ -1,0 +1,63 @@
+// Aggregate tab-separated product receipts and print a sorted stock report.
+usage <receipts.tsv>
+interface Report {
+    fn report(self) -> Text;
+}
+
+class Inventory(counts: Map<Text, Int>) {
+    fn receive(mut self, sku: &str, units: Int) -> Result<(), Text>
+        requires(units > 0)
+        ensures(result.is_err() || self.count(sku) == old(self.count(sku)) + units)
+    {
+        let total = self.count(sku).checked_add(units).ok_or("stock overflow")?;
+        self.counts.insert(text(sku), total);
+        Ok(())
+    }
+
+    fn count(self, sku: &str) -> Int {
+        self.counts.get(sku).copied().unwrap_or(0)
+    }
+}
+
+impl Report for Inventory {
+    fn report(self) -> Text {
+        let mut rows: List<_> = self.counts.iter().collect();
+        rows.sort_by_key(|(sku, _)| *sku);
+        rows.iter()
+            .map(|(sku, units)| format!("{sku}\t{units}"))
+            .collect::<List<_>>()
+            .join("\n")
+    }
+}
+
+fn parse(data: &str) -> Result<Inventory, Text> {
+    var stock = Inventory::new(Map::new());
+    for (i, row) in data.lines().enumerate() {
+        let line = i + 1;
+        let (sku, number) = row.split_once('\t').ok_or_else(|| format!("line {line}: expected SKU and quantity"))?;
+        let units = number.parse::<Int>().map_err(|_| format!("line {line}: invalid quantity"))?;
+        if sku.trim().is_empty() || units <= 0 {
+            return Err(format!("line {line}: expected SKU and positive quantity"));
+        }
+        stock.receive(sku.trim(), units)?;
+    }
+    Ok(stock)
+}
+
+fn main() -> AppResult {
+    let file = args().next().ok_or("usage: inventory <receipts.tsv>")?;
+    let stock = parse(&fs::read_to_string(file)?)?;
+    print(stock.report());
+    Ok(())
+}
+
+test "aggregates by SKU in sorted order" {
+    let stock = parse("tea\t2\ncoffee\t1\ntea\t3").unwrap();
+    assert_eq!(stock.report(), "coffee\t1\ntea\t5");
+}
+
+test "bad input and overflow are recoverable" {
+    assert!(parse("tea\t0").is_err());
+    assert!(parse("tea\tmany").is_err());
+    assert!(parse("tea\t9223372036854775807\ntea\t1").is_err());
+}

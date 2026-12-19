@@ -1,0 +1,72 @@
+// Strings use Unicode scalar values for indexing, not UTF-8 byte offsets.
+pub fn split(value: &str, delimiter: &str) -> List<Text> {
+    if delimiter.is_empty() {
+        return value.chars().map(text).collect();
+    }
+    value.split(delimiter).map(text).collect()
+}
+
+pub fn words(value: &str) -> List<Text> {
+    value.split_whitespace().map(text).collect()
+}
+
+pub fn lines(value: &str) -> List<Text> {
+    value.lines().map(text).collect()
+}
+
+pub fn join<T: AsRef<str>>(parts: &[T], separator: &str) -> Text {
+    let mut out = Text::new();
+    for (i, part) in parts.iter().enumerate() {
+        if i > 0 { out.push_str(separator); }
+        out.push_str(part.as_ref());
+    }
+    out
+}
+
+pub fn length(value: &str) -> usize {
+    value.chars().count()
+}
+
+pub fn at(value: &str, index: usize) -> Option<char> {
+    value.chars().nth(index)
+}
+
+pub fn slice(value: &str, start: usize, end: usize) -> Option<Text> {
+    if start > end { return None; }
+    let offset = |index| value.char_indices().map(|(i, _)| i)
+        .chain(std::iter::once(value.len())).nth(index);
+    Some(text(&value[offset(start)?..offset(end)?]))
+}
+
+pub fn reverse(value: &str) -> Text {
+    value.chars().rev().collect()
+}
+
+pub fn trim(value: &str) -> Text { text(value.trim()) }
+pub fn upper(value: &str) -> Text { value.to_uppercase() }
+pub fn lower(value: &str) -> Text { value.to_lowercase() }
+pub fn blank(value: &str) -> Bool { value.trim().is_empty() }
+
+pub fn before(value: &str, delimiter: &str) -> Option<Text> {
+    value.split_once(delimiter).map(|(part, _)| text(part))
+}
+
+pub fn after(value: &str, delimiter: &str) -> Option<Text> {
+    value.split_once(delimiter).map(|(_, part)| text(part))
+}
+
+pub fn replace(value: &str, from: &str, to: &str) -> Text {
+    value.replace(from, to)
+}
+
+pub fn count(value: &str, needle: &str) -> usize {
+    value.matches(needle).count()
+}
+
+pub fn pad_left(value: &str, width: usize, fill: char) -> Text {
+    fill.to_string().repeat(width.saturating_sub(length(value))) + value
+}
+
+pub fn pad_right(value: &str, width: usize, fill: char) -> Text {
+    text(value) + &fill.to_string().repeat(width.saturating_sub(length(value)))
+}

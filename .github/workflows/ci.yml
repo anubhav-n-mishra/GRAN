@@ -1,0 +1,43 @@
+name: GRAN
+on: [push, pull_request]
+permissions:
+  contents: read
+
+jobs:
+  compiler:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+        target: [native, wasm]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    env:
+      GRAN_TARGET: ${{ matrix.target }}
+      CARGO_INCREMENTAL: "0"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        if: matrix.target == 'wasm'
+        with:
+          node-version: "24"
+      - run: rustup default stable
+      - run: rustup component add rustfmt clippy
+      - if: matrix.target == 'wasm'
+        run: rustup target add wasm32-wasip1
+      - run: cargo fmt --check
+      - run: cargo clippy --all-targets --locked -- -D warnings
+      - run: cargo install --path . --locked
+      - run: gran --version
+      - run: cargo test --locked --release
+      - run: gran check examples/site --json --locked
+      - if: matrix.target == 'native'
+        run: gran bootstrap
+      - if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y tk xvfb xauth
+          chmod +x tests/desktop-smoke.tcl
+          GRAN_WISH="$PWD/tests/desktop-smoke.tcl" xvfb-run -a gran run examples/desktop --locked --release
+      - if: runner.os == 'Linux' && matrix.target == 'native'
+        run: GRAN_TEST_BIN="$PWD/target/selfhost/stage2/target/release/gran" cargo test --release --locked

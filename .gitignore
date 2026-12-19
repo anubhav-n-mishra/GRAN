@@ -1,4 +1,9 @@
 # Build output
+target/
+.gran/
+*.exe
+build/
+dist/
 *.o
 *.so
 *.ll

@@ -1,0 +1,511 @@
+use crate::syntax::{Checked, Error, Output, Token, at, close, find, located, tokenize};
+
+pub fn compile(file: &str, src: &str, root: bool, library: bool) -> Checked<Output> {
+    let tokens = tokenize(file, src)?;
+    let mut parser = Compiler {
+        file,
+        src,
+        out: Output::default(),
+        tests: 0,
+        main: false,
+        depth: 0,
+    };
+    if root {
+        parser.out.put("#![forbid(unsafe_code)]\n", usize::MAX);
+    }
+    parser
+        .out
+        .put("#[allow(unused_imports)] use crate::gran::*;\n", usize::MAX);
+    let mut statements = Vec::new();
+    let mut i = 0;
+    while i < tokens.len() {
+        if let Some(end) = parser.item(&tokens, i, "module")? {
+            i = end;
+        } else {
+            if !root || library {
+                return Err(parser.error(tokens[i].start, "expected a declaration in this module"));
+            }
+            let end = (find(&tokens, i, &[";", "{"]) + 1).min(tokens.len());
+            statements.extend_from_slice(&tokens[i..end]);
+            i = end;
+        }
+    }
+    if parser.main && !statements.is_empty() {
+        return Err(parser.error(
+            statements[0].start,
+            "choose top-level statements or fn main(), not both",
+        ));
+    }
+    if root && !library && !parser.main {
+        parser.out.put("fn main() {\n", usize::MAX);
+        parser.body(&statements)?;
+        parser.out.put("\n}\n", src.len());
+    }
+    Ok(parser.out)
+}
+
+fn fields(tokens: &[Token]) -> Vec<&[Token]> {
+    let (mut start, mut depth) = (0, 0usize);
+    let mut result = Vec::new();
+    for (i, t) in tokens.iter().enumerate() {
+        match t.word.as_str() {
+            "<" => depth += 1,
+            ">" => depth = depth.saturating_sub(1),
+            "," if depth == 0 => {
+                result.push(&tokens[start..i]);
+                start = i + 1;
+            }
+            _ => {}
+        }
+    }
+    if start < tokens.len() {
+        result.push(&tokens[start..]);
+    }
+    result
+}
+
+fn has_return(ts: &[Token]) -> bool {
+    ts.iter().enumerate().any(|(i, t)| {
+        (t.word == "return" && !matches!(at(ts, i + 1), "" | ";"))
+            || (t.word == "{" && has_return(&t.inner))
+    })
+}
+
+struct Compiler<'a> {
+    file: &'a str,
+    src: &'a str,
+    out: Output,
+    tests: usize,
+    main: bool,
+    depth: usize,
+}
+
+impl Compiler<'_> {
+    fn error(&self, pos: usize, msg: &str) -> Error {
+        located(self.file, self.src, pos, msg)
+    }
+
+    fn need<'a>(&self, ts: &'a [Token], i: usize, word: &str) -> Checked<&'a Token> {
+        ts.get(i).filter(|t| t.word == word).ok_or_else(|| {
+            self.error(
+                ts.get(i)
+                    .map_or_else(|| ts.last().map_or(0, |t| t.end), |t| t.start),
+                &format!("expected '{word}'"),
+            )
+        })
+    }
+
+    fn name<'a>(&self, ts: &'a [Token], i: usize) -> Checked<&'a Token> {
+        ts.get(i)
+            .filter(|t| t.name())
+            .ok_or_else(|| self.error(ts[i - 1].end, "expected a name"))
+    }
+
+    fn plain(&mut self, ts: &[Token]) {
+        if let (Some(first), Some(last)) = (ts.first(), ts.last()) {
+            self.out.copy(self.src, first.start, last.end);
+            self.out.put(" ", last.end);
+        }
+    }
+
+    fn item(&mut self, ts: &[Token], start: usize, scope: &str) -> Checked<Option<usize>> {
+        let mut i = start;
+        while at(ts, i) == "#" && at(ts, i + 1) == "[" {
+            i += 2;
+        }
+        let attr = i;
+        let private = scope == "class" && at(ts, i) == "private";
+        if private {
+            i += 1;
+        } else if at(ts, i) == "pub" {
+            i += 1;
+            if at(ts, i) == "(" {
+                i += 1;
+            }
+        }
+        let vis = i;
+        if at(ts, i) == "async" || (at(ts, i) == "const" && at(ts, i + 1) == "fn") {
+            i += 1;
+        }
+        let kind = at(ts, i);
+        if !matches!(
+            kind,
+            "class"
+                | "interface"
+                | "impl"
+                | "trait"
+                | "fn"
+                | "func"
+                | "test"
+                | "struct"
+                | "enum"
+                | "type"
+                | "const"
+                | "static"
+                | "mod"
+                | "use"
+        ) || (kind == "test" && !at(ts, i + 1).starts_with('"'))
+        {
+            return Ok(None);
+        }
+        self.plain(&ts[start..attr]);
+        if kind == "test" {
+            let label = &ts[i + 1];
+            let block = self.need(ts, i + 2, "{")?;
+            self.tests += 1;
+            let slug: String = label.word[1..label.word.len() - 1]
+                .chars()
+                .map(|c| {
+                    if c.is_ascii_alphanumeric() {
+                        c.to_ascii_lowercase()
+                    } else {
+                        '_'
+                    }
+                })
+                .collect();
+            self.out.put(
+                &format!("#[test] fn test_{}_{slug}() ", self.tests),
+                label.start,
+            );
+            self.group(block)?;
+            self.out.put("\n", block.end);
+            return Ok(Some(i + 3));
+        }
+        if scope == "class" && attr == vis {
+            self.out.put("pub ", ts[i].start);
+        }
+        self.plain(&ts[attr + usize::from(private)..i]);
+        match kind {
+            "fn" | "func" => {
+                return self
+                    .function(ts, i, scope, vis < i && at(ts, vis) == "async")
+                    .map(Some);
+            }
+            "class" => return self.class_decl(ts, i).map(Some),
+            "interface" | "trait" | "impl" => {
+                let j = find(ts, i, &["{"]);
+                let block = self.need(ts, j, "{")?;
+                self.out
+                    .put(if kind == "impl" { "impl " } else { "trait " }, ts[i].start);
+                self.plain(&ts[i + 1..j]);
+                self.members(block, kind)?;
+                return Ok(Some(j + 1));
+            }
+            "mod" => {
+                let name = self.name(ts, i + 1)?;
+                self.need(ts, i + 2, ";")?;
+                self.out.modules.push(name.clone());
+            }
+            _ => {}
+        }
+        let stop = if matches!(kind, "enum" | "struct") {
+            find(ts, i, &[";", "{"])
+        } else {
+            find(ts, i, &[";"])
+        };
+        if stop == ts.len() {
+            return Err(self.error(ts[i].start, "incomplete declaration"));
+        }
+        self.plain(&ts[i..=stop]);
+        self.out.put("\n", ts[stop].end);
+        Ok(Some(stop + 1))
+    }
+
+    fn members(&mut self, block: &Token, scope: &str) -> Checked<()> {
+        self.out.put("{\n", block.start);
+        let mut i = 0;
+        while i < block.inner.len() {
+            if !matches!(
+                at(&block.inner, i),
+                "#" | "fn" | "func" | "pub" | "private" | "async" | "type" | "const"
+            ) {
+                return Err(self.error(
+                    block.inner[i].start,
+                    "expected a method or associated declaration",
+                ));
+            }
+            i = self
+                .item(&block.inner, i, scope)?
+                .ok_or_else(|| self.error(block.inner[i].start, "invalid class member"))?;
+        }
+        self.out.put("}\n", block.end - 1);
+        Ok(())
+    }
+
+    fn class_decl(&mut self, ts: &[Token], i: usize) -> Checked<usize> {
+        let name = self.name(ts, i + 1)?;
+        let mut p = i + 2;
+        let mut generic = String::new();
+        if at(ts, p) == "<" {
+            let end = find(ts, p + 1, &[">", "(", "{"]);
+            self.need(ts, end, ">")?;
+            let types = fields(&ts[p + 1..end]);
+            if types.is_empty() || types.iter().any(|f| f.len() != 1 || !f[0].name()) {
+                return Err(self.error(ts[p].start, "use simple type parameters like <K, V>"));
+            }
+            generic = self.src[ts[p].start..ts[end].end].into();
+            p = end + 1;
+        }
+        let params = self.need(ts, p, "(")?;
+        let block = self.need(ts, p + 1, "{")?;
+        let mut names = Vec::new();
+        for f in fields(&params.inner) {
+            if f.len() < 3 || !f[0].name() || f[1].word != ":" {
+                return Err(self.error(params.start, "class fields use name: Type"));
+            }
+            names.push(f[0].word.as_str());
+        }
+        self.out
+            .put(&format!("struct {}{generic} {{ ", name.word), name.start);
+        self.plain(&params.inner);
+        let header = format!("impl{generic} {}{generic}", name.word);
+        self.out
+            .put(&format!("}}\n{header} {{ pub fn new"), name.start);
+        self.out.copy(self.src, params.start, params.end);
+        self.out.put(
+            &format!(
+                " -> Self {{ Self {{ {} }} }} }}\n{header} ",
+                names.join(", ")
+            ),
+            params.start,
+        );
+        self.members(block, "class")?;
+        Ok(p + 2)
+    }
+
+    fn function(&mut self, ts: &[Token], i: usize, scope: &str, is_async: bool) -> Checked<usize> {
+        let name = self.name(ts, i + 1)?;
+        if name.word == "main" && scope == "module" {
+            self.main = true;
+        }
+        let p = find(ts, i + 2, &["(", "{", ";"]);
+        let params = self.need(ts, p, "(")?;
+        self.out.put("fn ", ts[i].start);
+        self.plain(&ts[i + 1..p]);
+        self.out.put("(", params.start);
+        for (n, arg) in fields(&params.inner).into_iter().enumerate() {
+            if arg.is_empty() {
+                return Err(self.error(params.start, "empty parameter"));
+            }
+            if n > 0 {
+                self.out.put(", ", arg[0].start);
+            }
+            if n == 0
+                && scope != "module"
+                && ((arg.len() == 1 && at(arg, 0) == "self")
+                    || (arg.len() == 2 && at(arg, 0) == "mut" && at(arg, 1) == "self"))
+            {
+                self.out.put("&", arg[0].start);
+            }
+            self.plain(arg);
+            if ts[i].word == "func" && arg.len() == 1 && arg[0].word != "self" {
+                self.out.put(": Int", arg[0].start);
+            }
+        }
+        self.out.put(") ", params.end - 1);
+        let mut j = find(ts, p + 1, &["{", ";", "requires", "ensures"]);
+        let signature = &ts[p + 1..j];
+        self.plain(signature);
+        let (mut pre, mut post) = (Vec::new(), Vec::new());
+        while matches!(at(ts, j), "requires" | "ensures") {
+            let clause = self.need(ts, j + 1, "(")?;
+            if clause.inner.is_empty() {
+                return Err(self.error(clause.start, "empty contract condition"));
+            }
+            if at(ts, j) == "requires" {
+                pre.push(clause);
+            } else {
+                post.push(clause.clone());
+            }
+            j += 2;
+        }
+        if at(ts, j) == ";" && pre.is_empty() && post.is_empty() {
+            self.out.put(";\n", ts[j].start);
+            return Ok(j + 1);
+        }
+        let block = self.need(ts, j, "{")?;
+        if ts[i].word == "func" && signature.is_empty() && has_return(&block.inner) {
+            self.out.put("-> Int ", name.start);
+        }
+        self.out.put("{\n", block.start);
+        for clause in pre {
+            self.contract(name, clause, "requires")?;
+        }
+        if !post.is_empty() {
+            for condition in &mut post {
+                self.snapshots(&mut condition.inner)?;
+            }
+            if is_async {
+                self.out.put("let result = (async { ", name.start);
+            } else {
+                self.out.put("let result = (|| ", name.start);
+                self.plain(&signature[..find(signature, 0, &["where"])]);
+                self.out.put("{ ", name.start);
+            }
+        }
+        self.body(&block.inner)?;
+        if !post.is_empty() {
+            self.out.put(
+                if is_async {
+                    "\n}).await;\n"
+                } else {
+                    "\n})();\n"
+                },
+                block.end - 1,
+            );
+            for condition in post {
+                self.contract(name, &condition, "ensures")?;
+            }
+            self.out.put("result\n", name.start);
+        }
+        self.out.put("\n}\n", block.end - 1);
+        Ok(j + 1)
+    }
+
+    fn snapshots(&mut self, ts: &mut Vec<Token>) -> Checked<()> {
+        let mut i = 0;
+        while i < ts.len() {
+            if at(ts, i) == "old"
+                && at(ts, i + 1) == "("
+                && !(i > 0 && matches!(at(ts, i - 1), "." | "::"))
+            {
+                let group = ts.remove(i + 1);
+                if group.inner.is_empty() {
+                    return Err(self.error(group.start, "missing old value"));
+                }
+                let pos = ts[i].start;
+                let name = format!("__gran_old_{pos}");
+                self.out.put(&format!("let {name} = Clone::clone(&("), pos);
+                self.body(&group.inner)?;
+                self.out.put("));\n", group.end - 1);
+                ts[i].word = name;
+                ts[i].end = group.end;
+            } else if i == 0 || at(ts, i - 1) != "!" {
+                self.snapshots(&mut ts[i].inner)?;
+            }
+            i += 1;
+        }
+        Ok(())
+    }
+
+    fn contract(&mut self, name: &Token, clause: &Token, kind: &str) -> Checked<()> {
+        let line = self.src[..clause.start]
+            .bytes()
+            .filter(|b| *b == b'\n')
+            .count()
+            + 1;
+        self.out.put("assert!(", clause.start);
+        self.body(&clause.inner)?;
+        self.out.put(
+            &format!(
+                ", \"{kind} failed in {} at {{}}:{line}\", {:?});\n",
+                name.word, self.file
+            ),
+            clause.start,
+        );
+        Ok(())
+    }
+
+    fn group(&mut self, t: &Token) -> Checked<()> {
+        self.out.put(&t.word, t.start);
+        self.body(&t.inner)?;
+        self.out.put(close(&t.word), t.end - 1);
+        Ok(())
+    }
+
+    fn body(&mut self, ts: &[Token]) -> Checked<()> {
+        if ts.is_empty() {
+            return Ok(());
+        }
+        if self.depth >= 128 {
+            return Err(self.error(ts[0].start, "expression nesting exceeds 128"));
+        }
+        self.depth += 1;
+        let mut i = 0;
+        while i < ts.len() {
+            let t = &ts[i];
+            if i > 0 && ts[i - 1].end < t.start {
+                let gap = &self.src[ts[i - 1].end..t.start];
+                self.out
+                    .put(if gap.contains('\n') { "\n" } else { " " }, t.start);
+            }
+            let prev = if i > 0 { at(ts, i - 1) } else { "" };
+            let next = at(ts, i + 1);
+            let bare = !matches!(prev, "." | "::") && !matches!(next, "!" | ":" | "::");
+            match t.word.as_str() {
+                "(" | "[" | "{" if !(prev == "!" && i >= 2 && ts[i - 2].name()) => self.group(t)?,
+                "var" if bare => self.out.put("let mut", t.start),
+                "list" if bare && next == "[" => self.out.put("vec!", t.start),
+                "f" if next.starts_with('"') && t.end == ts[i + 1].start => {
+                    self.out.put("format!(", t.start);
+                    self.out.copy(self.src, ts[i + 1].start, ts[i + 1].end);
+                    self.out.put(")", t.start);
+                    i += 1;
+                }
+                "print" | "screenit" if bare => {
+                    let end = find(ts, i + 1, &[";"]);
+                    let (args, stop) = if next == "(" && matches!(at(ts, i + 2), ";" | "" | ",") {
+                        (ts[i + 1].inner.as_slice(), i + 2)
+                    } else {
+                        (&ts[i + 1..end], end)
+                    };
+                    let formatted = args.is_empty() || args.iter().any(|a| a.word == ",");
+                    self.out.put(
+                        if formatted {
+                            "println!("
+                        } else {
+                            "println!(\"{}\", "
+                        },
+                        t.start,
+                    );
+                    self.body(args)?;
+                    self.out.put(")", t.start);
+                    i = stop;
+                    continue;
+                }
+                "for" if next == "(" && ts[i + 1].inner.iter().any(|p| p.word == ";") => {
+                    let block = self.need(ts, i + 2, "{")?;
+                    self.c_loop(&ts[i + 1], block)?;
+                    i += 2;
+                }
+                s if s.starts_with("__gran_old_") && self.src[t.start..].starts_with("old") => {
+                    self.out.put(s, t.start)
+                }
+                _ => self.out.copy(self.src, t.start, t.end),
+            }
+            i += 1;
+        }
+        self.depth -= 1;
+        Ok(())
+    }
+
+    fn c_loop(&mut self, header: &Token, block: &Token) -> Checked<()> {
+        let ts = &header.inner;
+        let splits: Vec<_> = ts
+            .iter()
+            .enumerate()
+            .filter(|(_, t)| t.word == ";")
+            .map(|(n, _)| n)
+            .collect();
+        let [a, b] = splits[..] else {
+            return Err(self.error(header.start, "expected for (init; condition; step)"));
+        };
+        let flag = format!("__gran_first_{}", header.start);
+        self.out.put("{ ", header.start);
+        self.body(&ts[..a])?;
+        self.out.put(
+            &format!("; let mut {flag}=true; loop {{ if {flag} {{ {flag}=false; }} else {{ "),
+            header.start,
+        );
+        self.body(&ts[b + 1..])?;
+        self.out.put("; } ", header.start);
+        if a + 1 != b {
+            self.out.put("if !(", header.start);
+            self.body(&ts[a + 1..b])?;
+            self.out.put(") { break; } ", header.start);
+        }
+        self.group(block)?;
+        self.out.put(" } }", block.end - 1);
+        Ok(())
+    }
+}

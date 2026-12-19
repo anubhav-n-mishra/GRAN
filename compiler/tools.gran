@@ -1,0 +1,116 @@
+use crate::assets::SOURCES;
+use crate::syntax::{Checked, Token, at, find, tokenize};
+use json::JsonValue;
+
+fn collect(
+    out: &mut Vec<JsonValue>,
+    ts: &[Token],
+    src: &str,
+    file: &str,
+    module: &str,
+    prefix: &str,
+    scope: &str,
+) {
+    let mut i = 0;
+    while i < ts.len() {
+        let kind = at(ts, i);
+        if !matches!(
+            kind,
+            "fn" | "func"
+                | "struct"
+                | "class"
+                | "enum"
+                | "type"
+                | "interface"
+                | "trait"
+                | "impl"
+                | "test"
+                | "mod"
+                | "const"
+        ) || (kind == "const" && at(ts, i + 1) == "fn")
+        {
+            i += 1;
+            continue;
+        }
+        let name = at(ts, i + 1);
+        if name.is_empty() {
+            break;
+        }
+        let end = find(ts, i + 1, &["{", ";"]);
+        let prev = if i > 0 { at(ts, i - 1) } else { "" };
+        let public = prev == "pub" || (scope == "class" && prev != "private");
+        let qualified = format!("{prefix}{name}");
+        if kind != "impl"
+            && (module.is_empty()
+                || (public && !out.iter().any(|v| v["name"] == qualified.as_str())))
+        {
+            let signature = src[ts[i].start..ts[end - 1].end]
+                .split_whitespace()
+                .collect::<Vec<_>>()
+                .join(" ");
+            let line = src[..ts[i].start].bytes().filter(|b| *b == b'\n').count() + 1;
+            let mut entry = json::object! {name:qualified.clone(),kind:kind,signature:signature,path:file,line:line};
+            if !module.is_empty() {
+                entry["module"] = module.into();
+                entry["requires"] = if matches!(module, "desktop" | "web") {
+                    module.into()
+                } else {
+                    JsonValue::Null
+                };
+            }
+            out.push(entry);
+        }
+        if matches!(kind, "impl" | "class" | "interface" | "trait") && at(ts, end) == "{" {
+            collect(
+                out,
+                &ts[end].inner,
+                src,
+                file,
+                module,
+                &format!("{qualified}::"),
+                kind,
+            );
+        }
+        i = end + 1;
+    }
+}
+
+pub fn symbols(out: &mut Vec<JsonValue>, src: &str, file: &str, module: &str) -> Checked<()> {
+    let prefix = if matches!(module, "" | "prelude") {
+        String::new()
+    } else {
+        format!("{module}::")
+    };
+    collect(out, &tokenize(file, src)?, src, file, module, &prefix, "");
+    Ok(())
+}
+
+pub fn api(query: &str) -> Checked<Vec<JsonValue>> {
+    let mut entries = Vec::new();
+    for (filename, src) in &SOURCES[..8] {
+        let module = filename.split('.').next().unwrap();
+        symbols(&mut entries, src, &format!("granlang/{filename}"), module)?;
+    }
+    let lower = query.to_lowercase();
+    entries.retain(|v| {
+        v["name"]
+            .as_str()
+            .unwrap_or("")
+            .to_lowercase()
+            .contains(&lower)
+    });
+    Ok(entries)
+}
+
+pub fn display(entries: Vec<JsonValue>, machine: bool) {
+    if machine {
+        println!("{}", json::object! {schema:1,symbols:entries});
+    } else {
+        for item in entries {
+            println!(
+                "{}  {}  ({}:{})",
+                item["name"], item["signature"], item["path"], item["line"]
+            );
+        }
+    }
+}

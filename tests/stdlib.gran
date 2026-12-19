@@ -1,0 +1,71 @@
+test "Unicode strings and delimiter edge cases" {
+    assert_eq!(split("a,,b,", ","), ["a", "", "b", ""]);
+    assert_eq!(split("", ","), [""]);
+    assert_eq!(split("café🫖", ""), ["c", "a", "f", "é", "🫖"]);
+    assert!(split("", "").is_empty());
+    let tokens = split("one::two", "::");
+    assert_eq!(join(&tokens, "/"), "one/two");
+    assert_eq!(strings::length("é🫖"), 2);
+    assert_eq!(strings::at("é🫖", 1), Some('🫖'));
+    assert_eq!(strings::slice("café🫖", 3, 5).unwrap(), "é🫖");
+    assert_eq!(strings::slice("tea", 3, 3).unwrap(), "");
+    assert_eq!(strings::slice("tea", 3, 2), None);
+    assert_eq!(strings::slice("tea", 0, 8), None);
+    assert_eq!(words("a  b\t\nc"), ["a", "b", "c"]);
+    assert_eq!(strings::lines("a\r\nb\n"), ["a", "b"]);
+}
+
+test "string transformations" {
+    assert_eq!(strings::reverse("aé"), "éa");
+    assert_eq!(strings::trim(" tea\n"), "tea");
+    assert_eq!(strings::upper("ß"), "SS");
+    assert_eq!(strings::lower("TEA"), "tea");
+    assert!(strings::blank("\t \n"));
+    assert_eq!(strings::before("x=y=z", "=").unwrap(), "x");
+    assert_eq!(strings::after("x=y=z", "=").unwrap(), "y=z");
+    assert_eq!(strings::after("x", "="), None);
+    assert_eq!(strings::replace("tea", "ea", "o"), "to");
+    assert_eq!(strings::count("aaaa", "aa"), 2);
+    assert_eq!(strings::pad_left("é", 3, '0'), "00é");
+    assert_eq!(strings::pad_right("abc", 2, '0'), "abc");
+}
+
+test "numbers parse without a panic" {
+    assert_eq!(numbers::integer(" -4 "), Some(-4));
+    assert_eq!(numbers::integer("9223372036854775808"), None);
+    assert_eq!(numbers::decimal("2.5"), Some(2.5));
+    assert_eq!(numbers::decimal("NaN"), None);
+    assert_eq!(numbers::decimal("inf"), None);
+    assert!(numbers::between(2, 2, 3));
+    assert_eq!(numbers::gcd(-24, 36), 12);
+    assert_eq!(numbers::gcd(Int::MIN, 0), 1u64 << 63);
+    assert_eq!(numbers::hex(255), "ff");
+    assert_eq!(numbers::from_hex("0xff"), Some(255));
+}
+
+test "collections and statistics" {
+    let values = list[2, 1, 2, 3];
+    assert_eq!(lists::sorted(&values), [1, 2, 2, 3]);
+    assert_eq!(lists::unique(&values), [2, 1, 3]);
+    assert_eq!(lists::frequencies(&values)[&2], 2);
+    let chunks = lists::chunks(&values, 3).unwrap();
+    assert_eq!(lists::flatten(&chunks), values);
+    assert!(lists::chunks(&values, 0).is_none());
+    let odds = lists::group_by(&values, |x| x % 2);
+    assert_eq!(odds[&1], [1, 3]);
+    assert_eq!(lists::sum(&values), Some(8));
+    assert_eq!(lists::sum(&[Int::MAX, 1]), None);
+    assert_eq!(lists::median(&[Int::MIN, Int::MAX]), Some(-0.5));
+    assert_eq!(lists::median(&values), Some(2.0));
+    assert_eq!(lists::mean(&values), Some(2.0));
+    assert_eq!(lists::mean(&[]), None);
+    assert_eq!(lists::median(&[]), None);
+}
+
+test "command line arguments" {
+    let options = console::Arguments::new(list[text("--a=x"), text("--b"), text("y"), text("--"), text("--c")]);
+    assert_eq!(options.option("--a"), Some("x"));
+    assert_eq!(options.option("--b"), Some("y"));
+    assert!(options.has("--b"));
+    assert!(!options.has("--c"));
+}
