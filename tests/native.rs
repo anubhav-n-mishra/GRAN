@@ -45,7 +45,11 @@ fn legacy_scripts_and_loops() {
         ("examples/hello_world.gran", "Hello, World!"),
         ("examples/test.gran", "120"),
     ] {
-        assert!(run(&[source]).lines().any(|line| line == expected));
+        let output = run(&[source]);
+        assert!(
+            output.lines().any(|line| line == expected),
+            "{source} should print {expected:?} on its own line, got {output:?}"
+        );
     }
     let dir = Scratch::create().unwrap();
     fs::write(

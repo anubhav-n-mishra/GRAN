@@ -1,5 +1,5 @@
 // Aggregate tab-separated product receipts and print a sorted stock report.
-usage <receipts.tsv>
+// Run with gran run examples/inventory.gran -- examples/receipts.tsv
 interface Report {
     fn report(self) -> Text;
 }

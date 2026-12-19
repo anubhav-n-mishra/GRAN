@@ -16,8 +16,8 @@ jobs:
       GRAN_TARGET: ${{ matrix.target }}
       CARGO_INCREMENTAL: "0"
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
         if: matrix.target == 'wasm'
         with:
           node-version: "24"
