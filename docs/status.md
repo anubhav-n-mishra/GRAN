@@ -12,6 +12,10 @@ Local working tree on the 0.4.1 preview line. [Milestone gates](../ROADMAP.md) a
 | Blocked locally | Windows GNU compiler build passed. Local Application Control prevented running the resulting executable. MSVC link.exe is absent. |
 | Deprecated | No command or syntax deprecated by this experiment. |
 
+## Phase 4 services
+
+The native application host now supports async routes, timers, spawned tasks and SQLite transactions. [The REST example](services.md) passed live CRUD, rollback, concurrent write and restart tests under Linux. Native and WASI web adapters share named path matching. Core 3 continues to target computational programs. HTTP clients, middleware chains and services in the independent Core backend remain open.
+
 ## Reproduce
 
 On Linux x86-64 with GCC and a native linker, Rust, wasm32-wasip1 and Node installed, run from the repository root.
@@ -26,6 +30,6 @@ GRAN_TARGET=native cargo test --release --locked
 GRAN_TARGET=wasm cargo test --release --locked
 ~~~
 
-The local suites cover two compiler unit tests, five shared front-end tests, fifteen preview integration tests, six reference integration tests and twelve Core integration tests per x86-64 Linux or Windows run. The target variable selects the preview application backend. Reference execution stays on the host. Bootstrap separately runs three embedded tests. Windows checks used Rust 1.100.1. The VS Code grammar suite runs with npm test in editors/vscode.
+The local suites cover two compiler unit tests, five shared front-end tests, sixteen preview integration tests, six reference integration tests and twelve Core integration tests per x86-64 Linux or Windows run. The target variable selects the preview application backend. Reference execution stays on the host. Bootstrap separately runs three embedded tests. Windows checks used Rust 1.100.1. The VS Code grammar suite runs with npm test in editors/vscode.
 
 Review [compiler internals](internals/core.md) and [threats](architecture/foundation.md) before extending the implementation. Existing [release evidence](verification.md) describes earlier revisions.

@@ -235,9 +235,11 @@ Run `gran test tests/formats.gran --release` for round trips and malformed input
 
 ## Web applications
 
-`gran new service --web` creates a complete [word counter](examples/site/main.gran). Run `gran serve service` for loopback development. Configure a native server with `GRAN_ADDR`. The router matches exact paths. Register `get(path, handler)` for a handler taking no arguments. Use `post(path, handler)` or `route(method, path, handler)` for a function taking `&web::Request`. Supported methods are GET, POST, PUT, PATCH and DELETE.
+`gran new service --web` creates a complete [word counter](examples/site/main.gran). Run `gran serve service` for loopback development. Configure a native server with `GRAN_ADDR`. Exact paths take precedence over named patterns such as `/tasks/:id`. Read a decoded segment with `req.params["id"]`. Query fields stay in `req.query`. Register `get(path, handler)` for a handler taking no arguments. Use `post(path, handler)` or `route(method, path, handler)` for a function taking `&web::Request`. Supported methods are GET, POST, PUT, PATCH and DELETE.
 
 Read `request.method`, `request.path`, `request.query`, `request.content_type` and `request.body`. `request.form()` returns decoded URL-encoded fields or an error response. Use `router.handle(method, url, content_type, body)` in tests or `router.dispatch(method, url)` for a request without a body.
+
+Native projects can enable `async = true` in `[package.metadata.gran]` and add Tokio to use `tasks::run` and `Router.route_async`. Enabling `sqlite = true` also enables async support and requires rusqlite. See [REST API setup and examples](docs/services.md) for dependencies, limits and rollback behavior.
 
 `web::html`, `web::plain` and `web::json` take a status and text. `web::css` takes a stylesheet. Use `web::escape` on user-provided text inserted into HTML text nodes or quoted attributes. `json` expects serialized JSON. Use a serializer for dynamic data. Reserve stdout for responses in the WASI web adapter.
 

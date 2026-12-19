@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Added named HTTP path parameters on native and WASI, optional native Tokio and SQLite adapters, and a [persistent tasks API](docs/services.md). Colon-prefixed route segments now capture parameters. Direct Request literals need a params map.
+
 - Core 3 adds floating-point arithmetic, generic functions, static interface implementations, sibling module loading, exhaustive match statements and Result propagation. Added two runnable programs and updated VS Code numeric highlighting.
 
 - Added direct x86-64 assembly and standalone builds for Core via GCC, unsigned integers and bytes, lists, sets, nominal records and inline function modules.

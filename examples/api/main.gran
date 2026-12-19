@@ -18,6 +18,25 @@ fn app() -> Router {
         .get("/plans/team", plans)
 }
 
+fn capture(req: &web::Request) -> Response {
+    web::plain(200, format!("{}/{}", req.params["team"], req.params["plan"]))
+}
+
+test "named path segments decode once and exact routes win" {
+    let router = Router::new()
+        .route("GET", "/:team/:plan", capture)
+        .get("/plans/team", plans);
+    assert_eq!(router.dispatch("GET", "/a+b/%C3%A9?team=no").body, "a+b/é");
+    assert_eq!(router.dispatch("GET", "/a/%252F").body, "a/%2F");
+    assert_eq!(router.dispatch("GET", "/plans/team").body, plans().body);
+    assert_eq!(router.dispatch("GET", "/a/").status, 404);
+    assert_eq!(router.dispatch("GET", "/a/b/c").status, 404);
+    assert_eq!(router.dispatch("DELETE", "/a/b").status, 405);
+    for bad in ["/a/%", "/a/%2f", "/a/%FF", "/a/%00"] {
+        assert_eq!(router.dispatch("GET", bad).status, 400);
+    }
+}
+
 fn main() -> AppResult {
     app().serve()
 }
