@@ -106,6 +106,15 @@ For portable builds install Node 24+ and the Rust WASI target with `rustup targe
 
 From this checkout, start the [tasks service](examples/tasks/main.gran) with `cargo run --release --locked -- serve examples/tasks --native --locked --port 8080`. Visit [the tasks endpoint](http://127.0.0.1:8080/tasks) to see saved tasks. The [service guide](docs/services.md) includes curl and PowerShell requests, named routes, async handlers and transaction behavior.
 
+## Build a browser app
+
+```sh
+gran check --web examples/core_daymark.gran
+gran build --web examples/core_daymark.gran -o daymark.html
+```
+
+Open `daymark.html` in a browser. [Daymark](examples/core_daymark.gran) uses GRAN functions for components, events, saved tasks and hash routes. See the [browser guide](docs/browser.md) for JavaScript output, styling and tests.
+
 ## Try Core 3
 
 [Core 3](docs/specification/core3.md) adds F32 and F64, generic functions, interfaces with static dispatch, sibling file modules, exhaustive match statements and recoverable Result errors. Both the reference machine and x86-64 compiler use the same checked program.
@@ -148,7 +157,7 @@ The original Core 1 subset supports Int, Bool, String, Unit, functions, local va
 
 ## How GRAN builds itself
 
-The [Rust bootstrap](compiler/bootstrap.rs) compiles the shared compiler modules in the common subset of Rust and GRAN. The [GRAN entry point](compiler/main.gran) uses GRAN's prelude and named tests. The resulting compiler builds another generation from the same thirteen `.gran` sources. `gran bootstrap` checks their generated Rust for byte equality and runs the resulting compiler's tests. Preview builds delegate type and borrow checking, optimization and linking to Rust and Cargo. Core checks and executes its own instructions.
+The [Rust bootstrap](compiler/bootstrap.rs) compiles the shared compiler modules in the common subset of Rust and GRAN. The [GRAN entry point](compiler/main.gran) uses GRAN's prelude and named tests. The resulting compiler builds another generation from the same fourteen `.gran` sources. `gran bootstrap` checks their generated Rust for byte equality and runs the resulting compiler's tests. Preview builds delegate type and borrow checking, optimization and linking to Rust and Cargo. Core checks and executes its own instructions.
 
 Run `cargo test --locked --release` for the regression suite. Read the [architecture decision](docs/architecture.md), [verification record](docs/verification.md), [benchmarks](benchmarks/README.md) and [CI matrix](.github/workflows/ci.yml) before evaluating a deployment. GRAN 0.4 is experimental. Compatibility can change before 1.0.
 

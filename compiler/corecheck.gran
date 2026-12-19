@@ -238,6 +238,7 @@ pub fn operator(op: &str, args: &[Ty]) -> Option<Ty> {
     use Ty::{Bool, Int};
     match (op, args) {
         ("!", [Bool]) => Some(Bool),
+        (name, types) if name.starts_with("ui::") => crate::corejs::binding(name, types),
         ("-", [a @ (Ty::F32 | Ty::F64)]) => Some(*a),
         ("+" | "-" | "*" | "/", [a, b]) if a == b && matches!(a, Ty::F32 | Ty::F64) => Some(*a),
         ("<" | ">" | "<=" | ">=", [a, b]) if a == b && matches!(a, Ty::F32 | Ty::F64) => Some(Bool),
@@ -385,6 +386,26 @@ impl Checker<'_> {
                     Step::Op(
                         id.clone(),
                         args.len(),
+                        types.first().copied().unwrap_or(Ty::List),
+                    ),
+                )
+            }
+            Kind::Call(name, args) if name.starts_with("ui::") && !self.ids.contains_key(name) => {
+                let types = args
+                    .iter()
+                    .map(|a| self.expr(a, out, depth + 1))
+                    .collect::<Checked<Vec<_>>>()?;
+                let result = operator(name, &types).ok_or_else(|| {
+                    self.src.err(
+                        pos,
+                        &format!("unknown browser binding or invalid arguments: {name}{types:?}"),
+                    )
+                })?;
+                (
+                    result,
+                    Step::Op(
+                        name.clone(),
+                        types.len(),
                         types.first().copied().unwrap_or(Ty::List),
                     ),
                 )

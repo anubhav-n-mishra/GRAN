@@ -530,7 +530,27 @@ pub fn drive(
         verify(f, &hir, &code).map_err(|pos| src.err(pos, "internal MIR verification failure"))?;
         codes.push(code);
     }
+    let javascript = matches!(mode, "web" | "web-check" | "js" | "mir");
+    for instruction in codes.iter().flatten() {
+        if let Instr::Do(Node(pos, _, Step::Op(name, _, _))) = instruction
+            && name.starts_with("ui::")
+            && !javascript
+        {
+            return Err(src.err(*pos, "browser bindings require gran build --web or --js"));
+        }
+    }
     match mode {
+        "web" | "web-check" | "js" => {
+            let generated = crate::corejs::emit(&src, &hir, mode != "js")?;
+            if mode != "web-check" {
+                if let Some(path) = dest {
+                    crate::corejs::save(path, &generated)?;
+                    writeln!(out, "{path}")?
+                } else {
+                    write!(out, "{generated}")?
+                }
+            }
+        }
         "asm" => write!(out, "{}", crate::corex64::emit(&hir, &codes)?)?,
         "native" => return crate::corex64::compile(&crate::corex64::emit(&hir, &codes)?, dest),
         "mir" => {

@@ -6,6 +6,8 @@ mod assets;
 mod cli;
 #[path = "corecheck.gran"]
 mod corecheck;
+#[path = "corejs.gran"]
+mod corejs;
 #[path = "coreparse.gran"]
 mod coreparse;
 #[path = "corevm.gran"]
