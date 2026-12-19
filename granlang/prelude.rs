@@ -14,6 +14,67 @@ pub type AppResult<T = ()> = Result<T, Box<dyn std::error::Error + Send + Sync>>
 
 pub use std::{env, fs, io, path, sync, thread, time};
 
+#[derive(Debug, PartialEq, Eq)]
+pub struct ParseError {
+    pub format: &'static str,
+    pub line: usize,
+    pub column: usize,
+    pub message: &'static str,
+}
+
+impl std::fmt::Display for ParseError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{} line {}, column {}: {}", self.format, self.line, self.column, self.message)
+    }
+}
+
+impl std::error::Error for ParseError {}
+
+// Advance on character boundaries and compute coordinates only on failure.
+struct DataCursor<'a> {
+    format: &'static str,
+    rest: &'a str,
+    source: &'a str,
+}
+
+impl<'a> DataCursor<'a> {
+    fn new(format: &'static str, source: &'a str) -> Self {
+        Self { format, rest: source, source }
+    }
+
+    fn peek(&self) -> Option<char> {
+        self.rest.chars().next()
+    }
+
+    fn take(&mut self) -> Option<char> {
+        let c = self.peek()?;
+        self.rest = &self.rest[c.len_utf8()..];
+        Some(c)
+    }
+
+    fn eat(&mut self, c: char) -> bool {
+        if self.peek() != Some(c) { return false; }
+        self.take();
+        true
+    }
+
+    fn error(&self, message: &'static str) -> ParseError {
+        let prefix = &self.source[..self.source.len() - self.rest.len()];
+        let (mut line, mut column) = (1, 1);
+        let mut chars = prefix.chars().peekable();
+        while let Some(c) = chars.next() {
+            if c == '\r' || c == '\n' {
+                if c == '\r' { chars.next_if_eq(&'\n'); }
+                line += 1;
+                column = 1;
+            } else {
+                column += 1;
+            }
+        }
+        ParseError { format: self.format, line, column, message }
+    }
+}
+
 #[allow(unused_macros)]
 macro_rules! map {
     () => { $crate::gran::Map::new() };

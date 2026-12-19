@@ -1,0 +1,215 @@
+// Keep the original numeric token, including exponents and large integers.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Number(Text);
+
+impl Number {
+    pub fn as_str(self) -> &str { &self.0 }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Value {
+    Null,
+    Bool(Bool),
+    Number(Number),
+    String(Text),
+    Array(List<Value>),
+    Object(OrderedMap<Text, Value>),
+}
+
+pub fn parse(source: &str) -> Result<Value, ParseError> {
+    var input = DataCursor::new("JSON", source);
+    let value = input.value(0)?;
+    input.space();
+    if input.peek().is_some() { return Err(input.error("unexpected trailing data")); }
+    Ok(value)
+}
+
+impl DataCursor<'_> {
+    fn space(mut self) {
+        while matches!(self.peek(), Some(' ' | '\t' | '\n' | '\r')) { self.take(); }
+    }
+
+    fn value(mut self, depth: usize) -> Result<Value, ParseError> {
+        self.space();
+        match self.peek() {
+            Some('[' | '{') if depth >= 64 => Err(self.error("nesting exceeds 64 containers")),
+            Some('[') => {
+                self.take();
+                self.space();
+                var items = list[];
+                if !self.eat(']') {
+                    loop {
+                        items.push(self.value(depth + 1)?);
+                        self.space();
+                        if self.eat(']') { break; }
+                        if !self.eat(',') { return Err(self.error("expected ',' or ']'")); }
+                    }
+                }
+                Ok(Value::Array(items))
+            }
+            Some('{') => {
+                self.take();
+                self.space();
+                var fields = OrderedMap::new();
+                if !self.eat('}') {
+                    loop {
+                        self.space();
+                        let key_start = self.rest;
+                        let key = self.string()?;
+                        if fields.contains_key(&key) {
+                            self.rest = key_start;
+                            return Err(self.error("duplicate object key"));
+                        }
+                        self.space();
+                        if !self.eat(':') { return Err(self.error("expected ':' after key")); }
+                        fields.insert(key, self.value(depth + 1)?);
+                        self.space();
+                        if self.eat('}') { break; }
+                        if !self.eat(',') { return Err(self.error("expected ',' or '}'")); }
+                    }
+                }
+                Ok(Value::Object(fields))
+            }
+            Some('"') => self.string().map(Value::String),
+            Some('-' | '0'..='9') => self.number(),
+            Some('t') => self.literal("true", Value::Bool(true)),
+            Some('f') => self.literal("false", Value::Bool(false)),
+            Some('n') => self.literal("null", Value::Null),
+            _ => Err(self.error("expected a JSON value")),
+        }
+    }
+
+    fn literal(mut self, word: &str, value: Value) -> Result<Value, ParseError> {
+        for c in word.chars() {
+            if !self.eat(c) { return Err(self.error("invalid JSON literal")); }
+        }
+        Ok(value)
+    }
+
+    fn digits(mut self) -> Result<(), ParseError> {
+        if !matches!(self.peek(), Some('0'..='9')) {
+            return Err(self.error("expected a digit"));
+        }
+        while matches!(self.peek(), Some('0'..='9')) { self.take(); }
+        Ok(())
+    }
+
+    fn number(mut self) -> Result<Value, ParseError> {
+        let start = self.rest;
+        self.eat('-');
+        if !self.eat('0') { self.digits()?; }
+        if self.eat('.') { self.digits()?; }
+        if self.eat('e') || self.eat('E') {
+            if !self.eat('+') { self.eat('-'); }
+            self.digits()?;
+        }
+        Ok(Value::Number(Number(text(&start[..start.len() - self.rest.len()]))))
+    }
+
+    fn hex_quad(mut self) -> Result<u32, ParseError> {
+        var code = 0;
+        for _ in 0..4 {
+            let digit = self.peek().and_then(|c| c.to_digit(16))
+                .ok_or_else(|| self.error("expected four hexadecimal digits"))?;
+            self.take();
+            code = code * 16 + digit;
+        }
+        Ok(code)
+    }
+
+    fn unicode_escape(mut self) -> Result<char, ParseError> {
+        var code = self.hex_quad()?;
+        if (0xd800..=0xdbff).contains(&code) {
+            if !self.eat('\\') || !self.eat('u') {
+                return Err(self.error("expected a low surrogate escape"));
+            }
+            let low = self.hex_quad()?;
+            if !(0xdc00..=0xdfff).contains(&low) {
+                return Err(self.error("invalid low surrogate"));
+            }
+            code = 0x10000 + (code - 0xd800) * 1024 + low - 0xdc00;
+        }
+        char::from_u32(code).ok_or_else(|| self.error("unpaired surrogate"))
+    }
+
+    fn string(mut self) -> Result<Text, ParseError> {
+        if !self.eat('"') { return Err(self.error("expected a quoted object key")); }
+        var result = Text::new();
+        loop {
+            match self.peek() {
+                None => return Err(self.error("unterminated string")),
+                Some('"') => { self.take(); return Ok(result); }
+                Some('\\') => {
+                    self.take();
+                    let escaped = match self.peek() {
+                        Some(c @ ('"' | '\\' | '/')) => c,
+                        Some('b') => '\x08',
+                        Some('f') => '\x0c',
+                        Some('n') => '\n',
+                        Some('r') => '\r',
+                        Some('t') => '\t',
+                        Some('u') => {
+                            self.take();
+                            result.push(self.unicode_escape()?);
+                            continue;
+                        }
+                        _ => return Err(self.error("invalid string escape")),
+                    };
+                    self.take();
+                    result.push(escaped);
+                }
+                Some(c) if c < ' ' => return Err(self.error("unescaped control character")),
+                Some(c) => { result.push(c); self.take(); }
+            }
+        }
+    }
+}
+
+fn quote(value: &str, out: &mut Text) {
+    use std::fmt::Write;
+    out.push('"');
+    for c in value.chars() {
+        match c {
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            c if c < ' ' => write!(out, "\\u{:04x}", c as u32).unwrap(),
+            c => out.push(c),
+        }
+    }
+    out.push('"');
+}
+
+fn encode(value: &Value, out: &mut Text, depth: usize) -> Result<(), Text> {
+    match value {
+        Value::Null => out.push_str("null"),
+        Value::Bool(b) => out.push_str(if *b { "true" } else { "false" }),
+        Value::Number(n) => out.push_str(n.as_str()),
+        Value::String(s) => quote(s, out),
+        _ if depth >= 64 => return Err(text("JSON nesting exceeds 64 containers")),
+        Value::Array(items) => {
+            out.push('[');
+            for (i, item) in items.iter().enumerate() {
+                if i > 0 { out.push(','); }
+                encode(item, out, depth + 1)?;
+            }
+            out.push(']');
+        }
+        Value::Object(fields) => {
+            out.push('{');
+            for (i, (key, item)) in fields.iter().enumerate() {
+                if i > 0 { out.push(','); }
+                quote(key, out);
+                out.push(':');
+                encode(item, out, depth + 1)?;
+            }
+            out.push('}');
+        }
+    }
+    Ok(())
+}
+
+pub fn stringify(value: &Value) -> Result<Text, Text> {
+    var out = Text::new();
+    encode(value, &mut out, 0)?;
+    Ok(out)
+}

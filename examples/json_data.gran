@@ -1,0 +1,10 @@
+fn main() -> AppResult {
+    var value = json::parse(r#"{"name":"tea","units":12}"#)?;
+    if let json::Value::Object(fields) = &mut value {
+        fields.insert(text("available"), json::Value::Bool(true));
+    }
+    let output = json::stringify(&value)?;
+    assert_eq!(json::parse(&output)?, value);
+    print(output);
+    Ok(())
+}

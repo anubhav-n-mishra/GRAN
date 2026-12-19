@@ -1,0 +1,8 @@
+fn main() -> AppResult {
+    var rows = csv::parse("name,units\n\"tea, green\",12")?;
+    rows.push(list[text("coffee"), text(7)]);
+    let output = csv::stringify(&rows)?;
+    assert_eq!(csv::parse(&output)?, rows);
+    print(output);
+    Ok(())
+}

@@ -1,0 +1,15 @@
+fn main() {
+    var n: Int = 1;
+    while n <= 6 {
+        print(factorial(n));
+        n += 1;
+    }
+}
+
+fn factorial(n: Int) -> Int {
+    if n <= 1 {
+        return 1;
+    } else {
+        return n * factorial(n - 1);
+    }
+}

@@ -191,7 +191,33 @@ impl Compiler<'_> {
             }
             "mod" => {
                 let name = self.name(ts, i + 1)?;
+                if at(ts, i + 2) == "{" {
+                    let block = &ts[i + 2];
+                    self.plain(&ts[i..i + 2]);
+                    self.out.put("{\n", block.start);
+                    self.out
+                        .put("#[allow(unused_imports)] use crate::gran::*;\n", usize::MAX);
+                    let mut member = 0;
+                    while member < block.inner.len() {
+                        member = self
+                            .item(&block.inner, member, "inline module")?
+                            .ok_or_else(|| {
+                                self.error(
+                                    block.inner[member].start,
+                                    "expected a declaration in this module",
+                                )
+                            })?;
+                    }
+                    self.out.put("}\n", block.end - 1);
+                    return Ok(Some(i + 3));
+                }
                 self.need(ts, i + 2, ";")?;
+                if scope == "inline module" {
+                    return Err(self.error(
+                        name.start,
+                        "file modules must be declared outside inline modules",
+                    ));
+                }
                 self.out.modules.push(name.clone());
             }
             _ => {}
@@ -301,7 +327,7 @@ impl Compiler<'_> {
                 self.out.put(", ", arg[0].start);
             }
             if n == 0
-                && scope != "module"
+                && !matches!(scope, "module" | "inline module")
                 && ((arg.len() == 1 && at(arg, 0) == "self")
                     || (arg.len() == 2 && at(arg, 0) == "mut" && at(arg, 1) == "self"))
             {

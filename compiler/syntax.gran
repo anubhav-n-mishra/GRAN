@@ -1,4 +1,4 @@
-use json::JsonValue;
+use ::json::{self as compiler_json, JsonValue};
 
 pub type Checked<T> = Result<T, Error>;
 
@@ -11,7 +11,7 @@ pub struct Error {
 impl Error {
     pub fn new(message: impl Into<String>) -> Self {
         let message = message.into();
-        let diagnostic = json::object! {level:"error",code:"GRAN",message:message.clone()};
+        let diagnostic = compiler_json::object! {level:"error",code:"GRAN",message:message.clone()};
         Self {
             message,
             diagnostic: Box::new(diagnostic),
@@ -36,7 +36,7 @@ pub fn located(file: &str, source: &str, at: usize, problem: &str) -> Error {
     let column = left.chars().count() + 1;
     let snippet = source[pos - left.len()..].split('\n').next().unwrap_or("");
     let padding = " ".repeat(left.replace('\t', "    ").chars().count());
-    let diagnostic = json::object! {
+    let diagnostic = compiler_json::object! {
         level:"error", code:"GRAN_SYNTAX", path:file, line:line, column:column, message:problem
     };
     Error {

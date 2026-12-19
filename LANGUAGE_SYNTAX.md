@@ -132,6 +132,18 @@ Run tests with `gran test` or `gran test --release`. Named tests map to Rust's t
 
 ## Modules and libraries
 
+Use `mod name { ... }` to group declarations in the same file. Inline modules have their own namespace and prelude. Mark members `pub` to use them from outside the module. Inline modules can nest. Put file module declarations such as `mod pricing;` at file scope.
+
+```gran
+mod units {
+    pub fn doubled(values: &[Int]) -> List<Int> {
+        lists::map(values, |n| n * 2)
+    }
+}
+
+assert_eq!(units::doubled(&[3, 5]), list[6, 10]);
+```
+
 In `main.gran`, write `mod pricing;` to compile `pricing.gran` beside the entry file. Import public declarations with `use pricing::Plan;`. A `mod tax;` declaration in `pricing.gran` looks in `pricing/tax.gran`. See [the API](examples/api/main.gran).
 
 Create two sibling projects with `gran new math-kit --lib` and `gran new demo`. Append this table to `demo/Cargo.toml`.
@@ -160,17 +172,64 @@ print(join(&unique, " / "));
 | Module | Operations |
 | --- | --- |
 | [strings](granlang/strings.gran) | `split`, `words`, `lines`, `join`, `length`, `at`, `slice`, `reverse`, `trim`, `upper`, `lower`, `blank`, `before`, `after`, `replace`, `count`, `pad_left`, `pad_right` |
-| [lists](granlang/lists.gran) | `unique`, `frequencies`, `sorted`, `flatten`, `chunks`, `group_by`, `sum`, `mean`, `median` |
+| [lists](granlang/lists.gran) | `map`, `filter`, `fold`, `zip`, `unique`, `frequencies`, `sorted`, `flatten`, `chunks`, `group_by`, `sum`, `mean`, `median` |
 | [numbers](granlang/numbers.gran) | `integer`, `decimal`, `between`, `gcd`, `hex`, `from_hex` |
 | [algorithms](granlang/algorithms.gran) | `lower_bound`, `upper_bound`, `binary_search`, `lis_length`, `edit_distance`, `find_all` |
 | [structures](granlang/structures.gran) | `DisjointSet`, `SegmentTree` |
 | [graphs](granlang/graphs.gran) | `Graph`, `GraphError`, breadth-first and depth-first traversal, topological sorting and shortest paths |
-| [files](granlang/files.gran) | `read`, `read_lines`, `write`, `append`, `entries` |
+| [files](granlang/files.gran) | `read`, `read_lines`, `write`, `append`, `entries`, `read_bytes`, `write_bytes`, `append_bytes` |
 | [console](granlang/console.gran) | `arguments`, `Arguments::has`, `Arguments::option`, `stdin_text`, `error` |
 
 `split("a,,b,", ",")` preserves empty fields. An empty delimiter splits Unicode scalar values. `strings::slice` uses zero-based scalar indices and excludes the end. Invalid bounds return `None`. Combining characters remain distinct. Rust's `s.len()` counts UTF-8 bytes, and `s.split(",")` yields an iterator. `words` splits Unicode whitespace. `lists::unique` preserves first occurrence order, `sum` returns `None` on overflow and `mean` and `median` return `None` on empty input.
 
+`lists::map` transforms borrowed elements and collects the results. `filter` clones matching elements in input order. `fold` passes an accumulator through the slice from left to right and returns its initial value for an empty slice. `zip` clones pairs up to the length of the shorter slice. See [transform.gran](examples/transform.gran) for a runnable example.
+
+Use `files::read_bytes` to load arbitrary data as `List<u8>`. It reads the whole file into memory. `write_bytes` replaces the file and `append_bytes` creates or extends it. The byte APIs preserve the data exactly and return `io::Result`. The text APIs continue to read and write UTF-8.
+
 File operations return `io::Result`. `write` replaces file contents, `append` creates or extends a file, and `entries` returns sorted paths. For WASI use forward slashes and paths relative to the launch directory. For console arguments, use `console::arguments().has("--help")` or bind the arguments to a local variable and call `options.option("--file")`. Options accept `--name=value` and `--name value`. See [the console starter](examples/console.gran).
+
+## JSON and CSV
+
+Both modules are bundled with the compiler. Rebuild from this checkout to use them. Run `gran run examples/json_data.gran` and `gran run examples/csv_data.gran` for complete examples, or append `--wasm` to use WASI. Use `gran api json::` or `gran api csv::` to inspect signatures.
+
+### JSON
+
+```gran
+let data = json::parse(r#"{"items":[true,null,42]}"#).unwrap();
+let encoded = json::stringify(&data).unwrap();
+assert_eq!(json::parse(&encoded).unwrap(), data);
+print(encoded);
+```
+
+`json::parse(&str)` returns `Result<json::Value, ParseError>`. Match on `Null`, `Bool`, `String`, `Number`, `Array` or `Object` under `json::Value`. Objects use `OrderedMap<Text, Value>` and arrays use `List<Value>`. The [JSON example](examples/json_data.gran) updates a field before serializing it.
+
+Numbers keep their exact input spelling. Use `n.as_str()` on a matched number and convert with `numbers::integer` or `numbers::decimal` when appropriate. To construct a number, parse its JSON text. Duplicate keys and unpaired Unicode surrogates are errors. Parsing and writing accept up to 64 nested containers. `json::stringify(&value)` returns `Result<Text, Text>` with compact output and sorted keys. Whitespace and escape spelling may change.
+
+### CSV
+
+```gran
+let rows = csv::parse("item,price\n\"tea, green\",3").unwrap();
+assert_eq!(rows[1][0], "tea, green");
+let encoded = csv::stringify(&rows).unwrap();
+assert_eq!(csv::parse(&encoded).unwrap(), rows);
+```
+
+`csv::parse(&str)` returns `Result<csv::Rows, ParseError>`. Rows are lists of text fields. Headers are ordinary rows and rows may have different widths. Commas separate fields. Double a quote inside a quoted field. Quoted fields preserve embedded line endings. Outside quotes, CRLF, LF and CR end records. Empty input gives zero rows. A blank record gives one empty field. Spaces are significant, including after a delimiter. A closing quote must be followed by a comma, line ending or end of input.
+
+`csv::stringify(&rows)` returns `Result<Text, Text>` with CRLF separators. It quotes empty fields and fields containing commas, quotes or line breaks. A row with zero fields returns an error because it has no distinct encoding. See [csv_data.gran](examples/csv_data.gran).
+
+### Handling errors
+
+Both parsers read the whole input. Use `?` inside `fn main() -> AppResult` to propagate errors. To report a problem directly, match the result and print the error. `ParseError` exposes `format`, `line`, `column` and `message`. Physical lines and Unicode scalar columns start at 1. CRLF counts as one line break.
+
+```gran
+if let Err(err) = json::parse("{\n  \"id\" 7}") {
+    assert_eq!((err.line, err.column), (2, 8));
+    print(err);
+}
+```
+
+Run `gran test tests/formats.gran --release` for round trips and malformed input checks.
 
 ## Web applications
 
