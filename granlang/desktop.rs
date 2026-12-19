@@ -11,6 +11,7 @@ struct Control {
 pub struct Window {
     title: Text,
     controls: Vec<Control>,
+    channel: Option<(Box<dyn BufRead>, Box<dyn Write>)>,
 }
 
 // One tab-separated line per frame or event. Never interpret widget values as commands.
@@ -33,6 +34,7 @@ impl Window {
         Self {
             title: title.into(),
             controls: Vec::new(),
+            channel: None,
         }
     }
 
@@ -52,6 +54,46 @@ impl Window {
 
     pub fn input(self, id: &str, caption: &str, initial: &str) -> Self {
         self.push("input", id, caption, initial)
+    }
+
+    pub fn editor(self, id: &str, caption: &str, initial: &str) -> Self {
+        self.push("editor", id, caption, initial)
+    }
+
+    fn dialog(&mut self, kind: &str, title: &str, value: &str) -> AppResult<Option<Text>> {
+        let (input, output) = self
+            .channel
+            .as_mut()
+            .ok_or("dialogs require a running window")?;
+        writeln!(
+            output,
+            "DIALOG\t{kind}\t{}\t{}",
+            encode(title),
+            encode(value)
+        )?;
+        output.flush()?;
+        let mut reply = Text::new();
+        input.read_line(&mut reply)?;
+        match reply.trim_end_matches(['\r', '\n']).split_once('\t') {
+            Some(("ok", data)) => Ok(Some(decode(data))),
+            Some(("cancel", "")) => Ok(None),
+            Some(("error", msg)) => Err(decode(msg).into()),
+            _ => Err("invalid desktop dialog reply".into()),
+        }
+    }
+
+    /// Read a user-selected UTF-8 document. Cancellation returns None.
+    pub fn open_text(&mut self, title: &str) -> AppResult<Option<Text>> {
+        self.dialog("open", title, "")
+    }
+
+    /// Save to a user-selected path. Cancellation returns false.
+    pub fn save_text(&mut self, title: &str, text: &str) -> AppResult<bool> {
+        Ok(self.dialog("save", title, text)?.is_some())
+    }
+
+    pub fn confirm(&mut self, message: &str) -> AppResult<bool> {
+        Ok(self.dialog("confirm", "Confirm", message)?.is_some())
     }
 
     pub fn checkbox(self, id: &str, caption: &str, checked: bool) -> Self {
@@ -85,11 +127,13 @@ impl Window {
 
     fn interact(
         &mut self,
-        mut input: impl BufRead,
-        mut output: impl Write,
+        input: impl BufRead + 'static,
+        output: impl Write + 'static,
         mut handle: impl FnMut(&str, &mut Window),
     ) -> AppResult {
+        self.channel = Some((Box::new(input), Box::new(output)));
         loop {
+            let (input, output) = self.channel.as_mut().unwrap();
             write!(output, "GRAN1\t{}", encode(&self.title))?;
             for c in &self.controls {
                 write!(
@@ -117,7 +161,7 @@ impl Window {
                 return Err("unknown button".into());
             }
             for c in &mut self.controls {
-                if matches!(c.kind, "input" | "check") {
+                if matches!(c.kind, "input" | "check" | "editor") {
                     c.value = fields.next().ok_or("missing widget value")?;
                 }
             }
@@ -148,6 +192,8 @@ impl Window {
                 host.stdin.take().unwrap(),
                 handle,
             );
+            // Close the pipes before waiting for the host to exit on EOF.
+            self.channel.take();
             let status = host.wait()?;
             result?;
             if !status.success() {

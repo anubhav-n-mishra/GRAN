@@ -114,9 +114,46 @@ fn feature_examples() {
         ("examples/api", 4),
         ("examples/site", 1),
         ("examples/desktop", 1),
+        ("examples/notebook", 1),
     ] {
         assert!(run(&["test", path, "--release"]).contains(&format!("{count} passed")));
     }
+}
+
+#[test]
+fn desktop_packages() {
+    let tmp = Scratch::create().unwrap();
+    let dest = tmp.0.join("portable notebook");
+    let path = dest.to_str().unwrap();
+    let args = ["package", "examples/notebook", "--locked", "-o", path];
+    invoke(
+        Path::new("."),
+        &["package", "examples/site", "-o", path],
+        false,
+    );
+    assert!(!dest.exists());
+    assert_eq!(run(&args).trim(), path);
+    assert!(dest.join("RUN.txt").is_file());
+    if std::env::var("GRAN_TARGET").is_ok_and(|v| v == "wasm") {
+        for file in [
+            "app.wasm",
+            "Launch.cmd",
+            "runner.mjs",
+            "desktop.mjs",
+            "desktop.tcl",
+            "windows-wasi.mjs",
+        ] {
+            assert!(dest.join(file).is_file());
+        }
+    } else {
+        assert!(
+            dest.join(format!("notebook{}", std::env::consts::EXE_SUFFIX))
+                .is_file()
+        );
+    }
+    fs::write(dest.join("RUN.txt"), "keep").unwrap();
+    invoke(Path::new("."), &args, false);
+    assert_eq!(fs::read_to_string(dest.join("RUN.txt")).unwrap(), "keep");
 }
 
 #[test]

@@ -23,6 +23,7 @@ const USAGE: &str = r#"GRAN — native application compiler
   gran run --core FILE.gran               x86-64 native, requires GCC
   gran build --core FILE.gran -o OUTPUT
   gran build [PATH]                       optimized binary or library
+  gran package [PATH] -o DIRECTORY         desktop release folder
   gran test [PATH] [-- filter]
   gran serve [PATH] [--port 8080]          loopback web server
   gran bench [PATH] [--iterations 10] [--json] [-- args...]
@@ -40,6 +41,7 @@ struct Options {
     path: String,
     args: Vec<String>,
     kind: String,
+    destination: Option<String>,
     port: u16,
     iterations: usize,
     machine: bool,
@@ -58,7 +60,7 @@ fn parse(mut args: Vec<String>) -> Checked<Options> {
     let action = iter.next().unwrap_or_else(|| "--help".into());
     let builds = matches!(
         action.as_str(),
-        "check" | "build" | "run" | "test" | "serve" | "bench"
+        "check" | "build" | "run" | "test" | "serve" | "bench" | "package"
     );
     if !builds
         && !matches!(
@@ -97,6 +99,12 @@ fn parse(mut args: Vec<String>) -> Checked<Options> {
             }
             "--json" if matches!(opts.action.as_str(), "check" | "bench" | "api" | "outline") => {
                 opts.machine = true
+            }
+            "-o" if opts.action == "package" && opts.destination.is_none() => {
+                opts.destination = Some(
+                    iter.next()
+                        .ok_or_else(|| Error::new("expected an output directory"))?,
+                );
             }
             "--locked" if builds => opts.locked = true,
             "--release" if builds => opts.release = true,
@@ -191,6 +199,47 @@ fn wasm_desktop(cmd: &mut Command, dir: &Path) -> Checked<i32> {
     Ok(app.wait()?.code().unwrap_or(1))
 }
 
+fn package(binary: &Path, dir: &Path, wasm: bool) -> Checked<()> {
+    fs::create_dir(dir).map_err(|e| Error::new(format!("cannot create {}: {e}", dir.display())))?;
+    let instructions = if wasm {
+        fs::copy(binary, dir.join("app.wasm"))?;
+        for file in [
+            "desktop.tcl",
+            "desktop.mjs",
+            "runner.mjs",
+            "windows-wasi.mjs",
+        ] {
+            fs::write(dir.join(file), asset(file))?;
+        }
+        fs::write(
+            dir.join("Launch.cmd"),
+            concat!(
+                "@echo off\r\nsetlocal\r\n",
+                "if not defined GRAN_WISH if exist \"%ProgramFiles%\\Git\\mingw64\\bin\\wish.exe\" set \"GRAN_WISH=%ProgramFiles%\\Git\\mingw64\\bin\\wish.exe\"\r\n",
+                "node \"%~dp0desktop.mjs\"\r\nif errorlevel 1 pause\r\n"
+            ),
+        )?;
+        "Install Node.js 24 and run node desktop.mjs from this folder. On Windows you can double-click Launch.cmd.".to_owned()
+    } else {
+        let name = binary
+            .file_name()
+            .ok_or_else(|| Error::new("missing binary name"))?;
+        fs::copy(binary, dir.join(name))?;
+        format!(
+            "Launch {} on the same OS and architecture.",
+            name.to_string_lossy()
+        )
+    };
+    fs::write(
+        dir.join("RUN.txt"),
+        format!(
+            "{instructions}\nRequires a graphical session and Tcl/Tk 8.6+ with wish on PATH or GRAN_WISH set to its executable.\n"
+        ),
+    )?;
+    println!("{}", dir.display());
+    Ok(())
+}
+
 fn run(opts: Options, diags: &mut Vec<JsonValue>) -> Checked<i32> {
     let path = Path::new(&opts.path);
     let action = opts.action.as_str();
@@ -220,6 +269,14 @@ fn run(opts: Options, diags: &mut Vec<JsonValue>) -> Checked<i32> {
     let mut project = Project::open(path)?;
     if project.library && matches!(action, "run" | "bench" | "serve") {
         return Err(Error::new("library projects cannot run as programs"));
+    }
+    if action == "package" {
+        if !project.desktop || project.library {
+            return Err(Error::new("package requires a desktop application"));
+        }
+        if opts.destination.is_none() {
+            return Err(Error::new("package requires -o DIRECTORY"));
+        }
     }
     if action == "serve" && !project.web {
         return Err(Error::new("serve requires a --web project"));
@@ -256,7 +313,7 @@ fn run(opts: Options, diags: &mut Vec<JsonValue>) -> Checked<i32> {
     let binary = project.build(
         method,
         opts.wasm,
-        opts.release || matches!(action, "bench" | "build"),
+        opts.release || matches!(action, "bench" | "build" | "package"),
         opts.locked,
         opts.machine,
         diags,
@@ -268,6 +325,10 @@ fn run(opts: Options, diags: &mut Vec<JsonValue>) -> Checked<i32> {
                 compiler_json::object! {schema:1,ok:true,diagnostics:diags.clone()}
             );
         }
+        return Ok(0);
+    }
+    if let Some(dir) = opts.destination {
+        package(&binary, Path::new(&dir), opts.wasm)?;
         return Ok(0);
     }
     if action == "build" {
