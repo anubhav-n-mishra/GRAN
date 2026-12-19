@@ -1,7 +1,8 @@
 {
   "name": "gran-language",
   "displayName": "GRAN Language",
-  "version": "0.1.0",
+  "version": "0.1.3",
+  "icon": "icon.png",
   "publisher": "anubhav-n-mishra",
   "description": "Syntax highlighting, comments, folding and snippets for GRAN programs.",
   "license": "Apache-2.0",

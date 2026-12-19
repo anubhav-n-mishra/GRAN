@@ -1,5 +1,7 @@
 # GRAN 0.4.1
 
+<img src="assets/gran-wordmark.png" alt="GRAN" width="420">
+
 [![Compiler and editor checks](https://github.com/anubhav-n-mishra/GRAN/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/anubhav-n-mishra/GRAN/actions/workflows/ci.yml)
 
 [Language reference](LANGUAGE_SYNTAX.md) · [Algorithms and data structures](docs/algorithms.md) · [VS Code](editors/vscode/README.md) · [Examples](examples) · [Contributing](CONTRIBUTING.md)
