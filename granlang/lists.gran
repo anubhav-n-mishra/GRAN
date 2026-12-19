@@ -1,5 +1,21 @@
 use std::hash::Hash;
 
+pub fn map<T, U>(values: &[T], transform: impl FnMut(&T) -> U) -> List<U> {
+    values.iter().map(transform).collect()
+}
+
+pub fn filter<T: Clone>(values: &[T], mut keep: impl FnMut(&T) -> Bool) -> List<T> {
+    values.iter().filter(|value| keep(*value)).cloned().collect()
+}
+
+pub fn fold<T, U>(values: &[T], initial: U, combine: impl FnMut(U, &T) -> U) -> U {
+    values.iter().fold(initial, combine)
+}
+
+pub fn zip<A: Clone, B: Clone>(left: &[A], right: &[B]) -> List<(A, B)> {
+    left.iter().cloned().zip(right.iter().cloned()).collect()
+}
+
 pub fn unique<T: Clone + Eq + Hash>(values: &[T]) -> List<T> {
     let mut seen = Set::new();
     values.iter().filter(|x| seen.insert(*x)).cloned().collect()

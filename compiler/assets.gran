@@ -27,6 +27,14 @@ pub const SOURCES: &[(&str, &str)] = &[
         include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/granlang/lists.gran")),
     ),
     (
+        "json.gran",
+        include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/granlang/json.gran")),
+    ),
+    (
+        "csv.gran",
+        include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/granlang/csv.gran")),
+    ),
+    (
         "files.gran",
         include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/granlang/files.gran")),
     ),

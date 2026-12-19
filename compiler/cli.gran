@@ -3,7 +3,7 @@ use crate::project::Project;
 use crate::syntax::{Checked, Error};
 use crate::temp::Scratch;
 use crate::{selfhost, tools};
-use json::JsonValue;
+use ::json::{self as compiler_json, JsonValue};
 use std::fs;
 use std::path::Path;
 use std::process::{Command, Stdio};
@@ -14,6 +14,9 @@ const USAGE: &str = r#"GRAN — native application compiler
   gran FILE.gran [-- args...]
   gran run [PATH] [-- args...]
   gran check [PATH] [--json]
+  gran check --reference FILE.gran [--json]
+  gran run --reference FILE.gran          experimental Core 1
+  gran inspect tokens|ast|hir|mir FILE.gran
   gran build [PATH]                       optimized binary or library
   gran test [PATH] [-- filter]
   gran serve [PATH] [--port 8080]          loopback web server
@@ -155,7 +158,7 @@ fn benchmark(cmd: &mut Command, binary: &Path, opts: &Options) -> Checked<i32> {
     if opts.machine {
         println!(
             "{}",
-            json::object! {schema:1,samples:n,warmups:1,target:target,artifact_bytes:size,min_ms:times[0],median_ms:median,p95_ms:p95}
+            compiler_json::object! {schema:1,samples:n,warmups:1,target:target,artifact_bytes:size,min_ms:times[0],median_ms:median,p95_ms:p95}
         );
     } else {
         println!("{n} runs on {target}, median {median:.3} ms, p95 {p95:.3} ms, {size} bytes");
@@ -257,7 +260,7 @@ fn run(opts: Options, diags: &mut Vec<JsonValue>) -> Checked<i32> {
         if opts.machine {
             println!(
                 "{}",
-                json::object! {schema:1,ok:true,diagnostics:diags.clone()}
+                compiler_json::object! {schema:1,ok:true,diagnostics:diags.clone()}
             );
         }
         return Ok(0);
@@ -313,20 +316,66 @@ fn run(opts: Options, diags: &mut Vec<JsonValue>) -> Checked<i32> {
     Ok(cmd.status()?.code().unwrap_or(1))
 }
 
+fn dispatch(args: Vec<String>, diags: &mut Vec<JsonValue>) -> Checked<i32> {
+    if args.first().is_some_and(|s| s == "inspect") {
+        if let [_, stage, path] = args.as_slice()
+            && matches!(stage.as_str(), "tokens" | "ast" | "hir" | "mir")
+        {
+            return crate::corevm::drive(stage, path, diags);
+        }
+        return Err(Error::new(
+            "expected gran inspect tokens|ast|hir|mir FILE.gran",
+        ));
+    }
+    if args
+        .first()
+        .is_some_and(|s| matches!(s.as_str(), "check" | "run"))
+        && args
+            .iter()
+            .take_while(|s| s.as_str() != "--")
+            .any(|s| s == "--reference")
+    {
+        let mut machine = false;
+        let mut reference = false;
+        let mut file = None;
+        for arg in &args[1..] {
+            match arg.as_str() {
+                "--json" if args[0] == "check" && !machine => machine = true,
+                "--reference" if !reference => reference = true,
+                path if !path.starts_with('-') && file.is_none() => file = Some(path),
+                _ => return Err(Error::new(format!("unexpected reference option '{arg}'"))),
+            }
+        }
+        let path = file.ok_or_else(|| Error::new("expected reference source file"))?;
+        let result = crate::corevm::drive(&args[0], path, diags)?;
+        if machine {
+            println!(
+                "{}",
+                compiler_json::object! {schema:1,ok:true,diagnostics:diags.clone()}
+            );
+        }
+        return Ok(result);
+    }
+    parse(args).and_then(|opts| run(opts, diags))
+}
+
 pub fn start(args: Vec<String>) -> i32 {
     let machine = args
         .iter()
         .take_while(|s| s.as_str() != "--")
         .any(|s| s == "--json");
     let mut diags = Vec::new();
-    match parse(args).and_then(|opts| run(opts, &mut diags)) {
+    match dispatch(args, &mut diags) {
         Ok(code) => code,
         Err(e) => {
             if machine {
                 if !diags.iter().any(|d| d["level"] == "error") {
                     diags.push(*e.diagnostic);
                 }
-                println!("{}", json::object! {schema:1,ok:false,diagnostics:diags});
+                println!(
+                    "{}",
+                    compiler_json::object! {schema:1,ok:false,diagnostics:diags}
+                );
             } else {
                 eprintln!("gran: {}", e.message);
             }

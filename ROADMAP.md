@@ -1,0 +1,24 @@
+# GRAN charter and engineering gates
+
+Anubhav Mishra · Amvelt · Apache-2.0
+
+GRAN aims to let one team build a CLI, service, browser client and desktop app with shared typed business logic. Optimize for understandable behavior, immutable defaults, recoverable errors as values, explicit capabilities and reproducible builds. Require a motivating program, precise semantics, diagnostics, target contract and positive and negative tests before admitting a feature. Document breaking changes by language edition. Do not silently reinterpret existing files.
+
+The 0.4.1 preview already ships Rust-backed builds, a self-build check, contracts, libraries, Cargo integration, a WASI host and editor support. Rust still determines much of its meaning. [Core 1](docs/specification/core.md) is an opt-in experimental profile to establish independent semantics. Preserve existing commands as comparison oracles. Tool versions stay separate from phase numbers.
+
+| Phase | Work and exit evidence |
+|---|---|
+| 0 Design | Review the charter, grammar, [decisions and threats](docs/architecture/foundation.md) against the checkout. Resolve ambiguity before coding. |
+| 1 Foundation | Reuse source tokens and diagnostics, parse functions, check scoped typed trees, lower and verify executable instructions. Install locally, inspect all four stages, execute recursive and iterative examples, reject malformed input before effects and compare common programs with native and WASI. |
+| 2 Native | Add modules, records, collections, a portable ABI and verified control-flow IR. Run independent binaries on Linux and Windows x64 against reference fixtures. |
+| 3 Language | Exercise generics, interfaces, matching, optional and result values, lifetimes, tests, formatting and locked manifests with a packaged CLI. |
+| 4 Services | Run a database REST suite including routing, async cancellation, malformed JSON, logging and rollback. |
+| 5 Browser | Emit JS with maps and DOM bindings. Exercise reactive forms and navigation in multiple browsers without handwritten application JS. |
+| 6 Full stack | Package a client and server sharing validation. Reject server imports in client builds and test wire compatibility. |
+| 7 Desktop | Launch a packaged window, use dialogs and persist files on supported hosts. |
+| 8 Tooling | Have a fresh user install, create, edit with live diagnostics, lint, document, debug, test and build. |
+| 9 AVIRITI | Exercise opt-in permissions and denial in isolation, repeat compatibility suite in stock browsers. |
+| 10 Portfolio | With authorization deploy the GRAN portfolio with reproducible source, versions, measurements, limitations and case study. |
+| 11 Stability | Require external trials, compatibility guarantees, conformance, security and docs audits, performance baselines and release rollback exercises before 1.0. |
+
+Keep one Cargo package with stage modules until independent consumers justify more crates. Expand tests alongside each phase. Add fuzzing, resource regression and target benchmarks before broadening trust. Consult [status](docs/status.md) for evidence.

@@ -1,0 +1,348 @@
+use crate::corecheck::{Hir, Node, Step, check, operator};
+use crate::coreparse::{Source, Ty, Value};
+use crate::syntax::{Checked, Error};
+use std::io::Write;
+
+#[derive(Debug)]
+enum Instr<'a> {
+    Do(&'a Node),
+    False(usize, usize),
+    Jump(usize, usize),
+}
+
+fn lower<'a>(nodes: &'a [Node], code: &mut Vec<Instr<'a>>) {
+    for node in nodes {
+        let pos = node.0;
+        match &node.2 {
+            Step::Branch(a, b) => {
+                let cond = code.len();
+                code.push(Instr::False(pos, 0));
+                lower(a, code);
+                let skip = code.len();
+                code.push(Instr::Jump(pos, 0));
+                code[cond] = Instr::False(pos, code.len());
+                lower(b, code);
+                code[skip] = Instr::Jump(pos, code.len());
+            }
+            Step::Loop(test, body) => {
+                let start = code.len();
+                lower(test, code);
+                let cond = code.len();
+                code.push(Instr::False(pos, 0));
+                lower(body, code);
+                code.push(Instr::Jump(pos, start));
+                code[cond] = Instr::False(pos, code.len());
+            }
+            _ => code.push(Instr::Do(node)),
+        }
+    }
+}
+
+// Only statement boundaries may be jump destinations. Every incoming stack is empty.
+fn verify(f: &Hir, all: &[Hir], code: &[Instr]) -> Result<(), usize> {
+    let mut stack = Vec::new();
+    let mut targets = vec![false; code.len() + 1];
+    let mut boundaries = vec![false; code.len() + 1];
+    for (pc, op) in code.iter().enumerate() {
+        boundaries[pc] = stack.is_empty();
+        match op {
+            Instr::False(pos, dest) | Instr::Jump(pos, dest) => {
+                if matches!(op, Instr::False(..)) && stack.pop() != Some(Ty::Bool) {
+                    return Err(*pos);
+                }
+                if !stack.is_empty() || *dest > code.len() {
+                    return Err(*pos);
+                }
+                targets[*dest] = true;
+            }
+            Instr::Do(Node(pos, ty, step)) => {
+                let pos = *pos;
+                let value = match step {
+                    Step::Constant(v) => Some(v.ty()),
+                    Step::Load(i) => Some(*f.slots.get(*i).ok_or(pos)?),
+                    Step::Store(i) => {
+                        if stack.pop().ok_or(pos)? != *f.slots.get(*i).ok_or(pos)? {
+                            return Err(pos);
+                        }
+                        None
+                    }
+                    Step::Print => {
+                        if stack.pop().ok_or(pos)? == Ty::Unit {
+                            return Err(pos);
+                        }
+                        Some(Ty::Unit)
+                    }
+                    Step::Discard => {
+                        stack.pop().ok_or(pos)?;
+                        None
+                    }
+                    Step::Return => {
+                        if stack.pop() != Some(f.result) {
+                            return Err(pos);
+                        }
+                        None
+                    }
+                    Step::Call(i) => {
+                        let callee = all.get(*i).ok_or(pos)?;
+                        let args = callee.slots.get(..callee.params).ok_or(pos)?;
+                        if !stack.ends_with(args) {
+                            return Err(pos);
+                        }
+                        stack.truncate(stack.len() - args.len());
+                        Some(callee.result)
+                    }
+                    Step::Op(name, n) => {
+                        let start = stack.len().checked_sub(*n).ok_or(pos)?;
+                        let result = operator(name, &stack[start..]).ok_or(pos)?;
+                        stack.truncate(start);
+                        Some(result)
+                    }
+                    _ => return Err(pos),
+                };
+                if value.unwrap_or(Ty::Unit) != *ty {
+                    return Err(pos);
+                }
+                if let Some(t) = value {
+                    stack.push(t)
+                } else if !stack.is_empty() {
+                    return Err(pos);
+                }
+            }
+        }
+    }
+    boundaries[code.len()] = stack.is_empty();
+    if targets
+        .iter()
+        .zip(boundaries)
+        .any(|(target, valid)| *target && !valid)
+    {
+        return Err(f.pos);
+    }
+    // A branch after a return can contain a dead jump past the function.
+    let mut seen = vec![false; code.len()];
+    let mut todo = vec![0];
+    while let Some(pc) = todo.pop() {
+        if pc == code.len() {
+            return Err(f.pos);
+        }
+        if seen[pc] {
+            continue;
+        }
+        seen[pc] = true;
+        match code[pc] {
+            Instr::Do(Node(_, _, Step::Return)) => {}
+            Instr::Jump(_, to) => todo.push(to),
+            Instr::False(_, to) => {
+                todo.push(to);
+                todo.push(pc + 1)
+            }
+            _ => todo.push(pc + 1),
+        }
+    }
+    Ok(())
+}
+
+fn calc(op: &str, args: &[Value]) -> Result<Value, &'static str> {
+    use Value::{Bool, Int};
+    let n = match (op, args) {
+        ("!", [Bool(b)]) => return Ok(Bool(!b)),
+        ("==", [a, b]) => return Ok(Bool(a == b)),
+        ("!=", [a, b]) => return Ok(Bool(a != b)),
+        ("-", [Int(a)]) => a.checked_neg(),
+        ("+", [Int(a), Int(b)]) => a.checked_add(*b),
+        ("-", [Int(a), Int(b)]) => a.checked_sub(*b),
+        ("*", [Int(a), Int(b)]) => a.checked_mul(*b),
+        ("/" | "%", [Int(_), Int(0)]) => return Err("division by zero"),
+        ("/", [Int(a), Int(b)]) => a.checked_div(*b),
+        ("%", [Int(a), Int(b)]) => a.checked_rem(*b),
+        ("<", [Int(a), Int(b)]) => return Ok(Bool(a < b)),
+        (">", [Int(a), Int(b)]) => return Ok(Bool(a > b)),
+        ("<=", [Int(a), Int(b)]) => return Ok(Bool(a <= b)),
+        (">=", [Int(a), Int(b)]) => return Ok(Bool(a >= b)),
+        _ => return Err("invalid instruction operands"),
+    };
+    n.map(Int).ok_or("Int overflow")
+}
+
+struct Frame {
+    function: usize,
+    pc: usize,
+    locals: Vec<Option<Value>>,
+}
+fn execute(
+    src: &Source,
+    all: &[Hir],
+    codes: &[Vec<Instr>],
+    output: &mut impl Write,
+) -> Checked<()> {
+    let main = all.iter().position(|f| f.name == "main").unwrap();
+    let mut frames = vec![Frame {
+        function: main,
+        pc: 0,
+        locals: vec![None; all[main].slots.len()],
+    }];
+    let mut stack = Vec::new();
+    let mut remaining = 1048576usize;
+    for _ in 0..1_000_000 {
+        let frame = frames.last_mut().unwrap();
+        let instr = &codes[frame.function][frame.pc];
+        frame.pc += 1;
+        match instr {
+            Instr::Jump(_, to) => frame.pc = *to,
+            Instr::False(_, to) => {
+                if stack.pop() == Some(Value::Bool(false)) {
+                    frame.pc = *to
+                }
+            }
+            Instr::Do(Node(pos, _, step)) => {
+                let err = |msg: &str| src.err(*pos, msg);
+                match step {
+                    Step::Constant(v) => stack.push(v.clone()),
+                    Step::Load(slot) => stack.push(
+                        frame.locals[*slot]
+                            .clone()
+                            .ok_or_else(|| err("uninitialized local"))?,
+                    ),
+                    Step::Store(slot) => frame.locals[*slot] = stack.pop(),
+                    Step::Discard => {
+                        stack.pop();
+                    }
+                    Step::Op(op, n) => {
+                        let start = stack.len() - n;
+                        let v = calc(op, &stack[start..]).map_err(err)?;
+                        stack.truncate(start);
+                        stack.push(v)
+                    }
+                    Step::Print => {
+                        let line = match stack.pop().unwrap() {
+                            Value::Int(v) => v.to_string(),
+                            Value::Bool(v) => v.to_string(),
+                            Value::String(v) => v.to_string(),
+                            Value::Unit => return Err(err("invalid print operand")),
+                        };
+                        remaining = remaining
+                            .checked_sub(line.len() + 1)
+                            .ok_or_else(|| err("output exceeds 1 MiB"))?;
+                        writeln!(output, "{line}")?;
+                        stack.push(Value::Unit)
+                    }
+                    Step::Call(i) => {
+                        if frames.len() >= 128 {
+                            return Err(err("call depth exceeds 128"));
+                        }
+                        let f = &all[*i];
+                        let mut locals = vec![None; f.slots.len()];
+                        for (dest, v) in
+                            locals.iter_mut().zip(stack.drain(stack.len() - f.params..))
+                        {
+                            *dest = Some(v)
+                        }
+                        frames.push(Frame {
+                            function: *i,
+                            pc: 0,
+                            locals,
+                        })
+                    }
+                    Step::Return => {
+                        frames.pop();
+                        if frames.is_empty() {
+                            return Ok(());
+                        }
+                    }
+                    _ => return Err(err("unlowered control flow")),
+                }
+            }
+        }
+    }
+    let frame = frames.last().unwrap();
+    Err(src.err(
+        all[frame.function].pos,
+        "reference instruction budget exhausted",
+    ))
+}
+
+fn report(errors: Vec<Error>, code: &str, diags: &mut Vec<::json::JsonValue>) -> Error {
+    let mut messages = Vec::new();
+    for mut error in errors {
+        error.diagnostic["code"] = code.into();
+        diags.push(*error.diagnostic);
+        messages.push(format!("error[{code}] {}", error.message));
+    }
+    Error::new(messages.join("\n"))
+}
+
+pub fn drive(mode: &str, file: &str, diags: &mut Vec<::json::JsonValue>) -> Checked<i32> {
+    let src = Source::read(file).map_err(|e| report(vec![e], "G1000", diags))?;
+    let tokens = src.tokens().map_err(|e| report(vec![e], "G1001", diags))?;
+    let mut out = std::io::stdout().lock();
+    if mode == "tokens" {
+        writeln!(out, "{tokens:#?}")?;
+        return Ok(0);
+    }
+    let ast = src
+        .parse(&tokens)
+        .map_err(|errors| report(errors, "G1002", diags))?;
+    if mode == "ast" {
+        for function in &ast {
+            writeln!(out, "{function:?}")?;
+        }
+        return Ok(0);
+    }
+    let hir = check(&src, &ast).map_err(|errors| report(errors, "G1003", diags))?;
+    if mode == "hir" {
+        writeln!(out, "{hir:#?}")?;
+        return Ok(0);
+    }
+    let mut codes = vec![];
+    for f in &hir {
+        let mut code = vec![];
+        lower(&f.body, &mut code);
+        verify(f, &hir, &code).map_err(|pos| src.err(pos, "internal MIR verification failure"))?;
+        codes.push(code);
+    }
+    match mode {
+        "mir" => {
+            for (f, code) in hir.iter().zip(codes) {
+                writeln!(out, "fn {} {:?} -> {:?}", f.name, f.slots, f.result)?;
+                for (pc, instr) in code.iter().enumerate() {
+                    writeln!(out, "  {pc:04} {instr:?}")?
+                }
+            }
+        }
+        "run" => {
+            execute(&src, &hir, &codes, &mut out).map_err(|e| report(vec![e], "G1004", diags))?
+        }
+        "check" => {}
+        _ => return Err(Error::new("unsupported reference command")),
+    }
+    Ok(0)
+}
+
+#[cfg(test)]
+#[test]
+fn verifier_rejects_invalid_stack_and_control_flow() {
+    let f = Hir {
+        name: "main".into(),
+        pos: 0,
+        slots: vec![],
+        params: 0,
+        result: Ty::Unit,
+        body: vec![],
+    };
+    let ret = Node(1, Ty::Unit, Step::Return);
+    let unit = Node(2, Ty::Unit, Step::Constant(Value::Unit));
+    let invalid = Node(3, Ty::Int, Step::Load(0));
+    let call = Node(4, Ty::Int, Step::Call(0));
+    assert!(verify(&f, &[], &[Instr::Do(&unit), Instr::Do(&ret)]).is_ok());
+    for code in [
+        vec![Instr::Do(&ret)],
+        vec![Instr::Do(&invalid)],
+        vec![Instr::Do(&call)],
+        vec![Instr::Jump(0, 2)],
+        vec![Instr::Jump(0, 2), Instr::Do(&unit), Instr::Do(&ret)],
+        vec![Instr::Do(&unit), Instr::False(1, 0)],
+        vec![Instr::Jump(0, 1)],
+    ] {
+        assert!(verify(&f, &[], &code).is_err(), "{code:?}")
+    }
+}

@@ -1,0 +1,53 @@
+test "JSON preserves Unicode, controls and large numbers" {
+    let input = r#"{"z":[true,false,null,{},[],123456789012345678901,-0.1600E+9],"a\"":"\uD83D\uDE00\b\f\r\n\t\/\\\""}"#;
+    let value = json::parse(input).unwrap();
+    let out = json::stringify(&value).unwrap();
+    assert!(out.contains("😀"));
+    assert!(out.contains("123456789012345678901,-0.1600E+9"));
+    assert_eq!(json::parse(&out).unwrap(), value);
+    assert_eq!(json::parse(r#""\u0000""#).unwrap(), json::Value::String(text("\0")));
+}
+
+test "JSON rejects malformed tokens and reports the position" {
+    for bad in ["", "1 2", "-01", "2.", "1e+", "tru", "[,]", "[1,]", "[1 2]",
+                "{a:1}", "{\"a\":1,}", "{\"a\":0,\"\\u0061\":1}", "\"\n\"",
+                r#""\q""#, r#""\ud800""#, r#""\udc00""#, r#""\u00zz""#] {
+        assert!(json::parse(bad).is_err(), "{bad}");
+    }
+    let err = json::parse("{\r\n\"é\" 0}").unwrap_err();
+    assert_eq!(err.to_string(), "JSON line 2, column 5: expected ':' after key");
+}
+
+test "JSON nesting limit" {
+    let deep = "[".repeat(64) + "0" + &"]".repeat(64);
+    let value = json::parse(&deep).unwrap();
+    assert_eq!(json::stringify(&value).unwrap(), deep);
+    assert!(json::parse(&format!("[{deep}]")).is_err());
+    assert!(json::stringify(&json::Value::Array(list[value])).is_err());
+}
+
+test "CSV preserves quoted delimiters, Unicode and empty fields" {
+    let rows = csv::parse("a,b,\r\n\"déjà, vu\",\"a\"\"b\",\"x\r\ny\"\n\n").unwrap();
+    assert_eq!(rows[0], ["a", "b", ""]);
+    assert_eq!(rows[1], ["déjà, vu", "a\"b", "x\r\ny"]);
+    assert_eq!(rows[2], [""]);
+    assert_eq!(csv::parse(&csv::stringify(&rows).unwrap()).unwrap(), rows);
+    assert_eq!(csv::stringify(&[]).unwrap(), "");
+    assert!(csv::parse("").unwrap().is_empty());
+    assert!(csv::stringify(&[list[]]).is_err());
+    for a in ["", " ", ",", "\"", "\n", "\r", "\r\n", "🫖"] {
+        for b in ["", "\"\"", " text ", "a,b"] {
+            let pair = list[list[text(a), text(b)], list[text(a)]];
+            assert_eq!(csv::parse(&csv::stringify(&pair).unwrap()).unwrap(), pair);
+        }
+    }
+}
+
+test "CSV rejects bad quoting with physical locations" {
+    let err = csv::parse("ok\r\n\"x\né\"!").unwrap_err();
+    assert_eq!((err.line, err.column), (3, 3));
+    assert!(err.message.contains("closing quote"));
+    assert_eq!(csv::parse("é\"").unwrap_err().column, 2);
+    assert_eq!(csv::parse("\"abc").unwrap_err().to_string(),
+               "CSV line 1, column 5: unterminated quoted field");
+}

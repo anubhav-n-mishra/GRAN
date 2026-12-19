@@ -4,6 +4,12 @@
 mod assets;
 #[path = "cli.gran"]
 mod cli;
+#[path = "corecheck.gran"]
+mod corecheck;
+#[path = "coreparse.gran"]
+mod coreparse;
+#[path = "corevm.gran"]
+mod corevm;
 #[path = "lower.gran"]
 mod lower;
 #[path = "project.gran"]

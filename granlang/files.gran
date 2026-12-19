@@ -7,13 +7,25 @@ pub fn read_lines(file: impl AsRef<path::Path>) -> io::Result<List<Text>> {
 }
 
 pub fn write(file: impl AsRef<path::Path>, value: &str) -> io::Result<()> {
-    fs::write(file, value)
+    write_bytes(file, value.as_bytes())
 }
 
 pub fn append(file: impl AsRef<path::Path>, value: &str) -> io::Result<()> {
+    append_bytes(file, value.as_bytes())
+}
+
+pub fn read_bytes(file: impl AsRef<path::Path>) -> io::Result<List<u8>> {
+    fs::read(file)
+}
+
+pub fn write_bytes(file: impl AsRef<path::Path>, value: &[u8]) -> io::Result<()> {
+    fs::write(file, value)
+}
+
+pub fn append_bytes(file: impl AsRef<path::Path>, value: &[u8]) -> io::Result<()> {
     use io::Write;
     let mut handle = fs::OpenOptions::new().append(true).create(true).open(file)?;
-    handle.write_all(value.as_bytes())
+    handle.write_all(value)
 }
 
 pub fn entries(directory: impl AsRef<path::Path>) -> io::Result<List<path::PathBuf>> {

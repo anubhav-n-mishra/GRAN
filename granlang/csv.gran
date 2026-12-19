@@ -1,0 +1,63 @@
+pub type Rows = List<List<Text>>;
+
+fn field(input: &mut DataCursor<'_>) -> Result<Text, ParseError> {
+    var value = Text::new();
+    if input.eat('"') {
+        loop {
+            match input.take() {
+                Some('"') if input.eat('"') => value.push('"'),
+                Some('"') => break,
+                Some(c) => value.push(c),
+                None => return Err(input.error("unterminated quoted field")),
+            }
+        }
+        if !matches!(input.peek(), None | Some(',' | '\r' | '\n')) {
+            return Err(input.error("expected a comma or line ending after closing quote"));
+        }
+    } else {
+        while let Some(c) = input.peek() {
+            if matches!(c, ',' | '\r' | '\n') { break; }
+            if c == '"' { return Err(input.error("quote inside unquoted field")); }
+            value.push(c);
+            input.take();
+        }
+    }
+    Ok(value)
+}
+
+pub fn parse(source: &str) -> Result<Rows, ParseError> {
+    var input = DataCursor::new("CSV", source);
+    var rows = list[];
+    while input.peek().is_some() {
+        var row = list[];
+        loop {
+            row.push(field(&mut input)?);
+            if !input.eat(',') { break; }
+        }
+        input.eat('\r');
+        input.eat('\n');
+        rows.push(row);
+    }
+    Ok(rows)
+}
+
+pub fn stringify(rows: &[List<Text>]) -> Result<Text, Text> {
+    var out = Text::new();
+    for (index, row) in rows.iter().enumerate() {
+        if row.is_empty() {
+            return Err(format!("CSV row {} has zero fields", index + 1));
+        }
+        if index > 0 { out.push_str("\r\n"); }
+        for (i, value) in row.iter().enumerate() {
+            if i > 0 { out.push(','); }
+            if value.is_empty() || value.contains([',', '"', '\r', '\n']) {
+                out.push('"');
+                out.push_str(&value.replace('"', "\"\""));
+                out.push('"');
+            } else {
+                out.push_str(value);
+            }
+        }
+    }
+    Ok(out)
+}

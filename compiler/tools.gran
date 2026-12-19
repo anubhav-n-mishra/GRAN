@@ -1,6 +1,6 @@
 use crate::assets::{SOURCES, library_sources};
 use crate::syntax::{Checked, Token, after_generics, at, find, tokenize};
-use json::JsonValue;
+use ::json::{self as compiler_json, JsonValue};
 
 fn collect(
     out: &mut Vec<JsonValue>,
@@ -56,7 +56,7 @@ fn collect(
                 .collect::<Vec<_>>()
                 .join(" ");
             let line = src[..ts[i].start].bytes().filter(|b| *b == b'\n').count() + 1;
-            let mut entry = json::object! {name:qualified.clone(),kind:kind,signature:signature,path:file,line:line};
+            let mut entry = compiler_json::object! {name:qualified.clone(),kind:kind,signature:signature,path:file,line:line};
             if !module.is_empty() {
                 entry["module"] = module.into();
                 entry["requires"] = if matches!(module, "desktop" | "web") {
@@ -67,7 +67,7 @@ fn collect(
             }
             out.push(entry);
         }
-        if matches!(kind, "impl" | "class" | "interface" | "trait") && at(ts, end) == "{" {
+        if matches!(kind, "impl" | "class" | "interface" | "trait" | "mod") && at(ts, end) == "{" {
             collect(
                 out,
                 &ts[end].inner,
@@ -113,7 +113,7 @@ pub fn api(query: &str) -> Checked<Vec<JsonValue>> {
 
 pub fn display(entries: Vec<JsonValue>, machine: bool) {
     if machine {
-        println!("{}", json::object! {schema:1,symbols:entries});
+        println!("{}", compiler_json::object! {schema:1,symbols:entries});
     } else {
         for item in entries {
             println!(

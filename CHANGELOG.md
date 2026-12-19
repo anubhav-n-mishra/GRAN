@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+- Added opt-in Core 1 checking and execution, token through MIR inspection, multi-function diagnostics and cross-backend regression tests.
+
+- Bundled JSON and CSV parsers and writers with line and column diagnostics, runnable examples and round-trip tests.
+
+- Added nested inline modules and qualified names for their declarations in `gran outline`.
+- Added binary file reads, writes and appends.
+- Added list transformations, a runnable example and native and WASI regression coverage.
+
 ## 0.4.1
 
 - Added [collection types and algorithms](docs/algorithms.md), map and set literals, a route planner and a working Two Sum example.

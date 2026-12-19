@@ -78,6 +78,15 @@ fn documentation_examples() {
 
 #[test]
 fn feature_examples() {
+    assert_eq!(
+        run(&["examples/json_data.gran"]).trim(),
+        r#"{"available":true,"name":"tea","units":12}"#
+    );
+    assert_eq!(
+        run(&["examples/csv_data.gran"]).lines().collect::<Vec<_>>(),
+        ["name,units", "\"tea, green\",12", "coffee,7"]
+    );
+    assert_eq!(run(&["examples/transform.gran"]).trim(), "12");
     assert_eq!(run(&["examples/twoSum.gran"]).trim(), "0 1");
     assert_eq!(
         run(&["examples/routes.gran"]).trim(),
@@ -98,6 +107,8 @@ fn feature_examples() {
         ("examples/features.gran", 1),
         ("examples/inventory.gran", 2),
         ("tests/stdlib.gran", 5),
+        ("tests/formats.gran", 5),
+        ("examples/transform.gran", 1),
         ("tests/algorithms.gran", 8),
         ("examples/twoSum.gran", 2),
         ("examples/api", 3),
@@ -156,9 +167,13 @@ fn source_diagnostics() {
 
 #[test]
 fn agent_interfaces() {
+    let outline = run(&["outline", "examples/transform.gran", "--json"]);
+    assert!(outline.contains("report::select::positive"), "{outline}");
     let api = json::parse(&run(&["api", "--json"])).unwrap();
     for name in [
         "strings::split",
+        "json::parse",
+        "csv::stringify",
         "graphs::Graph::shortest_path",
         "structures::SegmentTree::query",
         "algorithms::lower_bound",
@@ -171,6 +186,29 @@ fn agent_interfaces() {
     let result = json::parse(&run(&["check", "examples/site", "--locked", "--json"])).unwrap();
     assert_eq!(result["ok"], true);
     assert!(run(&["emit", "factorial.gran"]).contains("fn factorial"));
+}
+
+#[test]
+fn binary_file_operations() {
+    let dir = Scratch::create().unwrap();
+    fs::write(
+        dir.0.join("binary.gran"),
+        r#"fn main() -> AppResult {
+            assert!(files::read_bytes("missing.bin").is_err());
+            files::append_bytes("bytes.bin", &[1])?;
+            files::write_bytes("bytes.bin", &[0, 255])?;
+            files::append_bytes("bytes.bin", &[128, 13, 10])?;
+            assert_eq!(files::read_bytes("bytes.bin")?, [0, 255, 128, 13, 10]);
+            assert!(files::read("bytes.bin").is_err());
+            Ok(())
+        }"#,
+    )
+    .unwrap();
+    invoke(&dir.0, &["binary.gran"], true);
+    assert_eq!(
+        fs::read(dir.0.join("bytes.bin")).unwrap(),
+        [0, 255, 128, 13, 10]
+    );
 }
 
 #[test]

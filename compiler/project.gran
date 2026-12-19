@@ -1,7 +1,7 @@
 use crate::assets;
 use crate::lower::compile;
 use crate::syntax::{Checked, Error, Output, located};
-use json::JsonValue;
+use ::json::{self as compiler_json, JsonValue};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::io::Write;
@@ -344,7 +344,7 @@ impl Project {
         if !machine {
             eprintln!("{}", msg["rendered"].as_str().unwrap_or(problem));
         }
-        diags.push(json::object! {code:code,level:level,message:problem});
+        diags.push(compiler_json::object! {code:code,level:level,message:problem});
     }
 
     pub fn build(
@@ -383,7 +383,7 @@ impl Project {
             .map_err(|e| Error::new(format!("could not run Cargo: {e}")))?;
         let mut artifact = None;
         for line in String::from_utf8_lossy(&result.stdout).lines() {
-            let Ok(msg) = json::parse(line) else {
+            let Ok(msg) = compiler_json::parse(line) else {
                 continue;
             };
             match msg["reason"].as_str() {

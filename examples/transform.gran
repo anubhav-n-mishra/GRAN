@@ -1,0 +1,18 @@
+mod report {
+    mod select {
+        pub fn positive(values: &[Int]) -> List<Int> {
+            lists::filter(values, |n| *n > 0)
+        }
+    }
+
+    pub fn scaled_total(values: &[Int]) -> Int {
+        let doubled = lists::map(&select::positive(values), |n| n * 2);
+        lists::fold(&doubled, 0, |sum, n| sum + n)
+    }
+}
+
+print(report::scaled_total(&[-5, 2, 4, 0]));
+
+test "empty input yields the initial total" {
+    assert_eq!(report::scaled_total(&[]), 0);
+}

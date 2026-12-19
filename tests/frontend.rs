@@ -32,6 +32,8 @@ fn malformed_syntax() {
         "/*",
         "print(\"x);",
         "class Test(a) {}",
+        "mod nested { print(1); }",
+        "mod nested { mod external; }",
         "class Test<T:>(a: T) {}",
         "class Test<T,,U>(a: T) {}",
         "fn missing<T: Fn() -> Int(x: T) {}",
