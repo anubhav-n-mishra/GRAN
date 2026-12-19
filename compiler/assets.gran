@@ -38,6 +38,24 @@ pub const SOURCES: &[(&str, &str)] = &[
         )),
     ),
     (
+        "algorithms.gran",
+        include_str!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/granlang/algorithms.gran"
+        )),
+    ),
+    (
+        "graphs.gran",
+        include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/granlang/graphs.gran")),
+    ),
+    (
+        "structures.gran",
+        include_str!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/granlang/structures.gran"
+        )),
+    ),
+    (
         "web.rs",
         include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/granlang/web.rs")),
     ),
@@ -102,10 +120,20 @@ pub fn asset(name: &str) -> &'static str {
         .1
 }
 
+pub fn library_sources() -> impl Iterator<Item = &'static (&'static str, &'static str)> {
+    SOURCES.iter().filter(|(name, _)| {
+        name.ends_with(".gran")
+            && !matches!(
+                *name,
+                "starter.gran" | "wordcount.gran" | "web.gran" | "desktop.gran" | "library.gran"
+            )
+    })
+}
+
 pub fn prelude(web: bool, desktop: bool) -> Checked<String> {
     let mut out = String::from("\n#[allow(dead_code, unused_imports)] pub mod gran {\n");
     out.push_str(asset("prelude.rs"));
-    for (filename, source) in &SOURCES[1..6] {
+    for (filename, source) in library_sources() {
         let name = filename.trim_end_matches(".gran");
         out.push_str(&format!(
             "\npub mod {name} {{\n{}\n}}",

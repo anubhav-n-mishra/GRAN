@@ -1,8 +1,18 @@
-# GRAN 0.4 verification record
+# GRAN verification record
+
+## 0.4.1
+
+The [CI workflow](https://github.com/anubhav-n-mishra/GRAN/actions/workflows/ci.yml) runs the compiler suite on Windows, Linux and macOS with native and WASI application targets. The [original run](https://github.com/anubhav-n-mishra/GRAN/actions/runs/50454978918) caught an uncommented usage line in the inventory script and a greeting that differed from the expected text. The [corrected examples](https://github.com/anubhav-n-mishra/GRAN/actions/runs/50455719622) passed all six jobs.
+
+The expanded suite runs the GRAN code blocks in the README, language reference and [algorithm guide](algorithms.md). Reproduce this part with `cargo test --release --locked --test native documentation_examples -- --nocapture`. The [algorithm tests](../tests/algorithms.gran) include exhaustive small sequences, noncommutative range queries, extreme edge costs and comparison against a separate shortest-path implementation.
+
+The editor job runs the [grammar tests](../editors/vscode/test.cjs) and packages the VSIX. The tests check token scopes. The active VS Code theme determines the colors.
+
+## 0.4.0 baseline
 
 19 December 2026 · Alpine Linux 3.25.1 x86-64 under WSL 2 · Rust and Cargo 1.100.1 · Node 26.15.1 for WASI.
 
-## What ran
+### What ran
 
 | Check | Result |
 | --- | --- |
@@ -30,7 +40,7 @@ cargo test --locked --release
 GRAN_TARGET=wasm cargo test --locked --release
 ```
 
-The WASI suite requires the Rust `wasm32-wasip1` target and Node. On a Linux machine with Tk, Xvfb and xauth, run the widget test with `chmod +x tests/desktop-smoke.tcl` and `GRAN_WISH="$PWD/tests/desktop-smoke.tcl" xvfb-run -a gran run examples/desktop --release --locked`. Append `--wasm` for the second host. The [CI matrix](../.github/workflows/ci.yml) covers Windows, macOS and Linux. Remote CI has not been run as part of this record.
+The WASI suite requires the Rust `wasm32-wasip1` target and Node. On a Linux machine with Tk, Xvfb and xauth, run the widget test with `chmod +x tests/desktop-smoke.tcl` and `GRAN_WISH="$PWD/tests/desktop-smoke.tcl" xvfb-run -a gran run examples/desktop --release --locked`. Append `--wasm` for the second host. The [CI matrix](../.github/workflows/ci.yml) covers Windows, macOS and Linux. See [GitHub Actions](https://github.com/anubhav-n-mishra/GRAN/actions/workflows/ci.yml) for results by commit.
 
 ## Hardening and boundaries
 

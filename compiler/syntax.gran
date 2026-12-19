@@ -74,6 +74,29 @@ pub fn find(tokens: &[Token], start: usize, words: &[&str]) -> usize {
         .unwrap_or(tokens.len())
 }
 
+// Delimiter groups are already tokens. Balance angle brackets only in
+// declarations, where they introduce type parameters rather than comparisons.
+pub fn after_generics(tokens: &[Token], start: usize) -> usize {
+    if at(tokens, start) != "<" {
+        return start;
+    }
+    let mut depth = 0usize;
+    for (i, token) in tokens.iter().enumerate().skip(start) {
+        match token.word.as_str() {
+            "<" => depth += 1,
+            ">" => {
+                depth -= 1;
+                if depth == 0 {
+                    return i + 1;
+                }
+            }
+            "{" | ";" => break,
+            _ => {}
+        }
+    }
+    tokens.len()
+}
+
 pub fn close(word: &str) -> &'static str {
     match word {
         "(" => ")",

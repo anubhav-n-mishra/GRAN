@@ -61,7 +61,28 @@ fn legacy_scripts_and_loops() {
 }
 
 #[test]
+fn documentation_examples() {
+    let dir = Scratch::create().unwrap();
+    for path in ["README.md", "LANGUAGE_SYNTAX.md", "docs/algorithms.md"] {
+        let markdown = fs::read_to_string(path).unwrap().replace("\r\n", "\n");
+        let mut snippets = markdown.split("```gran\n").skip(1).peekable();
+        assert!(snippets.peek().is_some(), "no examples found in {path}");
+        for (index, block) in snippets.enumerate() {
+            let (source, _) = block.split_once("\n```").expect("unclosed GRAN example");
+            eprintln!("running {path} example {}", index + 1);
+            fs::write(dir.0.join("snippet.gran"), source).unwrap();
+            invoke(&dir.0, &["run", "snippet.gran"], true);
+        }
+    }
+}
+
+#[test]
 fn feature_examples() {
+    assert_eq!(run(&["examples/twoSum.gran"]).trim(), "0 1");
+    assert_eq!(
+        run(&["examples/routes.gran"]).trim(),
+        "A -> C -> B -> D (6)"
+    );
     assert!(run(&["run", "examples/features.gran"]).contains("Balance: 20"));
     let report = run(&[
         "run",
@@ -77,6 +98,8 @@ fn feature_examples() {
         ("examples/features.gran", 1),
         ("examples/inventory.gran", 2),
         ("tests/stdlib.gran", 5),
+        ("tests/algorithms.gran", 8),
+        ("examples/twoSum.gran", 2),
         ("examples/api", 3),
         ("examples/site", 1),
         ("examples/desktop", 1),
@@ -136,6 +159,9 @@ fn agent_interfaces() {
     let api = json::parse(&run(&["api", "--json"])).unwrap();
     for name in [
         "strings::split",
+        "graphs::Graph::shortest_path",
+        "structures::SegmentTree::query",
+        "algorithms::lower_bound",
         "desktop::Window::input",
         "web::Router::get",
     ] {

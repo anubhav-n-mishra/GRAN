@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.1
+
+- Added [collection types and algorithms](docs/algorithms.md), map and set literals, a route planner and a working Two Sum example.
+- Added bounded generic classes and support for callback bounds in function declarations. API search now associates generic methods with their type.
+- Expanded GRAN expressions in assertions and normalized punctuation in generated test names. Check any test filters that relied on repeated underscores.
+- Fixed the inventory and Hello World examples. CI now tests the [VS Code grammar](editors/vscode/README.md) and packages an installable VSIX.
+
 ## 0.4.0
 
 - Replaced the LLVM JIT toolchain with a Rust bootstrap and a self-hosted GRAN compiler that emits Rust. The original implementation is available in `legacy/`.

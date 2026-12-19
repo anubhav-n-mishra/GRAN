@@ -1,4 +1,6 @@
-use crate::syntax::{Checked, Error, Output, Token, at, close, find, located, tokenize};
+use crate::syntax::{
+    Checked, Error, Output, Token, after_generics, at, close, find, located, tokenize,
+};
 
 pub fn compile(file: &str, src: &str, root: bool, library: bool) -> Checked<Output> {
     let tokens = tokenize(file, src)?;
@@ -153,16 +155,12 @@ impl Compiler<'_> {
             let label = &ts[i + 1];
             let block = self.need(ts, i + 2, "{")?;
             self.tests += 1;
-            let slug: String = label.word[1..label.word.len() - 1]
-                .chars()
-                .map(|c| {
-                    if c.is_ascii_alphanumeric() {
-                        c.to_ascii_lowercase()
-                    } else {
-                        '_'
-                    }
-                })
-                .collect();
+            let slug = label.word[1..label.word.len() - 1]
+                .split(|c: char| !c.is_ascii_alphanumeric())
+                .filter(|word| !word.is_empty())
+                .map(|word| word.to_ascii_lowercase())
+                .collect::<Vec<_>>()
+                .join("_");
             self.out.put(
                 &format!("#[test] fn test_{}_{slug}() ", self.tests),
                 label.start,
@@ -236,13 +234,22 @@ impl Compiler<'_> {
         let name = self.name(ts, i + 1)?;
         let mut p = i + 2;
         let mut generic = String::new();
+        let mut arguments = String::new();
         if at(ts, p) == "<" {
-            let end = find(ts, p + 1, &[">", "(", "{"]);
+            let end = after_generics(ts, p) - 1;
             self.need(ts, end, ">")?;
             let types = fields(&ts[p + 1..end]);
-            if types.is_empty() || types.iter().any(|f| f.len() != 1 || !f[0].name()) {
-                return Err(self.error(ts[p].start, "use simple type parameters like <K, V>"));
+            if types.is_empty()
+                || types.iter().any(|f| {
+                    f.is_empty()
+                        || !f[0].name()
+                        || (f.len() != 1 && (f.len() < 3 || at(f, 1) != ":"))
+                })
+            {
+                return Err(self.error(ts[p].start, "expected type parameters like <K: Ord, V>"));
             }
+            let names: Vec<_> = types.iter().map(|f| f[0].word.as_str()).collect();
+            arguments = format!("<{}>", names.join(", "));
             generic = self.src[ts[p].start..ts[end].end].into();
             p = end + 1;
         }
@@ -258,7 +265,7 @@ impl Compiler<'_> {
         self.out
             .put(&format!("struct {}{generic} {{ ", name.word), name.start);
         self.plain(&params.inner);
-        let header = format!("impl{generic} {}{generic}", name.word);
+        let header = format!("impl{generic} {}{arguments}", name.word);
         self.out
             .put(&format!("}}\n{header} {{ pub fn new"), name.start);
         self.out.copy(self.src, params.start, params.end);
@@ -278,7 +285,10 @@ impl Compiler<'_> {
         if name.word == "main" && scope == "module" {
             self.main = true;
         }
-        let p = find(ts, i + 2, &["(", "{", ";"]);
+        let p = after_generics(ts, i + 2);
+        if at(ts, i + 2) == "<" && at(ts, p - 1) != ">" {
+            return Err(self.error(ts[i + 2].start, "unclosed type parameters, expected '>'"));
+        }
         let params = self.need(ts, p, "(")?;
         self.out.put("fn ", ts[i].start);
         self.plain(&ts[i + 1..p]);
@@ -433,7 +443,34 @@ impl Compiler<'_> {
             let next = at(ts, i + 1);
             let bare = !matches!(prev, "." | "::") && !matches!(next, "!" | ":" | "::");
             match t.word.as_str() {
-                "(" | "[" | "{" if !(prev == "!" && i >= 2 && ts[i - 2].name()) => self.group(t)?,
+                // Only expression macros accept GRAN syntax. Preserve arbitrary
+                // token trees for custom Rust macros and their own grammars.
+                "(" | "[" | "{"
+                    if prev == "!"
+                        && i >= 2
+                        && ts[i - 2].name()
+                        && !matches!(
+                            at(ts, i - 2),
+                            "assert"
+                                | "assert_eq"
+                                | "assert_ne"
+                                | "debug_assert"
+                                | "debug_assert_eq"
+                                | "debug_assert_ne"
+                                | "vec"
+                                | "map"
+                                | "set"
+                                | "if"
+                                | "while"
+                                | "return"
+                                | "break"
+                                | "match"
+                                | "in"
+                        ) =>
+                {
+                    self.out.copy(self.src, t.start, t.end)
+                }
+                "(" | "[" | "{" => self.group(t)?,
                 "var" if bare => self.out.put("let mut", t.start),
                 "list" if bare && next == "[" => self.out.put("vec!", t.start),
                 "f" if next.starts_with('"') && t.end == ts[i + 1].start => {

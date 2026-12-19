@@ -1,0 +1,75 @@
+// Bounds are insertion indices in a sorted slice. Equal keys form [lower, upper).
+pub fn lower_bound<T: Ord>(values: &[T], key: &T) -> usize {
+    values.partition_point(|x| x < key)
+}
+
+pub fn upper_bound<T: Ord>(values: &[T], key: &T) -> usize {
+    values.partition_point(|x| x <= key)
+}
+
+pub fn binary_search<T: Ord>(values: &[T], key: &T) -> Option<usize> {
+    let first = lower_bound(values, key);
+    (values.get(first) == Some(key)).then_some(first)
+}
+
+// tails[i] is the smallest known last value for a strict subsequence of length i+1.
+pub fn lis_length<T: Ord>(values: &[T]) -> usize {
+    var tails: List<&T> = list[];
+    for value in values {
+        let i = lower_bound(&tails, &value);
+        if i == tails.len() {
+            tails.push(value);
+        } else {
+            tails[i] = value;
+        }
+    }
+    tails.len()
+}
+
+// Levenshtein distance in Unicode scalar values, with a single rolling row.
+pub fn edit_distance(a: &str, b: &str) -> usize {
+    if a.chars().count() < b.chars().count() {
+        return edit_distance(b, a);
+    }
+    let columns: List<_> = b.chars().collect();
+    var row: List<_> = (0..=columns.len()).collect();
+    for (i, x) in a.chars().enumerate() {
+        var diagonal = row[0];
+        row[0] = i + 1;
+        for (j, &y) in columns.iter().enumerate() {
+            let above = row[j + 1];
+            row[j + 1] = (diagonal + usize::from(x != y)).min(1 + above.min(row[j]));
+            diagonal = above;
+        }
+    }
+    row[columns.len()]
+}
+
+// Knuth-Morris-Pratt search. Include overlaps and all boundaries for an empty pattern.
+pub fn find_all<T: Eq>(data: &[T], pattern: &[T]) -> List<usize> {
+    if pattern.is_empty() {
+        return (0..=data.len()).collect();
+    }
+    var prefix = list[0usize; pattern.len()];
+    var matched = 0;
+    for i in 1..pattern.len() {
+        while matched > 0 && pattern[matched] != pattern[i] {
+            matched = prefix[matched - 1];
+        }
+        if pattern[matched] == pattern[i] { matched += 1; }
+        prefix[i] = matched;
+    }
+    var positions = list[];
+    matched = 0;
+    for (i, item) in data.iter().enumerate() {
+        while matched > 0 && &pattern[matched] != item {
+            matched = prefix[matched - 1];
+        }
+        if &pattern[matched] == item { matched += 1; }
+        if matched == pattern.len() {
+            positions.push(i + 1 - matched);
+            matched = prefix[matched - 1];
+        }
+    }
+    positions
+}

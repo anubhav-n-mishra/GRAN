@@ -1,5 +1,5 @@
-use crate::assets::SOURCES;
-use crate::syntax::{Checked, Token, at, find, tokenize};
+use crate::assets::{SOURCES, library_sources};
+use crate::syntax::{Checked, Token, after_generics, at, find, tokenize};
 use json::JsonValue;
 
 fn collect(
@@ -32,7 +32,14 @@ fn collect(
             i += 1;
             continue;
         }
-        let name = at(ts, i + 1);
+        let name = if kind == "impl" {
+            let start = after_generics(ts, i + 1);
+            let stop = find(ts, start, &["where", "{", ";"]);
+            let target = find(ts, start, &["for", "where", "{", ";"]);
+            at(ts, if target < stop { target + 1 } else { start })
+        } else {
+            at(ts, i + 1)
+        };
         if name.is_empty() {
             break;
         }
@@ -87,7 +94,9 @@ pub fn symbols(out: &mut Vec<JsonValue>, src: &str, file: &str, module: &str) ->
 
 pub fn api(query: &str) -> Checked<Vec<JsonValue>> {
     let mut entries = Vec::new();
-    for (filename, src) in &SOURCES[..8] {
+    for (filename, src) in
+        library_sources().chain(SOURCES.iter().filter(|(name, _)| name.ends_with(".rs")))
+    {
         let module = filename.split('.').next().unwrap();
         symbols(&mut entries, src, &format!("granlang/{filename}"), module)?;
     }

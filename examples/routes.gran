@@ -1,0 +1,19 @@
+use graphs::{Graph, GraphError};
+
+fn route() -> Result<(), GraphError> {
+    let names = ["A", "B", "C", "D"];
+    var graph = Graph::new(names.len());
+    for (from, to, cost) in [(0, 1, 8), (0, 2, 3), (2, 1, 1), (1, 3, 2), (2, 3, 9)] {
+        graph.add_edge(from, to, cost)?;
+    }
+    match graph.shortest_path(0, 3)? {
+        Some((total, path)) => {
+            let stops: List<_> = path.iter().map(|&i| names[i]).collect();
+            print("{} ({})", stops.join(" -> "), total);
+        }
+        None => print("No route"),
+    }
+    Ok(())
+}
+
+route().unwrap();

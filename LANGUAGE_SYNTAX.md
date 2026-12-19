@@ -21,12 +21,23 @@ Bindings created with `let` are immutable. Use `var` or `let mut` for mutation. 
 | `Text`, `&str` | Owned UTF-8 String, borrowed text slice |
 | `text(value)`, `f"Hi {name}"` | Convert to owned text, interpolate named values using Rust formatting |
 | `List<T>`, `list[1, 2]` | Growable Vec and its literal |
-| `Map<K, V>`, `Set<T>` | HashMap and HashSet |
+| `Map<K, V>`, `Set<T>` | Hash tables with `map!{"tea" => 3}` and `set![1, 2]` literals |
+| `OrderedMap<K, V>`, `OrderedSet<T>` | B-tree collections with ordered keys |
+| `Deque<T>`, `Heap<T>`, `LinkedList<T>` | Double-ended queue, max-heap and doubly linked list |
 | `Option<T>` | `Some(value)` or `None` |
 | `Result<T, E>` | `Ok(value)` or `Err(error)` |
 | `AppResult<T>` | Result with a boxed Send + Sync error, default success type `()` |
 
-Fixed arrays, tuples, slices, ranges, closures and iterators use Rust syntax. Use `print(value)` for a displayable value, `print("{:?}", items)` for debugging, and `print("{}: {}", label, count)` for formatting. A single ordinary string prints literally. The `f` prefix opts in to interpolation. Inside Rust macros use Rust expressions, for example `assert_eq!(values, vec![1, 2])`.
+Fixed arrays, tuples, slices, ranges, closures and iterators use Rust syntax. Use `print(value)` for a displayable value, `print("{:?}", items)` for debugging, and `print("{}: {}", label, count)` for formatting. A single ordinary string prints literally. The `f` prefix opts in to interpolation.
+
+The compiler expands GRAN expressions inside `map!`, `set!`, `vec!`, `assert!`, `assert_eq!`, `assert_ne!` and their debug assertion variants. Other Rust macros receive their original tokens. Empty maps and sets may need type annotations. See the [collection guide](docs/algorithms.md) for lookup, ordering and performance.
+
+```gran
+let groups = map!{"odd" => list[1, 3], "even" => list[2, 4]};
+let seen: Set<Int> = set![];
+assert_eq!(groups["odd"], list[1, 3]);
+assert!(seen.is_empty());
+```
 
 ## Functions and errors
 
@@ -78,7 +89,22 @@ meter.add(3);
 show(&meter);
 ```
 
-A class has named fields, a generated `Type::new(...)` constructor in declaration order, and public methods by default. Fields and `private fn` methods are module-private. Export a class from its module with `pub class`. Use `class Pair<A, B>(left: A, right: B) { }` for simple generic parameters. Use ordinary `struct` and `impl` declarations for custom construction or more advanced generic bounds.
+A class has named fields, a generated `Type::new(...)` constructor in declaration order, and public methods by default. Fields and `private fn` methods are module-private. Export a class from its module with `pub class`. Class parameters accept inline trait bounds, including nested generic types and callbacks. Use `struct` and `impl` for custom construction, lifetime parameters and const generics.
+
+```gran
+class Best<T: Ord>(value: T) {
+    fn offer(mut self, candidate: T) {
+        if candidate > self.value { self.value = candidate; }
+    }
+    fn get(self) -> &T { &self.value }
+}
+
+fn twice<F: Fn(Int) -> Int>(f: F, x: Int) -> Int { f(f(x)) }
+
+var best = Best::new(4);
+best.offer(twice(|n| n + 1, 3));
+print(best.get());
+```
 
 Method `self` borrows, `mut self` borrows exclusively. Explicit `&self` and `&mut self` work too. Use `self: Self` for a consuming receiver. A function without a receiver is associated with the type. An `interface` is a trait. Use `impl Interface for Type`, generic bounds or `&dyn Interface` for polymorphism. Share behavior through composition and trait defaults. There is no implementation inheritance or implicit null.
 
@@ -136,6 +162,9 @@ print(join(&unique, " / "));
 | [strings](granlang/strings.gran) | `split`, `words`, `lines`, `join`, `length`, `at`, `slice`, `reverse`, `trim`, `upper`, `lower`, `blank`, `before`, `after`, `replace`, `count`, `pad_left`, `pad_right` |
 | [lists](granlang/lists.gran) | `unique`, `frequencies`, `sorted`, `flatten`, `chunks`, `group_by`, `sum`, `mean`, `median` |
 | [numbers](granlang/numbers.gran) | `integer`, `decimal`, `between`, `gcd`, `hex`, `from_hex` |
+| [algorithms](granlang/algorithms.gran) | `lower_bound`, `upper_bound`, `binary_search`, `lis_length`, `edit_distance`, `find_all` |
+| [structures](granlang/structures.gran) | `DisjointSet`, `SegmentTree` |
+| [graphs](granlang/graphs.gran) | `Graph`, `GraphError`, breadth-first and depth-first traversal, topological sorting and shortest paths |
 | [files](granlang/files.gran) | `read`, `read_lines`, `write`, `append`, `entries` |
 | [console](granlang/console.gran) | `arguments`, `Arguments::has`, `Arguments::option`, `stdin_text`, `error` |
 

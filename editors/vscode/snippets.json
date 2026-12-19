@@ -1,0 +1,40 @@
+{
+  "Function": {
+    "prefix": "fn",
+    "body": [
+      "fn ${1:name}(${2:value: Int}) -> ${3:Int} {",
+      "\t$0",
+      "}"
+    ]
+  },
+  "Class": {
+    "prefix": "class",
+    "body": [
+      "class ${1:Counter}(${2:value: Int}) {",
+      "\t$0",
+      "}"
+    ]
+  },
+  "Named test": {
+    "prefix": "test",
+    "body": [
+      "test \"${1:behavior}\" {",
+      "\tassert_eq!(${2:actual}, ${3:expected});",
+      "}"
+    ]
+  },
+  "For loop": {
+    "prefix": "for",
+    "body": [
+      "for ${1:item} in ${2:items} {",
+      "\t$0",
+      "}"
+    ]
+  },
+  "Print": {
+    "prefix": "print",
+    "body": [
+      "print(${1:\"Hello, World!\"});"
+    ]
+  }
+}

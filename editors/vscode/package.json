@@ -1,0 +1,55 @@
+{
+  "name": "gran-language",
+  "displayName": "GRAN Language",
+  "version": "0.1.0",
+  "publisher": "anubhav-n-mishra",
+  "description": "Syntax highlighting, comments, folding and snippets for GRAN programs.",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/anubhav-n-mishra/GRAN.git",
+    "directory": "editors/vscode"
+  },
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "categories": [
+    "Programming Languages",
+    "Snippets"
+  ],
+  "contributes": {
+    "languages": [
+      {
+        "id": "gran",
+        "aliases": [
+          "GRAN",
+          "gran"
+        ],
+        "extensions": [
+          ".gran"
+        ],
+        "configuration": "./language-configuration.json"
+      }
+    ],
+    "grammars": [
+      {
+        "language": "gran",
+        "scopeName": "source.gran",
+        "path": "./syntaxes/gran.tmLanguage.json"
+      }
+    ],
+    "snippets": [
+      {
+        "language": "gran",
+        "path": "./snippets.json"
+      }
+    ]
+  },
+  "scripts": {
+    "test": "node test.cjs"
+  },
+  "devDependencies": {
+    "vscode-oniguruma": "2.0.1",
+    "vscode-textmate": "9.4.1"
+  }
+}
