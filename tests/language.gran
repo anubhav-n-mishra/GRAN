@@ -1,0 +1,28 @@
+enum Light { Red, Green, Amber }
+struct Point { label: Str, x: Int }
+fn offset(n: Int) -> IntFn { return |v: Int| (v + n) * 2; }
+fn read(p: Option<Point>) -> Str {
+    match p { None=>{return "-";}, Some(v)=>{return v.label;} }
+}
+fn stage(l: Light) -> Int {
+    match l { Light::Red=>{return 1;}, Light::Green=>{return 2;}, Light::Amber=>{return 3;} }
+}
+fn main() {
+    let value = concat("a","b");
+    let p = Point(value,12);
+    let items = [p,Point("c",42)];
+    let more = append(items,p);
+    let empty: Option<Point> = None;
+    let opt = Some(more[2]);
+    let nested = [[value,"test"],["world"]];
+    if len(items) != 2 || index(more,1).x != 42 || read(opt) != value || read(empty) != "-" { fail("record"); }
+    if nested[0][0] != value || nested[1][0] != "world" { fail("nested list"); }
+    var base = 5;
+    let fnc = |n: Int| base * n;
+    base = 99;
+    let add = offset(2);
+    if fnc(4) != 20 || add(3) != 10 { fail("capture"); }
+    let state = stage(Light::Green);
+    let ok = Light::Red != Light::Amber;
+    print(f"{value} {state} {ok}");
+}

@@ -177,6 +177,25 @@ fn closeType(t: Table) {
         put(t, "pendingEquals", loc);
     } else { requireToken(t, ">"); }
 }
+fn listKind(t: Table, item: Str) -> Str {
+    if item == "Int" { return "Ints"; }
+    if item == "Unit" { error(t,"list element cannot be void"); }
+    let k = concat("Vec_",item);
+    put(t,key("element",k),item);
+    return k;
+}
+fn optionKind(t: Table, item: Str) -> Str {
+    let k = concat("Opt_",item);
+    if lookup(t,key("optional",k)) == "" {
+        put(t,key("optional",k),item);
+        if native(t) && item != "Generic" {
+            let head = cat("typedef struct { Bool ok; ",typename(item)," val; } ");
+            declareType(t,cat(head,typename(k),";"));
+            tracer(t,k,cat("if (v->ok) { ",traceField(item,"val"),"}"));
+        }
+    }
+    return k;
+}
 fn kindOf(t: Table) -> Str {
     let k = identifier(t);
     if k == lookup(t, "typeVar") { return lookup(t, "concrete"); }
@@ -209,12 +228,14 @@ fn kindOf(t: Table) -> Str {
         }
         return id;
     }
-    if k == "List" {
+    if k == "List" || k == "Option" {
         requireToken(t, "<");
-        requireToken(t, "Int");
+        let item = kindOf(t);
         closeType(t);
-        return "Ints";
+        if k == "Option" { return optionKind(t,item); }
+        return listKind(t,item);
     }
+    if lookup(t,key("enum",k)) != "" || k == "IntFn" { return k; }
     if !scalarInt(k) && k != "Bool" && k != "Str" && k != "Table" &&
        lookup(t, key("struct", k)) == "" { error(t, concat("unknown type ", k)); }
     return k;
@@ -238,6 +259,8 @@ fn isTask(k: Str) -> Bool { return bytes(k) >= 5 && cut(k,0,5) == "Task_"; }
 fn inFrame(t: Table) -> Bool { return native(t) && lookup(t,"suspends") == "yes"; }
 fn typename(k: Str) -> Str {
     if isTask(k) { return "Future"; }
+    if k == "IntFn" { return k; }
+    if bytes(k) >= 4 && cut(k,0,4) == "Vec_" { return "Vector"; }
     if k == "Unit" { return "void"; }
     if scalarInt(k) || floating(k) || k == "Ints" || k == "Bool" || k == "Str" || k == "Table" { return k; }
     return concat("R_", k);
@@ -411,13 +434,41 @@ fn library(t: Table) {
     }
 }
 
-fn record(t: Table) {
-    let name = identifier(t);
+fn typeNameAvailable(t: Table, name: Str) {
+    if lookup(t,key("struct",name)) != "" || lookup(t,key("enum",name)) != "" ||
+        lookup(t,key("module",name)) != "" { error(t,"duplicate type name"); }
+    if name == "Option" || name == "IntFn" || name == "Some" || name == "None" ||
+        (bytes(name) >= 4 && (cut(name,0,4) == "Vec_" || cut(name,0,4) == "Opt_")) { error(t,"reserved type name"); }
     if name == "Task" || isTask(name) || name == "Generic" || name == "Result" || name == "Ok" || name == "Err" ||
        (bytes(name) >= 4 && cut(name, 0, 4) == "Res_") ||
        floating(name) || name == "Float" || scalarInt(name) || name == "Ints" || name == "List" || name == "Str" || name == "Bool" || name == "Table" ||
        name == "Text" || name == "String" || name == "Unit" { error(t, "reserved type name"); }
-    requireToken(t, "{");
+}
+fn enumeration(t: Table) {
+    let name = identifier(t);
+    typeNameAvailable(t,name);
+    requireToken(t,"{");
+    var n = 0;
+    var more = true;
+    while more && peek(t) != "}" {
+        let id = key("case",cat(name,"::",identifier(t)));
+        if hasKey(t,id) { error(t,"duplicate enum variant"); }
+        put(t,id,digits(n));
+        n += 1;
+        more = accept(t,",");
+    }
+    requireToken(t,"}");
+    if n == 0 { error(t,"empty enum"); }
+    put(t,key("enum",name),digits(n));
+    if native(t) {
+        declareType(t,cat("typedef Int ",typename(name),";"));
+        tracer(t,name,"");
+    }
+}
+fn record(t: Table) {
+    let name = identifier(t);
+    typeNameAvailable(t,name);
+    requireToken(t,"{");
     var signature = "";
     var fields = "";
     var traces = "";
@@ -596,6 +647,8 @@ fn scan(t: Table, file: Str, space: Str, index: Int, inlineBody: Bool) -> Int {
                 n = scan(t, file, prefix, n, true);
                 requireToken(t, "}");
             }
+        } else if space == "" && accept(t,"enum") {
+            enumeration(t);
         } else if accept(t, "struct") {
             if space != "" { error(t, "declare records in the entry file"); }
             record(t);
@@ -608,7 +661,7 @@ fn scan(t: Table, file: Str, space: Str, index: Int, inlineBody: Bool) -> Int {
                 put(t,key("async",name),"yes");
                 put(t,"schedulerHost","yes");
             }
-            if name == "print" || name == "Ok" || name == "Err" { error(t, "reserved function name"); }
+            if name == "Some" || name == "None" || name == "print" || name == "Ok" || name == "Err" { error(t, "reserved function name"); }
             var symbol = concat("module_fn_", digits(n));
             if space == "" { symbol = concat("g_", name); }
             put(t, key("symbol", name), symbol);
@@ -665,19 +718,32 @@ fn bind(t: Table, name: Str, k: Str, code: Str, mutable: Bool) {
     put(t, key("kind", code), k);
     if mutable { put(t, key("mut", code), "yes"); }
 }
-fn variable(t: Table, name: Str, token: Str) -> Expr {
+fn findBinding(t: Table, name: Str) -> Str {
     var scope = lookup(t, "scope");
     while scope != "" {
         let code = lookup(t, key(scope, name));
-        if code != "" { return Expr(lookup(t, key("kind", code)), code); }
+        if code != "" { return code; }
         scope = lookup(t, key("parent", scope));
     }
-    errorAt(t, token, concat("unknown variable ", name));
-    return Expr("Unit", "");
+    return "";
+}
+fn variable(t: Table, name: Str, token: Str) -> Expr {
+    let code = findBinding(t,name);
+    if code == "" { errorAt(t, token, concat("unknown variable ", name)); }
+    let k = lookup(t,key("kind",code));
+    if lookup(t,"lambda") != "" && code != "arg" {
+        same(t,"Int",k);
+        let index = lookup(t,"captureCount");
+        put(t,"captures",cat(lookup(t,"captures"),",",code));
+        put(t,"captureCount",digits(number(index)+1));
+        return Expr(k,cat("env[",index,"]"));
+    }
+    return Expr(k,code);
 }
 
 // Evaluate effectful expressions once, left to right, even with a C backend.
 fn storeTemp(t: Table, k: Str, code: Str) -> Expr {
+    if lookup(t,"lambda") != "" { return Expr(k,code); }
     if k == "Unit" {
         emit(t, concat(code, ";"));
         return Expr("Unit", "");
@@ -753,10 +819,12 @@ fn call(t: Table, original: Str, receiver: Expr, token: Str) -> Expr {
         params = concat(first, ":");
         values = receiver.code;
     }
+    var tail = "";
     if !accept(t, ")") {
         var more = true;
         while more {
             let arg = expression(t, 1);
+            if first != "" { tail = arg.code; }
             if arg.kind == "Unit" { error(t, "cannot pass a void call"); }
             if first == "" { first = arg.kind; }
             if values != "" { values = concat(values, ", "); }
@@ -767,6 +835,34 @@ fn call(t: Table, original: Str, receiver: Expr, token: Str) -> Expr {
         requireToken(t, ")");
     }
     if parsingTemplate(t) { return Expr("Generic", ""); }
+    if lookup(t,"lambda") != "" { error(t,"integer closures allow arithmetic only"); }
+    let slot = findBinding(t,original);
+    if slot != "" && lookup(t,key("kind",slot)) == "IntFn" {
+        same(t,"Int:",params);
+        return storeTemp(t,"Int",cat(cat("rt_apply(",slot,", "),values,")"));
+    }
+    if original == "Some" {
+        if first == "" || params != concat(first,":") { error(t,"Some expects one value"); }
+        let kind = optionKind(t,first);
+        return storeTemp(t,kind,variant(t,kind,true,values));
+    }
+    let elem = lookup(t,key("element",first));
+    if elem != "" && (original == "len" || original == "append" || original == "index") {
+        if original == "len" {
+            same(t,concat(first,":"),params);
+            if native(t) { return Expr("Int",concat(values,".size")); }
+            return storeTemp(t,"Int",cat("rt_len(",values,")"));
+        }
+        if original == "index" {
+            same(t,concat(first,":Int:"),params);
+            return vectorIndex(t,elem,values);
+        }
+        same(t,cat(first,":",concat(elem,":")),params);
+        if !native(t) { return storeTemp(t,first,cat("rt_append(",values,")")); }
+        let xs = cut(values,0,bytes(values)-bytes(tail)-2);
+        let data = cat("(",typename(elem),"[]){");
+        return storeTemp(t,first,cat(cat("rt_extend(",xs,", "),data,concat(tail,"})")));
+    }
     let name = specialize(t, original, first);
     if name == "Ok" || name == "Err" {
         let result = lookup(t, "return");
@@ -831,20 +927,38 @@ fn call(t: Table, original: Str, receiver: Expr, token: Str) -> Expr {
     return storeTemp(t, k, cat(callee, "(", concat(values, ")")));
 }
 
+fn vectorIndex(t: Table, elem: Str, values: Str) -> Expr {
+    if !native(t) { return storeTemp(t,elem,cat("rt_index(",values,")")); }
+    return storeTemp(t,elem,cat(cat("*(",typename(elem)," *)rt_element("),values,")"));
+}
 fn listLiteral(t: Table) -> Expr {
+    var element = lookup(t,key("element",lookup(t,"hint")));
+    put(t,"hint","");
     var items = "";
     var size = 0;
     var more = true;
     while more && peek(t) != "]" {
         let v = expression(t, 1);
-        same(t, "Int", v.kind);
+        if element == "" { element = v.kind; }
+        same(t,element,v.kind);
         if size > 0 { items = concat(items, ", "); }
         items = concat(items, v.code);
         size += 1;
         more = accept(t, ",");
     }
     requireToken(t, "]");
-    if !native(t) { return storeTemp(t, "Ints", cat("[", items, "]")); }
+    if element == "" { element = "Int"; }
+    let kind = listKind(t,element);
+    if !native(t) { return storeTemp(t,kind,cat("[", items, "]")); }
+    if element != "Int" {
+        var trace = "NULL";
+        if managed(element) { trace = concat("rt_trace_",typename(element)); }
+        var input = "NULL";
+        if size > 0 { input = cat(cat("(",typename(element),"[]){"),items,"}"); }
+        let width = cat("sizeof(",typename(element),"), ");
+        let args = cat(input,", ",cat(digits(size),", ",width));
+        return storeTemp(t,kind,cat("rt_vector(",args,concat(trace,")")));
+    }
     if size == 0 { return storeTemp(t, "Ints", "rt_list(NULL, 0)"); }
     let data = cat("rt_list((Int[]){", items, "}, ");
     return storeTemp(t, "Ints", cat(data, digits(size), ")"));
@@ -888,7 +1002,77 @@ fn suspend(t: Table, job: Expr) -> Expr {
     emit(t,"self->wait = NULL;");
     return result;
 }
+// Integer closures capture immutable snapshots. Restricting the expression
+// to checked arithmetic also makes it safe to run on native worker threads.
+fn closure(t: Table) -> Expr {
+    if lookup(t,"lambda") != "" { error(t,"nested closure"); }
+    let name = identifier(t);
+    requireToken(t,":");
+    requireToken(t,"Int");
+    requireToken(t,"|");
+    let scope = fresh(t);
+    let outer = lookup(t,"scope");
+    put(t,key("parent",scope),outer);
+    put(t,"scope",scope);
+    bind(t,name,"Int","arg",false);
+    put(t,"lambda",scope);
+    put(t,"captures","0");
+    put(t,"captureCount","1");
+    let value = expression(t,1);
+    same(t,"Int",value.kind);
+    put(t,"lambda","");
+    put(t,"scope",outer);
+    let env = lookup(t,"captures");
+    if !native(t) {
+        let code = cat("((env)=>arg=>",value.code,")([");
+        return storeTemp(t,"IntFn",cat(code,env,"])"));
+    }
+    let symbol = concat("lambda_",scope);
+    let head = cat("static Int ",symbol,"(Int arg, const Int *env) { (void)env; return ");
+    declareType(t,cat(head,value.code,"; }"));
+    let args = cat(cat("rt_closure(",symbol,",(Int[]){"),env,"},sizeof(Int)*");
+    return storeTemp(t,"IntFn",cat(args,lookup(t,"captureCount"),")"));
+}
+fn interpolate(t: Table, raw: Str) -> Expr {
+    var i = 1;
+    var start = i;
+    var text = "\"\"";
+    while i < bytes(raw)-1 {
+        if byteAt(raw,i) == 123 {
+            let literal = quoteToken(t,cat("\"",cut(raw,start,i),"\""));
+            text = cat(cat("rt_concat(",text,","),literal,")");
+            i += 1;
+            let nameStart = i;
+            while i < bytes(raw)-1 && byteAt(raw,i) != 125 { i += 1; }
+            if i == bytes(raw)-1 { error(t,"unclosed interpolation"); }
+            let v = variable(t,cut(raw,nameStart,i),lookup(t,"pos"));
+            var part = v.code;
+            if v.kind == "Int" { part = cat("rt_digits(",part,")"); }
+            else if v.kind == "Bool" { part = cat("(",part," ? \"true\" : \"false\")"); }
+            else { same(t,"Str",v.kind); }
+            text = cat(cat("rt_concat(",text,","),part,")");
+            start = i+1;
+        }
+        i += 1;
+    }
+    let end = quoteToken(t,cat("\"",cut(raw,start,i),"\""));
+    return storeTemp(t,"Str",cat(cat("rt_concat(",text,","),end,")"));
+}
 fn atom(t: Table) -> Expr {
+    if lookup(t,"lambda") != "" && !letter(byteAt(peek(t),0)) && !digit(byteAt(peek(t),0)) && peek(t) != "(" && peek(t) != "-" {
+        error(t,"expected integer closure operand");
+    }
+    if accept(t,"|") { return closure(t); }
+    if peek(t) == "f" && byteAt(lookup(t,digits(number(lookup(t,"pos"))+1)),0) == 34 {
+        take(t);
+        return interpolate(t,take(t));
+    }
+    if accept(t,"None") {
+        let k = lookup(t,"hint");
+        if lookup(t,key("optional",k)) == "" { error(t,"None requires Option type"); }
+        if native(t) { return storeTemp(t,k,cat("(",typename(k),"){0}")); }
+        return storeTemp(t,k,"({ok:false})");
+    }
     if accept(t,"await") { return suspend(t,expression(t,7)); }
     if accept(t, "[") { return listLiteral(t); }
     if accept(t, "(") {
@@ -935,7 +1119,16 @@ fn atom(t: Table) -> Expr {
     if byteAt(word, 0) == 34 { return Expr("Str", quoteToken(t, take(t))); }
     let at = lookup(t, "pos");
     var name = identifier(t);
-    if accept(t, "::") { name = cat(name, "::", identifier(t)); }
+    if accept(t, "::") {
+        let owner = name;
+        name = cat(name, "::", identifier(t));
+        if lookup(t,key("enum",owner)) != "" {
+            let tag = lookup(t,key("case",name));
+            if tag == "" { errorAt(t,at,"unknown enum variant"); }
+            if native(t) { return Expr(owner,tag); }
+            return Expr(owner,concat(tag,"n"));
+        }
+    }
     if accept(t, "(") {
         let local = concat(lookup(t, "currentSpace"), name);
         if lookup(t, key("fn", local)) != "" { name = local; }
@@ -970,7 +1163,7 @@ fn combine(t: Table, op: Str, a: Expr, b: Expr) -> Expr {
             if op == "!=" { cmp = "!rt_eq("; }
             return Expr("Bool", cat(cmp, cat(a.code, ", ", b.code), ")"));
         }
-        if !scalarInt(a.kind) && a.kind != "Bool" { error(t, "expected comparable scalars"); }
+        if !scalarInt(a.kind) && a.kind != "Bool" && lookup(t,key("enum",a.kind)) == "" { error(t, "expected comparable scalars"); }
     } else {
         if !scalarInt(a.kind) { error(t, "expected integer operands"); }
     }
@@ -989,11 +1182,13 @@ fn expression(t: Table, minRank: Int) -> Expr {
     var a = atom(t);
     while peek(t) == "." || peek(t) == "[" {
         if accept(t, "[") {
-            same(t, "Ints", a.kind);
+            let elem = lookup(t,key("element",a.kind));
+            if elem == "" { same(t, "Ints", a.kind); }
             let i = expression(t, 1);
             same(t, "Int", i.kind);
             requireToken(t, "]");
-            a = storeTemp(t, "Int", cat("rt_index(", cat(a.code, ", ", i.code), ")"));
+            if elem == "" { a = storeTemp(t, "Int", cat("rt_index(", cat(a.code, ", ", i.code), ")")); }
+            else { a = vectorIndex(t,elem,cat(a.code,", ",i.code)); }
         } else {
             requireToken(t, ".");
             let at = lookup(t, "pos");
@@ -1013,6 +1208,7 @@ fn expression(t: Table, minRank: Int) -> Expr {
     }
     while precedence(peek(t)) >= minRank {
         let op = take(t);
+        if lookup(t,"lambda") != "" && precedence(op) < 5 { error(t,"expected integer arithmetic in closure"); }
         let rank = precedence(op);
         if rank <= 2 {
             same(t, "Bool", a.kind);
@@ -1068,6 +1264,37 @@ fn matchArms(t: Table) -> Bool {
         if accept(t, "_") {
             done = true;
             emit(t, concat(prefix, "{"));
+        } else if lookup(t,key("enum",subject.kind)) != "" {
+            if peek(t) != subject.kind || lookup(t,digits(number(lookup(t,"pos"))+1)) != "::" {
+                error(t,"expected qualified enum variant");
+            }
+            let pattern = atom(t);
+            same(t,subject.kind,pattern.kind);
+            if hasKey(seen,pattern.code) { error(t,"duplicate enum arm"); }
+            put(seen,pattern.code,"yes");
+            var count = 1;
+            if hasKey(seen,"count") { count = number(lookup(seen,"count"))+1; }
+            put(seen,"count",digits(count));
+            done = digits(count) == lookup(t,key("enum",subject.kind));
+            if done { emit(t,concat(prefix,"{")); }
+            else { emit(t,cat(concat(prefix,"if ("),cat(subject.code,"==",pattern.code),") {")); }
+        } else if lookup(t,key("optional",subject.kind)) != "" {
+            let tag = take(t);
+            if tag != "Some" && tag != "None" { error(t,"expected Some or None"); }
+            if hasKey(seen,tag) { error(t,"duplicate Option arm"); }
+            put(seen,tag,"yes");
+            var guard = concat(subject.code,".ok");
+            if tag == "Some" {
+                requireToken(t,"(");
+                let name = identifier(t);
+                requireToken(t,")");
+                let nested = fresh(t);
+                put(t,key("parent",nested),outer);
+                put(t,"scope",nested);
+                bind(t,name,lookup(t,key("optional",subject.kind)),concat(subject.code,".val"),false);
+            } else { guard = concat("!",guard); }
+            if first { emit(t,cat("if (",guard,") {")); }
+            else { emit(t,"else {"); done = true; }
         } else if payload != "" || (parsingTemplate(t) && (peek(t) == "Ok" || peek(t) == "Err")) {
             let tag = take(t);
             if tag != "Ok" && tag != "Err" { error(t, "expected Ok or Err"); }
@@ -1164,7 +1391,9 @@ fn statement(t: Table) -> Bool {
             same(t, k, "Unit");
             returnValue(t,"");
         } else {
+            put(t,"hint",k);
             let v = expression(t, 1);
+            put(t,"hint","");
             if v.kind == "Unit" { error(t, "cannot return a void expression"); }
             same(t, k, v.kind);
             returnValue(t,v.code);
@@ -1178,7 +1407,9 @@ fn statement(t: Table) -> Bool {
         var expected = "";
         if accept(t, ":") { expected = kindOf(t); }
         requireToken(t, "=");
+        put(t,"hint",expected);
         var value = expression(t, 1);
+        put(t,"hint","");
         if accept(t, "?") {
             let result = lookup(t, "return");
             let payload = lookup(t, key("payload", value.kind));
@@ -1335,7 +1566,7 @@ fn compile(file: Str, mode: Str, css: Str) -> Str {
     put(t, "nextToken", "5");
     lex(t, file, readText(file));
     let head = peek(t);
-    if head != "" && head != "async" && head != "fn" && head != "mod" && head != "struct" && head != "interface" && head != "impl" {
+    if head != "" && head != "enum" && head != "async" && head != "fn" && head != "mod" && head != "struct" && head != "interface" && head != "impl" {
         put(t, "0", "fn");
         put(t, "1", "main");
         put(t, "2", "(");

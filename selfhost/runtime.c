@@ -241,6 +241,43 @@ static Ints rt_list(const Int *values, Int n) {
     buf->used = n;
     return (Ints){buf,n};
 }
+// Non-integer lists share a descriptor. Elements are copied by value and
+// the compiler supplies their tracer, including records with managed fields.
+typedef struct {
+    void *data;
+    Int size;
+    size_t width;
+    void (*trace)(void *);
+} Vector;
+static void rt_trace_Vector(void *slot) {
+    Vector *v=slot;
+    if (!rt_mark(v->data) || !v->trace) return;
+    for (Int i=0;i<v->size;i++) v->trace((char *)v->data+i*v->width);
+}
+static Vector rt_vector(const void *data,Int n,size_t width,void (*trace)(void *)) {
+    if (n<0 || (UInt)n>SIZE_MAX/width) rt_fail("list too large");
+    Vector v={n ? rt_alloc(n*width) : NULL,n,width,trace};
+    if (data && n) memcpy(v.data,data,n*width);
+    return v;
+}
+static void *rt_element(Vector v,Int i) {
+    if (i<0 || i>=v.size) rt_fail("index out of bounds");
+    return (char *)v.data+i*v.width;
+}
+static Vector rt_extend(Vector v,const void *item) {
+    Vector next=rt_vector(NULL,v.size+1,v.width,v.trace);
+    if (v.size) memcpy(next.data,v.data,v.size*v.width);
+    memcpy(rt_element(next,v.size),item,v.width);
+    return next;
+}
+typedef struct { Int (*call)(Int,const Int *); Int *env; } IntFn;
+static void rt_trace_IntFn(void *slot) { rt_mark(((IntFn *)slot)->env); }
+static IntFn rt_closure(Int (*call)(Int,const Int *),const Int *captures,size_t size) {
+    Int *env=rt_alloc(size);
+    memcpy(env,captures,size);
+    return (IntFn){call,env};
+}
+static Int rt_apply(IntFn f,Int x) { return f.call(x,f.env); }
 static Int rt_len(Ints xs) { return xs.size; }
 static Int rt_index(Ints xs, Int i) {
     if (i<0 || i>=xs.size) rt_fail("index out of bounds");
