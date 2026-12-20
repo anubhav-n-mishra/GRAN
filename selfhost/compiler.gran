@@ -192,6 +192,8 @@ fn kindOf(t: Table) -> Str {
             if native(t) {
                 let fields = cat("typedef struct { Bool ok; ", typename(payload), " val; Str err; } ");
                 declareType(t, concat(fields, concat(typename(id), ";")));
+                let ok = traceField(payload, "val");
+                tracer(t, id, cat("if (v->ok) { ", ok, "} else { rt_trace_Str(&v->err); }"));
             }
         }
         return id;
@@ -225,6 +227,35 @@ fn declaration(t: Table, k: Str, id: Str) -> Str {
 }
 fn emit(t: Table, line: Str) {
     if !parsingTemplate(t) { pushText(t, concat(line, "\n")); }
+}
+
+// C locals are the roots. Trace their current values, including assignments.
+// Host calls never collect between producing a result and rooting its slot.
+fn managed(k: Str) -> Bool {
+    return k != "Unit" && !scalarInt(k) && !floating(k) && k != "Bool";
+}
+fn traceField(k: Str, field: Str) -> Str {
+    if !managed(k) { return ""; }
+    return cat(cat("rt_trace_", typename(k), "(&v->"), field, "); ");
+}
+fn tracer(t: Table, k: Str, fields: Str) {
+    let name = typename(k);
+    let start = cat("static void rt_trace_", name, "(void *p) { ");
+    declareType(t, cat(cat(start, name, " *v = p; (void)v; "), fields, "}"));
+}
+fn root(t: Table, k: Str, id: Str) {
+    if native(t) && managed(k) {
+        emit(t, cat(cat("rt_root(&", id, ", rt_trace_"), typename(k), ");"));
+    }
+}
+fn saveRoots(t: Table) -> Str {
+    if !native(t) { return ""; }
+    let id = fresh(t);
+    emit(t, cat("size_t ", id, " = rt_checkpoint();"));
+    return id;
+}
+fn restoreRoots(t: Table, id: Str) {
+    if native(t) { emit(t, cat("rt_depth = ", id, ";")); }
 }
 
 // Records require previously declared fields. Enqueue each wrapper on first
@@ -297,6 +328,7 @@ fn record(t: Table) {
     requireToken(t, "{");
     var signature = "";
     var fields = "";
+    var traces = "";
     var names = "";
     var more = true;
     while more && peek(t) != "}" {
@@ -308,6 +340,7 @@ fn record(t: Table) {
         put(t, id, k);
         signature = cat(signature, k, ":");
         fields = cat(fields, declaration(t, k, concat("m_", label)), "; ");
+        if native(t) { traces = concat(traces, traceField(k, concat("m_", label))); }
         if names != "" { names = concat(names, ","); }
         names = cat(names, "m_", label);
         more = accept(t, ",");
@@ -318,6 +351,7 @@ fn record(t: Table) {
     put(t, key("struct", name), "yes");
     if native(t) {
         declareType(t, cat(cat("typedef struct { ", fields, "} R_"), name, ";"));
+        tracer(t, name, traces);
     } else {
         emit(t, cat(cat("function g_", name, "("), names, cat("){return {", names, "};}")));
     }
@@ -551,6 +585,7 @@ fn storeTemp(t: Table, k: Str, code: Str) -> Expr {
     }
     let id = fresh(t);
     emit(t, cat(declaration(t, k, id), " = ", concat(code, ";")));
+    root(t, k, id);
     return Expr(k, id);
 }
 
@@ -840,9 +875,14 @@ fn expression(t: Table, minRank: Int) -> Expr {
             var guard = tmp.code;
             if op == "||" { guard = concat("!", guard); }
             emit(t, cat("if (", guard, ") {"));
+            let mark = saveRoots(t);
             let b = expression(t, rank + 1);
             same(t, "Bool", b.kind);
-            emit(t, cat(tmp.code, " = ", concat(b.code, "; }")));
+            if native(t) {
+                emit(t, cat(tmp.code, " = ", concat(b.code, ";")));
+                restoreRoots(t, mark);
+                emit(t, "}");
+            } else { emit(t, cat(tmp.code, " = ", concat(b.code, "; }"))); }
             a = tmp;
         } else {
             let b = expression(t, rank + 1);
@@ -937,14 +977,27 @@ fn matchArms(t: Table) -> Bool {
     return returns;
 }
 fn statement(t: Table) -> Bool {
-    if accept(t, "match") { return matchArms(t); }
-    if accept(t, "if") { return conditional(t); }
+    var mark = "";
+    if peek(t) != "return" { mark = saveRoots(t); }
+    if accept(t, "match") {
+        let returned = matchArms(t);
+        restoreRoots(t, mark);
+        return returned;
+    }
+    if accept(t, "if") {
+        let returned = conditional(t);
+        restoreRoots(t, mark);
+        return returned;
+    }
     if accept(t, "while") {
         emit(t, "while (true) {");
+        if native(t) { emit(t, "rt_collect();"); }
         let guard = expression(t, 1);
         same(t, "Bool", guard.kind);
+        restoreRoots(t, mark);
         emit(t, cat("if (!(", guard.code, ")) break;"));
         block(t);
+        restoreRoots(t, mark);
         emit(t, "}");
         return false;
     }
@@ -952,11 +1005,13 @@ fn statement(t: Table) -> Bool {
         let k = lookup(t, "return");
         if peek(t) == ";" {
             same(t, k, "Unit");
+            restoreRoots(t, "frame");
             emit(t, "return;");
         } else {
             let v = expression(t, 1);
             if v.kind == "Unit" { error(t, "cannot return a void expression"); }
             same(t, k, v.kind);
+            restoreRoots(t, "frame");
             emit(t, cat("return ", v.code, ";"));
         }
         requireToken(t, ";");
@@ -977,7 +1032,11 @@ fn statement(t: Table) -> Bool {
             } else {
                 if payload == "" || lookup(t, key("payload", result)) == "" { error(t, "? needs a Result value and return type"); }
                 let failure = variant(t, result, false, concat(value.code, ".err"));
-                emit(t, cat(cat("if (!", value.code, ".ok) return "), failure, ";"));
+                if native(t) {
+                    emit(t, cat("if (!", value.code, ".ok) {"));
+                    restoreRoots(t, "frame");
+                    emit(t, cat("return ", failure, "; }"));
+                } else { emit(t, cat(cat("if (!", value.code, ".ok) return "), failure, ";")); }
                 value = Expr(payload, concat(value.code, ".val"));
             }
         }
@@ -985,6 +1044,8 @@ fn statement(t: Table) -> Bool {
         let id = fresh(t);
         bind(t, name, value.kind, id, mutable);
         emit(t, cat(declaration(t, value.kind, id), " = ", concat(value.code, ";")));
+        restoreRoots(t, mark);
+        root(t, value.kind, id);
     } else {
         let next = lookup(t, digits(number(lookup(t, "pos")) + 1));
         if next == "=" || next == "+=" || next == "-=" || next == "*=" {
@@ -999,6 +1060,7 @@ fn statement(t: Table) -> Bool {
         } else {
             expression(t, 1);
         }
+        restoreRoots(t, mark);
     }
     requireToken(t, ";");
     return false;
@@ -1037,14 +1099,19 @@ fn body(t: Table, name: Str) {
     put(t, "scope", fresh(t));
     var i = 0;
     let prefix = key("param", name);
+    emit(t, concat(lookup(t, key("header", name)), " {"));
+    if native(t) { emit(t, "size_t frame = rt_depth;"); }
     while lookup(t, key(prefix, digits(i))) != "" {
         let a = lookup(t, key(prefix, digits(i)));
-        bind(t, a, lookup(t, key(key("parameter", name), a)), concat("p_", a), false);
+        let kind = parameterKind(t, name, i);
+        bind(t, a, kind, concat("p_", a), false);
+        root(t, kind, concat("p_", a));
         i += 1;
     }
-    emit(t, concat(lookup(t, key("header", name)), " {"));
+    if native(t) { emit(t, "rt_collect();"); }
     let returned = block(t);
     if k != "Unit" && !returned { error(t, concat("missing return in ", name)); }
+    if !returned { restoreRoots(t, "frame"); }
     emit(t, "}");
     put(t, "parsingTemplate", "");
 }

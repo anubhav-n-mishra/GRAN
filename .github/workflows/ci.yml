@@ -23,6 +23,8 @@ jobs:
           node tests/portable.cjs
           target/portable/gran build --web examples/relay/main.gran --css examples/relay/style.css -o target/relay.html
           target/portable/gran build --web examples/core_daymark.gran --css examples/core_daymark.css -o target/daymark.html
+      - name: Check native memory budgets and sanitizer builds
+        run: node tests/memory.cjs --sanitize
       - name: Exercise the apps built by the native GRAN compiler
         run: |
           npm install --prefix target/browser-test --ignore-scripts playwright-core@1.66.1

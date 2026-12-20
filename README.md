@@ -17,6 +17,8 @@ The checkout's `gran.cmd` and `gran.sh` select this compiler. For existing Cargo
 
 [Phase 12](docs/selfhost.md#phase-12-correctness-checks) covers eight audit regressions, including native records with result fields, interface checking, generics, float literals and Relay saves across tabs. Rebuild existing HTML apps to use the updated runtime.
 
+[Phase 13](docs/selfhost.md#phase-13-native-memory-management) adds automatic memory reclamation to self-hosted native builds. Lists can now grow without copying every previous element on every append. Rebuild existing native programs to pick up these changes.
+
 ## GRAN 0.4.1 preview · Rust backend
 
 [Compatibility and release checks](docs/stability.md) · [Portfolio case study](docs/portfolio.md) · [Developer trial](docs/trial.md)

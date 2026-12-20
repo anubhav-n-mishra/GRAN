@@ -57,6 +57,36 @@ Once built, the native compiler can compile itself and produce C, executables an
 
 After a deliberate compiler or host change use `node scripts/bootstrap.mjs --refresh` to replace the seed after convergence. Re-run without --refresh and review the diff. Make language changes in compatible steps so the previous seed can parse the new compiler. The JS-only option omits native verification.
 
+## Phase 13 native memory management
+
+Rebuild native programs and regenerate saved C files with this compiler. The generated code now tells the bundled C runtime where to find live values. Keep the generated code and its runtime together. Existing binaries keep their old allocation behavior.
+
+### Values and aliases
+
+- Assignment of a table shares the same mutable dictionary and text builder. Overwriting a key releases the table's reference to the old string. Any other reference keeps that string valid.
+- `finish(t)` returns an immutable snapshot. Repeated calls can share storage until the next `pushText`, which copies the text before extending it. For large outputs, take a snapshot after the last write.
+- A list has a fixed length. Appending to the longest version can use spare space at the end of its buffer. A growing list doubles capacity when full. Appending to an older prefix copies that prefix so existing elements never change. Repeated branching can still be expensive.
+- Records and results keep their live fields reachable. Returning a value, matching it or propagating an error with `?` preserves those references.
+
+For example, both branches below start with the same element. The last line prints 1 because appending leaves the original length unchanged.
+
+~~~gran
+let prefix = append([], 7);
+let first = append(prefix, 8);
+let second = append(prefix, 9);
+print(first[1]);
+print(second[1]);
+print(len(prefix));
+~~~
+
+### Collector and limits
+
+The single-threaded runtime uses a non-moving mark-and-sweep collector. Generated C registers the addresses of managed local variables, parameters and temporaries. It discards temporary roots after the statement and restores the caller's roots on return. Collection can run at function entry, loop boundaries and statement checkpoints. Allocation inside a host primitive never triggers a collection.
+
+The first threshold is 64 KiB of tracked allocations. After a sweep, the next threshold is the live byte count plus the larger of 64 KiB or a quarter of that count. The runtime releases remaining blocks at process exit. A large live table, an active expression or an allocator that retains freed pages can still raise resident memory. Collection pauses the program. These checks establish no guarantees about maximum memory or pause time.
+
+After bootstrapping, run `node tests/portable.cjs` for the [alias and lifetime cases](../tests/memory.gran). From a full Linux checkout, run `node tests/memory.cjs --sanitize` to measure peak memory and run AddressSanitizer and UndefinedBehaviorSanitizer. Omit `--sanitize` for the memory measurements alone. The portable kit includes the alias tests. The Linux measurement harness runs in repository CI.
+
 ## Phase 12 correctness checks
 
 The portable compilers now agree on these cases. Rebuild existing HTML files to pick up the browser change. Saved boards keep their existing storage keys and format.
@@ -83,7 +113,7 @@ Run [the portable tests](../tests/portable.cjs) after bootstrapping. The full su
 - Result<T, String> return types, Ok and Err in result-returning functions, match arms and ? in local bindings. Nested results and generic result payloads are outside this profile.
 - The compiler owns tokenization, parsing, name resolution, checking, specialization, statement ordering and emission. [C](../selfhost/runtime.c) and [JavaScript](../selfhost/values.js) provide primitive operations. [Node](../selfhost/node.js) handles host files and child processes. [Browser bindings](../granlang/browser.js) handle DOM updates and local storage.
 
-Use trusted programs and stylesheets. This is a local tool, not an isolation boundary. The native host retains allocated values until process exit. Avoid long-running allocation-heavy native workloads. Browser and Node use garbage collection. Source diagnostics use file names, one-based lines and UTF-8 byte columns. Generated code does not provide source maps. The stylesheet is inserted verbatim.
+Use trusted programs and stylesheets. This local tool provides no isolation. Native applications use the Phase 13 collector. Browser and Node applications use their JavaScript engine's collector. Source diagnostics use file names, one-based lines and UTF-8 byte columns. Generated code does not provide source maps. The stylesheet is inserted verbatim.
 
 ## Compatibility and verification
 

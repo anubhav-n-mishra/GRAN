@@ -1,8 +1,30 @@
 # GRAN verification record
 
+## Phase 13 local memory checks
+
+On Linux x86-64 under WSL, the original audit ran fresh native programs that replaced one dictionary key with `digits(i)`. The table shows resident memory in KiB from `/proc/self/status` at the end of the loop. Each cell is one run. Operating system and allocator differences can change the absolute numbers.
+
+| Overwrites | Phase 12 at `4868d23` | Phase 13 |
+|---:|---:|---:|
+| 0 | 604 | 596 |
+| 100,000 | 3,908 | 556 |
+| 500,000 | 17,384 | 592 |
+
+The separate [memory suite](../tests/memory.cjs) uses an uninstrumented executable per workload and a fresh process per sample. It compares peak resident memory (`VmHWM`) with the zero-iteration peak. Runs at 4,096 iterations have a 4 MiB early cutoff. At 100,000 and 500,000 iterations the following growth budgets apply.
+
+| Workload | Baseline peak | Peak after 500,000 iterations | Growth budget |
+|---|---:|---:|---:|
+| Replace one dictionary value | 656 KiB | 740 KiB | 2 MiB |
+| Reset the list every 128 appends | 616 KiB | 620 KiB | 2 MiB |
+| Retain all 500,000 integers | 612 KiB | 4,736 KiB | 24 MiB |
+
+A separate run combined five million overwrites with a 128-element list reset under a 32 MiB virtual memory limit. It preserved the original string alias and the final table and list values. Peak RSS was 660 KiB. When compiling the same Phase 13 compiler source to JS, the Phase 12 native compiler peaked at 8,652 KiB and the Phase 13 build at 7,044 KiB according to `/usr/bin/time -v`. Both reproduced the seed exactly.
+
+Run `node scripts/bootstrap.mjs`, `node tests/portable.cjs` and `node tests/memory.cjs --sanitize` from the checkout on Linux with GCC and sanitizer libraries. The sanitizer builds run separately from the memory probes. The [lifetime fixture](../tests/memory.gran) matched JavaScript with collection forced at each checkpoint. The instrumented native compiler reproduced the JS seed. Neither AddressSanitizer nor UndefinedBehaviorSanitizer reported an error in these runs. The budgets cover these fixtures only. Future work includes pause-time measurements and longer service workloads.
+
 ## Phase 12 local checks
 
-The audit snapshot at `cffe982` failed eight functional checks. Both controls passed. After the fixes, both controls and all eight [regression cases](selfhost.md#phase-12-correctness-checks) passed. The separate allocation-growth observation remains open. Native values can live until process exit.
+The audit snapshot at `cffe982` failed eight functional checks. Both controls passed. After the fixes, both controls and all eight [regression cases](selfhost.md#phase-12-correctness-checks) passed. Phase 13 addresses the separate allocation-growth observation above.
 
 | Scope | Verification |
 |---|---|

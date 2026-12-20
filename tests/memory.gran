@@ -1,0 +1,80 @@
+// Values escaping a function can outlive the source table or list.
+struct Snapshot { name: Str, values: List<Int>, table: Table }
+struct Envelope { item: Result<Snapshot, String> }
+
+fn create(n: Int) -> Result<Snapshot, String> {
+    if n < 0 { return Err(concat("error", digits(n))); }
+    let t = dictionary();
+    put(t, digits(7), concat("stored", digits(n)));
+    return Ok(Snapshot(concat("item", digits(n)), append([1], n), t));
+}
+
+fn checked(n: Int) -> Result<Snapshot, String> {
+    let item = create(n)?;
+    return Ok(item);
+}
+
+fn recurse(x: Str, depth: Int) -> Str {
+    if depth == 0 { return x; }
+    return concat(digits(depth), recurse(x, depth - 1));
+}
+
+fn churn(n: Int) -> Str {
+    var i = 0;
+    var value = "";
+    while i < n {
+        let scratch = dictionary();
+        pushText(scratch, digits(i));
+        value = finish(scratch);
+        if bytes(value) != bytes(digits(i)) { fail("stale string length"); }
+        i += 1;
+    }
+    return value;
+}
+
+fn main() {
+    let t = dictionary();
+    let alias = t;
+    put(t, "x", concat("old", digits(1)));
+    let before = lookup(alias, "x");
+    put(alias, "x", concat("new", digits(2)));
+    pushText(t, before);
+    let frozen = finish(alias);
+    pushText(alias, frozen);
+    let saved = Envelope(checked(42));
+    let failure = Envelope(checked(-3));
+    var list = append([], 7);
+    let prefix = list;
+    list = append(list, 8);
+    let fork = append(prefix, 9);
+    var j = 0;
+    while j < 512 && bytes(digits(j)) > 0 {
+        put(t, digits(j), digits(j + 1));
+        list = append(list, j);
+        j += 1;
+    }
+    print(concat(concat("kept", digits(5)), churn(2048)));
+    print(before);
+    print(lookup(t, "x"));
+    print(frozen);
+    print(finish(t));
+    print(lookup(alias, "400"));
+    print(len(prefix));
+    print(list[1]);
+    print(fork[1]);
+    print(list[513]);
+    match saved.item {
+        Ok(item) => {
+            print(item.name);
+            print(item.values[1]);
+            print(lookup(item.table, "7"));
+        },
+        Err(e) => { fail(e); }
+    }
+    match failure.item {
+        Ok(item) => { fail(item.name); },
+        Err(e) => { print(e); }
+    }
+    if false || bytes(churn(4)) == 1 { print(recurse(digits(0), 3)); }
+    print(churn(3));
+}

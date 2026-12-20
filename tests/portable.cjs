@@ -45,6 +45,8 @@ try {
     const example = name => readFileSync(join(root,"examples",name+".gran"),"utf8");
     check(example("core_trace"),"14\n");
     check(example("core_shapes"),"10\n1.75\ndone\n");
+    check(readFileSync(join(root,"tests","memory.gran"),"utf8"),
+        "kept52047\nold1\nnew2\nold1\nold1old1\n401\n1\n8\n9\n511\nitem42\n42\nstored42\nerror-3\n3210\n2\n");
     writeFileSync(join(dir,"core_rates.gran"),example("core_rates"));
     check(example("core_results"),"25\nunder half\ncount must be nonzero\n");
     check("fn id<T>(v:T)->T {return v;} fn main(){print(id(2.5e1f32)); print(id(false));}", "25\nfalse\n");
@@ -80,6 +82,7 @@ try {
     check("print(9223372036854775807+1);","",/Int overflow/);
     check("print(1/0);","",/division by zero/);
     check("print([1,2][-1]);","",/index out of bounds/);
+    check("let xs=append([],1);let longer=append(xs,2);print(xs[1]);","",/index out of bounds/);
     for(const driver of drivers) {
         const dest = join(dir, "last-good.cjs");
         writeFileSync(dest,"previous");
