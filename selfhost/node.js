@@ -32,7 +32,8 @@ function rt_linkNative(dest, code) {
     const dir = fs.mkdtempSync(path.join(path.dirname(path.resolve(dest)), ".gran-link-"));
     const out = path.join(dir, process.platform === "win32" ? "program.exe" : "program");
     try {
-        const run = spawnSync(process.env.CC || "gcc", ["-x","c","-std=c11","-O2","-o",out,"-"],
+        const libs = process.platform === "win32" && code.startsWith("#define GRAN_SERVER 1\n") ? ["-lws2_32"] : [];
+        const run = spawnSync(process.env.CC || "gcc", ["-x","c","-std=c11","-O2","-o",out,"-",...libs],
             {input: code, stdio:["pipe","inherit","inherit"]});
         if (run.error) throw run.error;
         if (run.status !== 0) rt_fail("native build failed");

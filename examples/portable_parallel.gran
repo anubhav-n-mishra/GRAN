@@ -1,0 +1,15 @@
+// Start both operations before waiting. Each job is consumed exactly once.
+fn fetch(base: Str) -> Result<Bool,String> {
+    let health = network::get(concat(base,"/health"))?;
+    let tasks = network::get(concat(base,"/tasks"))?;
+    let check = network::wait(health)?;
+    let items = network::wait(tasks)?;
+    print(http::status(check));
+    print(http::body(items));
+    return Ok(true);
+}
+fn main() {
+    var base = argument(1);
+    if base == "" { base = "http://127.0.0.1:8080"; }
+    match fetch(base) { Ok(ok)=>{}, Err(message)=>{fail(message);} }
+}

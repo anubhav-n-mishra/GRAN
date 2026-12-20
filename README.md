@@ -13,13 +13,21 @@ node selfhost/seed.cjs build --web examples/relay/main.gran --css examples/relay
 
 Open Relay.html to try a local project board. To verify native self-compilation, run both scripts again without `--js-only`. Run `node scripts/bundle.mjs` to assemble a portable kit in a new `dist/GRAN-portable` directory. The [self-hosting guide](docs/selfhost.md) explains the bootstrap, language subset, runtime requirements and migration limits.
 
-The checkout's `gran.cmd` and `gran.sh` select this compiler. For existing Cargo projects, WASI, services, Tk and editor diagnostics use the installed 0.4.1 preview below. There is no automatic fallback.
+The checkout's `gran.cmd` and `gran.sh` select this compiler. For existing Cargo projects, WASI, Tokio services, Tk and editor diagnostics use the installed 0.4.1 preview below. There is no automatic fallback.
 
 [Phase 12](docs/selfhost.md#phase-12-correctness-checks) covers eight audit regressions, including native records with result fields, interface checking, generics, float literals and Relay saves across tabs. Rebuild existing HTML apps to use the updated runtime.
 
 [Phase 13](docs/selfhost.md#phase-13-native-memory-management) adds automatic memory reclamation to self-hosted native builds. Lists can now grow without copying every previous element on every append. Rebuild existing native programs to pick up these changes.
 
 [Phase 14](docs/portable-library.md) brings text, numbers, collections, algorithms, graphs, files, console I/O, JSON, CSV and an HTTP client to the self-hosted compiler. Try `node selfhost/seed.cjs run examples/portable_data.gran` offline. Only HTTP requests require the curl executable.
+
+[Phase 15](docs/portable-services.md) adds a loopback HTTP server, concurrent HTTP requests, SQLite transactions and streaming file I/O. Try the [persistent tasks API](examples/portable_tasks.gran) with Node 24 or later.
+
+~~~sh
+node selfhost/seed.cjs run examples/portable_tasks.gran
+~~~
+
+Open [the task list](http://127.0.0.1:8080/tasks) or run `node selfhost/seed.cjs run examples/portable_parallel.gran` in another terminal. Stop the server with Ctrl+C. The [native build instructions](docs/portable-services.md) produce standalone executables with GCC and system SQLite.
 
 ## GRAN 0.4.1 preview · Rust backend
 

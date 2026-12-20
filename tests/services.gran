@@ -1,0 +1,108 @@
+fn require(ok: Bool, label: Str) { if !ok { fail(label); } }
+fn storage() -> Result<Bool,String> {
+    let db = sqlite::open(":memory:")?;
+    let init = sqlite::exec(db,"CREATE TABLE docs(id INTEGER PRIMARY KEY, name TEXT, note TEXT)",dictionary())?;
+    let p = dictionary();
+    sqlite::integer(p,9223372036854775807);
+    sqlite::text(p,"O'Brien ? 🍵");
+    sqlite::null(p);
+    let transaction = sqlite::begin(db)?;
+    let n = sqlite::exec(db,"INSERT INTO docs VALUES(?,?,?)",p)?;
+    require(n == 1,"insert");
+    let undone = sqlite::rollback(db)?;
+    let empty = sqlite::query(db,"SELECT * FROM docs",dictionary())?;
+    require(sqlite::rows(empty) == 0,"rollback");
+    let again = sqlite::begin(db)?;
+    let inserted = sqlite::exec(db,"INSERT INTO docs VALUES(?,?,?)",p)?;
+    let saved = sqlite::commit(db)?;
+    let rows = sqlite::query(db,"SELECT id,name,note,'?' AS literal FROM docs",dictionary())?;
+    require(sqlite::rows(rows) == 1 && sqlite::is_null(rows,0,"note"),"null");
+    require(sqlite::get(rows,0,"name") == "O'Brien ? 🍵","bound text");
+    require(sqlite::get(rows,0,"id") == "9223372036854775807","exact integer");
+    match sqlite::query(db,"SELECT ?",dictionary()) { Ok(r)=>{fail("parameter count");},Err(e)=>{} }
+    match sqlite::exec(db,"DELETE FROM docs; DELETE FROM docs",dictionary()) { Ok(r)=>{fail("multi statement");},Err(e)=>{} }
+    match sqlite::exec(db,"INSERT INTO docs VALUES(?,?,?)",p) { Ok(r)=>{fail("constraint");},Err(e)=>{} }
+    match sqlite::query(db,"SELECT 1 AS n,2 AS n",dictionary()) { Ok(r)=>{fail("ambiguous column");},Err(e)=>{} }
+    match sqlite::query(db,"SELECT x'0102'",dictionary()) { Ok(r)=>{fail("blob");},Err(e)=>{} }
+    let one = dictionary();
+    sqlite::integer(one,7);
+    match sqlite::query(db,"SELECT ?1",one) { Ok(r)=>{fail("numbered binding");},Err(e)=>{} }
+    let closed = sqlite::close(db)?;
+    match sqlite::query(db,"SELECT 1",dictionary()) { Ok(r)=>{fail("closed database");},Err(e)=>{} }
+    return Ok(true);
+}
+fn stream() -> Result<Bool,String> {
+    let out = streams::open("chunks.bin","w")?;
+    let text = streams::write_text(out,"café\r\n\n")?;
+    let binary = streams::write(out,[0,255,128,42])?;
+    match streams::write(out,[2,256]) { Ok(ok)=>{fail("byte");},Err(e)=>{} }
+    let done = streams::close(out)?;
+    let input = streams::open("chunks.bin","r")?;
+    match streams::read(out,2) { Ok(xs)=>{fail("stale stream");},Err(e)=>{} }
+    match streams::read(input,0) { Ok(xs)=>{fail("bad chunk size");},Err(e)=>{} }
+    let first = streams::line(input)?;
+    let second = streams::line(input)?;
+    require(first == "café\r\n" && second == "\n","line endings");
+    let xs = streams::read(input,2)?;
+    let ys = streams::read(input,64)?;
+    let eof = streams::read(input,1)?;
+    require(xs[0] == 0 && xs[1] == 255 && len(ys) == 2 && ys[1] == 42 && len(eof) == 0,"chunk contents");
+    let closed = streams::close(input)?;
+    let lines = streams::open("lines.txt","r")?;
+    match streams::line(lines) { Ok(s)=>{fail("oversized line");},Err(e)=>{} }
+    let tail = streams::line(lines)?;
+    let last = streams::line(lines)?;
+    let end = streams::line(lines)?;
+    require(tail == "\n" && bytes(last) == 65536 && end == "","line boundary");
+    let finished = streams::close(lines)?;
+    let source = streams::open("source.bin","r")?;
+    let sink = streams::open("copy.bin","w")?;
+    var more = true;
+    while more {
+        let part = streams::read(source,32768)?;
+        if len(part) == 0 { more = false; }
+        else { let wrote = streams::write(sink,part)?; }
+    }
+    let a = streams::close(source)?;
+    let b = streams::close(sink)?;
+    return Ok(true);
+}
+fn asyncTest(url: Str) -> Result<Bool,String> {
+    let pending = network::get(concat(url,"/pending"))?;
+    let initial = network::poll(pending)?;
+    require(!network::ready(initial),"early result");
+    let posted = network::post(concat(url,"/release"),"hello 🍵")?;
+    let a = network::wait(pending)?;
+    require(http::body(a) == "released","concurrency");
+    var complete = false;
+    while !complete {
+        let b = network::poll(posted)?;
+        if network::ready(b) {
+            require(http::status(b) == 201 && http::body(b) == "hello 🍵","post");
+            complete = true;
+        } else { network::sleep(5); }
+    }
+    let slow = network::get(concat(url,"/wait"))?;
+    let cancelled = network::cancel(slow)?;
+    match network::wait(slow) { Ok(r)=>{fail("cancelled job");},Err(e)=>{} }
+    match network::poll(posted) { Ok(r)=>{fail("consumed job");},Err(e)=>{} }
+    let timeout = network::start("GET",concat(url,"/wait"),"",1)?;
+    match network::wait(timeout) { Ok(r)=>{fail("timeout");},Err(e)=>{} }
+    match network::get("file:///test") { Ok(r)=>{fail("unsupported scheme");},Err(e)=>{} }
+    return Ok(true);
+}
+fn test() -> Result<Bool,String> {
+    let s = stream()?;
+    let db = storage()?;
+    let client = asyncTest(argument(1))?;
+    let bound = server::listen(0)?;
+    let idle = server::poll(1)?;
+    require(!server::ready(idle),"idle");
+    match server::listen(0) { Ok(port)=>{fail("duplicate listener");},Err(e)=>{} }
+    server::stop();
+    match server::poll(1) { Ok(r)=>{fail("stopped listener");},Err(e)=>{} }
+    return Ok(true);
+}
+fn main() {
+    match test() { Ok(ok)=>{print("passed");},Err(e)=>{fail(e);} }
+}

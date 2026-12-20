@@ -1,0 +1,125 @@
+// Loopback task API. Arguments: port, database path, optional access log.
+fn task(rows: Table, i: Int) -> Str {
+    let id = sqlite::get(rows,i,"id");
+    let title = json::quote(sqlite::get(rows,i,"title"));
+    return concat(concat("{\"id\":",id),concat(",\"title\":",concat(title,"}")));
+}
+fn problem(req: Table, code: Int, reason: Str) -> Result<Bool,String> {
+    return server::json(req,code,concat("{\"error\":",concat(json::quote(reason),"}")));
+}
+fn titleOf(doc: Table) -> Str {
+    let id = json::get(doc,0,"title");
+    if json::size(doc,0) != 1 || json::kind(doc,id) != "string" { return ""; }
+    return strings::trim(json::value(doc,id));
+}
+fn route(db: Int, req: Table) -> Result<Bool,String> {
+    let path = server::path(req);
+    let method = server::method(req);
+    if path == "/health" && method == "GET" { return server::json(req,200,"{\"ok\":true}"); }
+    let args = dictionary();
+    var id = 0;
+    if path == "/tasks" {
+        if method == "GET" {
+            let rows = sqlite::query(db,"SELECT id,title FROM tasks ORDER BY id DESC LIMIT 100",args)?;
+            let out = dictionary();
+            pushText(out,"[");
+            var i = 0;
+            while i < sqlite::rows(rows) {
+                if i > 0 { pushText(out,","); }
+                pushText(out,task(rows,i));
+                i += 1;
+            }
+            pushText(out,"]");
+            return server::json(req,200,finish(out));
+        }
+        if method != "POST" { return problem(req,405,"use GET or POST"); }
+    } else if strings::matches(path,0,"/tasks/") {
+        let part = cut(path,7,bytes(path));
+        if !integerLiteral(part) || part == "0" { return problem(req,400,"invalid task ID"); }
+        id = number(part);
+        if method == "DELETE" {
+            sqlite::integer(args,id);
+            let changed = sqlite::exec(db,"DELETE FROM tasks WHERE id=?",args)?;
+            if changed == 0 { return problem(req,404,"missing task"); }
+            return server::text(req,204,"");
+        }
+        if method == "GET" {
+            sqlite::integer(args,id);
+            let rows = sqlite::query(db,"SELECT id,title FROM tasks WHERE id=?",args)?;
+            if sqlite::rows(rows) == 0 { return problem(req,404,"missing task"); }
+            return server::json(req,200,task(rows,0));
+        }
+        if method != "PUT" { return problem(req,405,"use GET, PUT or DELETE"); }
+    } else { return problem(req,404,"unknown route"); }
+    let types = strings::split(server::content_type(req),";");
+    if strings::lower(strings::trim(strings::get(types,0))) != "application/json" {
+        return problem(req,415,"expected application/json");
+    }
+    var title = "";
+    match json::parse(server::body(req)) {
+        Ok(doc) => { title = titleOf(doc); },
+        Err(reason) => { return problem(req,400,reason); }
+    }
+    if title == "" || strings::length(title) > 120 { return problem(req,422,"expected one title of 1 to 120 characters"); }
+    sqlite::text(args,title);
+    var code = 201;
+    if id == 0 {
+        let inserted = sqlite::exec(db,"INSERT INTO tasks(title) VALUES(?)",args)?;
+        let result = sqlite::query(db,"SELECT last_insert_rowid() AS id",dictionary())?;
+        id = number(sqlite::get(result,0,"id"));
+    } else {
+        sqlite::integer(args,id);
+        let changed = sqlite::exec(db,"UPDATE tasks SET title=? WHERE id=?",args)?;
+        if changed == 0 { return problem(req,404,"missing task"); }
+        code = 200;
+    }
+    return server::json(req,code,concat(concat("{\"id\":",digits(id)),concat(",\"title\":",concat(json::quote(title),"}"))));
+}
+fn logRequest(log: Int, req: Table) -> Result<Bool,String> {
+    let written = streams::write_text(log,concat(server::method(req),"\n"))?;
+    return streams::flush(log);
+}
+fn serve(port: Int, db: Int, log: Int) -> Result<Bool,String> {
+    let schema = sqlite::exec(db,"CREATE TABLE IF NOT EXISTS tasks(id INTEGER PRIMARY KEY, title TEXT NOT NULL)",dictionary())?;
+    let bound = server::listen(port)?;
+    print(concat("Listening on http://127.0.0.1:",digits(bound)));
+    while true {
+        let req = server::poll(500)?;
+        if server::ready(req) {
+            if log > 0 {
+                match logRequest(log,req) { Ok(ok)=>{}, Err(msg)=>{ console::error(msg); } }
+            }
+            match route(db,req) {
+                Ok(sent) => {},
+                Err(message) => {
+                    console::error(message);
+                    problem(req,500,"internal error");
+                }
+            }
+        }
+    }
+    return Ok(true);
+}
+fn start() -> Result<Bool,String> {
+    var port = 8080;
+    if argument(1) != "" {
+        let requested = numbers::integer(argument(1))?;
+        port = requested;
+    }
+    var path = argument(2);
+    if path == "" { path = "portable-tasks.sqlite3"; }
+    let db = sqlite::open(path)?;
+    var log = 0;
+    if argument(3) != "" {
+        let file = streams::open(argument(3),"a")?;
+        log = file;
+    }
+    let result = serve(port,db,log);
+    server::stop();
+    if log > 0 { streams::close(log); }
+    sqlite::close(db);
+    return result;
+}
+fn main() {
+    match start() { Ok(ok)=>{}, Err(message)=>{ fail(message); } }
+}

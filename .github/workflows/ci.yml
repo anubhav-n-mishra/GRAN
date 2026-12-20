@@ -25,7 +25,9 @@ jobs:
           target/portable/gran build --web examples/core_daymark.gran --css examples/core_daymark.css -o target/daymark.html
           target/portable/gran build --web examples/portable_web.gran -o target/data.html
       - name: Test the portable library and local HTTP exchanges
-        run: node tests/standard.cjs
+        run: |
+          node tests/standard.cjs
+          node tests/services.cjs
       - name: Check native memory budgets and sanitizer builds
         run: node tests/memory.cjs --sanitize
       - name: Exercise the apps built by the native GRAN compiler

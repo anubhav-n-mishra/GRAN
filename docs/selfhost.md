@@ -57,9 +57,13 @@ Once built, the native compiler can compile itself and produce C, executables an
 
 After a deliberate compiler or host change use `node scripts/bootstrap.mjs --refresh` to replace the seed after convergence. Re-run without --refresh and review the diff. Make language changes in compatible steps so the previous seed can parse the new compiler. The JS-only option omits native verification.
 
+## Phase 15 portable services
+
+Use [the services guide](portable-services.md) to build and test a persistent HTTP API and a concurrent client with the self-hosted compiler. The new `server`, `network`, `sqlite` and `streams` modules run on native and Node targets. Use Node 24+ for the SQLite examples. Browser builds reject these host modules during checking.
+
 ## Phase 14 portable library
 
-The [portable library guide](portable-library.md) covers all eleven bundled modules, target requirements and working examples. Run `node selfhost/seed.cjs run examples/portable_data.gran` to turn JSON into CSV. File and console calls work on Node and native targets. HTTP and HTTPS requests additionally use curl. Browser builds support the data and calculation modules.
+The [portable library guide](portable-library.md) covers the original eleven modules, target requirements and working examples. Run `node selfhost/seed.cjs run examples/portable_data.gran` to turn JSON into CSV. File and console calls work on Node and native targets. Synchronous HTTP and HTTPS requests use curl. Browser builds support the data and calculation modules.
 
 ## Phase 13 native memory management
 

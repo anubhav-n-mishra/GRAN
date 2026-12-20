@@ -1,0 +1,41 @@
+// Bind positional parameters separately from SQL. Tables hold only text.
+fn open(path: Str) -> Result<Int,String> {
+    let r = hostDatabase("open",0,path,dictionary());
+    if hasKey(r,"error") { return Err(lookup(r,"error")); }
+    return Ok(number(lookup(r,"id")));
+}
+fn bind(params: Table, tag: Str, value: Str) {
+    var n = 0;
+    if hasKey(params,"count") { n = number(lookup(params,"count")); }
+    put(params,digits(n),value);
+    put(params,concat("type",digits(n)),tag);
+    put(params,"count",digits(n+1));
+}
+fn text(params: Table, value: Str) { bind(params,"text",value); }
+fn integer(params: Table, value: Int) { bind(params,"int",digits(value)); }
+fn null(params: Table) { bind(params,"null",""); }
+fn query(db: Int, sql: Str, params: Table) -> Result<Table,String> {
+    let r = hostDatabase("query",db,sql,params);
+    if hasKey(r,"error") { return Err(lookup(r,"error")); }
+    return Ok(r);
+}
+fn exec(db: Int, sql: Str, params: Table) -> Result<Int,String> {
+    let r = hostDatabase("exec",db,sql,params);
+    if hasKey(r,"error") { return Err(lookup(r,"error")); }
+    return Ok(number(lookup(r,"changes")));
+}
+fn rows(result: Table) -> Int { return number(lookup(result,"rows")); }
+fn get(result: Table, row: Int, name: Str) -> Str {
+    return lookup(result,concat(concat(digits(row),":"),name));
+}
+fn is_null(result: Table, row: Int, name: Str) -> Bool {
+    return hasKey(result,concat(concat("null",digits(row)),concat(":",name)));
+}
+fn begin(db: Int) -> Result<Int,String> { return exec(db,"BEGIN IMMEDIATE",dictionary()); }
+fn commit(db: Int) -> Result<Int,String> { return exec(db,"COMMIT",dictionary()); }
+fn rollback(db: Int) -> Result<Int,String> { return exec(db,"ROLLBACK",dictionary()); }
+fn close(db: Int) -> Result<Bool,String> {
+    let r = hostDatabase("close",db,"",dictionary());
+    if hasKey(r,"error") { return Err(lookup(r,"error")); }
+    return Ok(true);
+}

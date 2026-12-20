@@ -1,5 +1,7 @@
 # Build a REST API with GRAN
 
+This guide covers the Rust-backed preview. For the self-hosted compiler, follow [portable services](portable-services.md). Its example uses a polling loop and bound SQLite parameters.
+
 The [tasks service](../examples/tasks/main.gran) uses the native application compiler, Tokio and SQLite. Route parameters also work with the WASI web adapter. Core 3 is a separate experimental compiler profile.
 
 ## Start locally

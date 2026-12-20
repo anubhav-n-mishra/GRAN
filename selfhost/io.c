@@ -158,35 +158,60 @@ static FILE *rt_tempStream(void) {
     if (!f) DeleteFileW(file);
     return f;
 }
-static Bool rt_transfer(FILE *in, FILE *out, char **args) {
+typedef intptr_t Transfer;
+static Transfer rt_startTransfer(FILE *in, FILE *out, char **args) {
     int savedIn = _dup(0), savedOut = _dup(1);
-    Bool ok = false;
+    Transfer job = -1;
     if (savedIn>=0 && savedOut>=0) {
         fflush(stdout);
         if (!_dup2(_fileno(in),0) && !_dup2(_fileno(out),1))
-            ok = _spawnvp(_P_WAIT,args[0],(const char *const *)args) == 0;
+            job = _spawnvp(_P_NOWAIT,args[0],(const char *const *)args);
         if (_dup2(savedIn,0) || _dup2(savedOut,1)) rt_fail("cannot restore streams");
     }
     if (savedIn>=0) _close(savedIn);
     if (savedOut>=0) _close(savedOut);
-    return ok;
+    return job;
+}
+static int rt_endTransfer(Transfer job, int mode) {
+    HANDLE h=(HANDLE)job;
+    if (mode==2) TerminateProcess(h,1);
+    DWORD code=1;
+    DWORD state=WaitForSingleObject(h,mode ? INFINITE : 0);
+    if (state==WAIT_TIMEOUT) return 0;
+    if (state==WAIT_OBJECT_0) GetExitCodeProcess(h,&code);
+    CloseHandle(h);
+    return code ? -1 : 1;
 }
 #else
-static FILE *rt_tempStream(void) { return tmpfile(); }
-static Bool rt_transfer(FILE *in, FILE *out, char **args) {
+#include <signal.h>
+#include <fcntl.h>
+typedef pid_t Transfer;
+static FILE *rt_tempStream(void) {
+    FILE *f=tmpfile();
+    if (f) fcntl(fileno(f),F_SETFD,FD_CLOEXEC);
+    return f;
+}
+static Transfer rt_startTransfer(FILE *in, FILE *out, char **args) {
     pid_t pid = fork();
     if (pid == 0) {
         if (dup2(fileno(in),0)<0 || dup2(fileno(out),1)<0) _exit(127);
         execvp(args[0],args);
         _exit(127);
     }
-    if (pid < 0) return false;
+    return pid;
+}
+static int rt_endTransfer(Transfer job, int mode) {
+    if (mode==2) kill(job,SIGKILL);
     int status;
-    while (waitpid(pid,&status,0)<0) if (errno!=EINTR) return false;
-    return WIFEXITED(status) && WEXITSTATUS(status)==0;
+    pid_t done;
+    do { done=waitpid(job,&status,mode ? 0 : WNOHANG); } while (done<0 && errno==EINTR);
+    if (!done) return 0;
+    return done>0 && WIFEXITED(status) && WEXITSTATUS(status)==0 ? 1 : -1;
 }
 #endif
-static Table rt_hostHttp(Str method, Str url, Str body, Int seconds) {
+typedef struct { Int id; FILE *in, *out; Transfer job; } HttpJob;
+static const char *transferError="HTTP transfer failed (check curl, URL, timeout and size)";
+static Table rt_startHttp(HttpJob *j, Str method, Str url, Str body, Int seconds) {
     Table result = rt_dictionary();
     Bool payload = rt_eq(method,"POST") || rt_eq(method,"PUT") || rt_eq(method,"PATCH");
     Bool valid = (payload || rt_eq(method,"GET") || rt_eq(method,"DELETE")) &&
@@ -214,9 +239,21 @@ static Table rt_hostHttp(Str method, Str url, Str body, Int seconds) {
     FILE *in=rt_tempStream(), *out=rt_tempStream();
     size_t n=strlen(body);
     if (!in || !out || fwrite(body,1,n,in)!=n || fseek(in,0,SEEK_SET) ||
-        !rt_transfer(in,out,args) || fseek(out,0,SEEK_SET)) {
-        rt_put(result,"error","HTTP transfer failed (check curl, URL, timeout and size)");
-    } else {
+        (j->job=rt_startTransfer(in,out,args)) == -1) {
+        if (in) fclose(in);
+        if (out) fclose(out);
+        rt_put(result,"error",transferError);
+    } else { j->in=in; j->out=out; }
+    return result;
+}
+static Table rt_finishHttp(HttpJob *j, int mode) {
+    Table result=rt_dictionary();
+    int done=rt_endTransfer(j->job,mode);
+    if (!done) return result;
+    FILE *out=j->out;
+    if (mode!=2 && (done<0 || fseek(out,0,SEEK_SET))) {
+        rt_put(result,"error",transferError);
+    } else if (mode!=2) {
         Str text=rt_streamText(result,out,"curl",8388611);
         size_t len=strlen(text);
         if (!rt_hasKey(result,"error")) {
@@ -228,7 +265,13 @@ static Table rt_hostHttp(Str method, Str url, Str body, Int seconds) {
             }
         }
     }
-    if (in) fclose(in);
-    if (out) fclose(out);
+    fclose(j->in);
+    fclose(out);
+    *j=(HttpJob){0};
     return result;
+}
+static Table rt_hostHttp(Str method, Str url, Str body, Int seconds) {
+    HttpJob job={0};
+    Table r=rt_startHttp(&job,method,url,body,seconds);
+    return job.in ? rt_finishHttp(&job,1) : r;
 }

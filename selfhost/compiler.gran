@@ -291,7 +291,11 @@ fn standard(t: Table, name: Str, n: Int, host: Bool) -> Int {
     return scan(t, path, concat(name, "::"), n, false);
 }
 fn standardLibrary(t: Table, start: Int) -> Int {
-    var n = standard(t, "json", start, false);
+    var n = standard(t, "server", start, true);
+    n = standard(t, "network", n, true);
+    n = standard(t, "sqlite", n, true);
+    n = standard(t, "streams", n, true);
+    n = standard(t, "json", n, false);
     n = standard(t, "csv", n, false);
     n = standard(t, "http", n, true);
     n = standard(t, "files", n, true);
@@ -347,6 +351,17 @@ fn library(t: Table) {
         builtin(t, "ui::path", "Str", "");
         builtin(t, "ui::navigate", "Unit", "Str:");
     } else {
+        builtin(t, "hostListen", "Table", "Int:");
+        builtin(t, "hostPoll", "Table", "Int:");
+        builtin(t, "hostReply", "Str", "Int:Int:Str:Str:");
+        builtin(t, "hostStop", "Unit", "");
+        builtin(t, "hostLaunch", "Table", "Str:Str:Str:Int:");
+        builtin(t, "hostJob", "Table", "Int:Int:");
+        builtin(t, "hostSleep", "Unit", "Int:");
+        builtin(t, "hostDatabase", "Table", "Str:Int:Str:Table:");
+        builtin(t, "hostStream", "Table", "Str:Int:Str:");
+        builtin(t, "hostChunk", "Ints", "Table:Int:Int:");
+        builtin(t, "hostSend", "Str", "Int:Ints:");
         builtin(t, "hostRead", "Str", "Table:Str:Bool:");
         builtin(t, "hostReadBytes", "Ints", "Table:Str:");
         builtin(t, "hostWrite", "Str", "Str:Str:Bool:");
@@ -742,7 +757,13 @@ fn call(t: Table, original: Str, receiver: Expr, token: Str) -> Expr {
     var callee = lookup(t, key("symbol", name));
     if callee == "" { callee = concat("g_", name); }
     if lookup(t, key("builtin", name)) != "" {
-        if bytes(name) >= 4 && cut(name,0,4) == "host" { put(t,"io","yes"); }
+        if bytes(name) >= 4 && cut(name,0,4) == "host" {
+            put(t,"io","yes");
+            if name == "hostListen" || name == "hostPoll" || name == "hostReply" || name == "hostStop" { put(t,"serverHost","yes"); }
+            if name == "hostLaunch" || name == "hostJob" || name == "hostSleep" { put(t,"networkHost","yes"); }
+            if name == "hostDatabase" { put(t,"sqliteHost","yes"); }
+            if name == "hostStream" || name == "hostChunk" || name == "hostSend" { put(t,"streamsHost","yes"); }
+        }
         callee = concat("rt_", name);
         if bytes(name) > 4 && cut(name, 0, 4) == "ui::" {
             callee = concat("ui.", cut(name, 4, bytes(name)));
@@ -1162,6 +1183,14 @@ fn body(t: Table, name: Str) {
     put(t, "parsingTemplate", "");
 }
 
+fn extension(t: Table, name: Str, suffix: Str) -> Str {
+    if lookup(t,concat(name,"Host")) == "" { return ""; }
+    return concat("\n",resource(cat("selfhost/",name,suffix)));
+}
+fn extensions(t: Table, suffix: Str) -> Str {
+    return concat(cat(extension(t,"streams",suffix),extension(t,"sqlite",suffix),
+        extension(t,"network",suffix)),extension(t,"server",suffix));
+}
 fn compile(file: Str, mode: Str, css: Str) -> Str {
     let t = dictionary();
     put(t, "counter", "0");
@@ -1205,7 +1234,8 @@ fn compile(file: Str, mode: Str, css: Str) -> Str {
         let headers = concat(lookup(t, "types"), lookup(t, "prototypes"));
         var host = resource("selfhost/runtime.c");
         if lookup(t,"io") == "yes" { host = cat(host,"\n",resource("selfhost/io.c")); }
-        return cat(host, "\n", concat(headers, finish(t)));
+        if lookup(t,"serverHost") != "" { host = concat("#define GRAN_SERVER 1\n",host); }
+        return cat(concat(host,extensions(t,".c")), "\n", concat(headers, finish(t)));
     }
     let shared = cat(resource("granlang/core.js"), "\n", resource("selfhost/values.js"));
     if web {
@@ -1222,7 +1252,7 @@ fn compile(file: Str, mode: Str, css: Str) -> Str {
     emit(t, "reset(); g_main();");
     var node = resource("selfhost/node.js");
     if lookup(t,"io") == "yes" { node = cat(node,"\n",resource("selfhost/io.js")); }
-    return cat(cat("\"use strict\";\n", shared, "\n"), node, concat("\n", finish(t)));
+    return cat(cat("\"use strict\";\n", shared, "\n"), concat(node,extensions(t,".js")), concat("\n", finish(t)));
 }
 
 fn main() {

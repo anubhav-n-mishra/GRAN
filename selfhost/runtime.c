@@ -14,6 +14,10 @@
 #include <io.h>
 #include <fcntl.h>
 #include <process.h>
+#ifdef GRAN_SERVER
+#include <winsock2.h>
+#include <ws2tcpip.h>
+#endif
 #include <windows.h>
 #else
 #include <unistd.h>
@@ -489,7 +493,8 @@ static void rt_windowsBuild(Str dest, Str code) {
     rt_saveText(src,code);
     Str cc = getenv("CC");
     if (!cc) cc = "gcc";
-    intptr_t status = dest ? _spawnlp(_P_WAIT,cc,cc,"-std=c11","-O2","-o",out,src,NULL)
+    const char *libs = !strncmp(code,"#define GRAN_SERVER 1\n",22) ? "-lws2_32" : NULL;
+    intptr_t status = dest ? _spawnlp(_P_WAIT,cc,cc,"-std=c11","-O2","-o",out,src,libs,NULL)
                            : _spawnlp(_P_WAIT,"node","node",src,NULL);
     if (dest && status == 0 && !MoveFileA(out,dest)) status = 1;
     remove(src); remove(out); RemoveDirectoryA(name);

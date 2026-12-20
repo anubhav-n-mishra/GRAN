@@ -1,0 +1,30 @@
+// A successful empty read or line signals EOF. Lines retain the terminator.
+fn open(path: Str, mode: Str) -> Result<Int,String> {
+    let r = hostStream(mode,0,path);
+    if hasKey(r,"error") { return Err(lookup(r,"error")); }
+    return Ok(number(lookup(r,"id")));
+}
+fn read(id: Int, limit: Int) -> Result<List<Int>,String> {
+    let r = dictionary();
+    let data = hostChunk(r,id,limit);
+    if hasKey(r,"error") { return Err(lookup(r,"error")); }
+    return Ok(data);
+}
+fn line(id: Int) -> Result<Str,String> {
+    let r = hostStream("line",id,"");
+    if hasKey(r,"error") { return Err(lookup(r,"error")); }
+    return Ok(lookup(r,"line"));
+}
+fn write(id: Int, data: List<Int>) -> Result<Bool,String> {
+    let error = hostSend(id,data);
+    if error != "" { return Err(error); }
+    return Ok(true);
+}
+fn action(id: Int, op: Str, text: Str) -> Result<Bool,String> {
+    let r = hostStream(op,id,text);
+    if hasKey(r,"error") { return Err(lookup(r,"error")); }
+    return Ok(true);
+}
+fn write_text(id: Int, text: Str) -> Result<Bool,String> { return action(id,"text",text); }
+fn flush(id: Int) -> Result<Bool,String> { return action(id,"flush",""); }
+fn close(id: Int) -> Result<Bool,String> { return action(id,"close",""); }
