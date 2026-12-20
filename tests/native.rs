@@ -477,9 +477,40 @@ fn request_with_type(
         lines.push_str(&line);
     }
     let status = lines.split_whitespace().nth(1).unwrap().parse().unwrap();
-    let mut text = String::new();
-    reader.read_to_string(&mut text).unwrap();
+    let text = read_body(&mut reader, &lines)
+        .unwrap_or_else(|err| panic!("{method} {path} returned {status}: {err}"));
     (status, lines.to_lowercase(), text)
+}
+
+fn read_body(reader: &mut impl Read, headers: &str) -> std::io::Result<String> {
+    // Early rejection of a large upload may reset the connection after the
+    // response. Stop at the declared byte count and still fail on a short read.
+    let length = headers.lines().find_map(|line| {
+        let (name, value) = line.split_once(':')?;
+        name.eq_ignore_ascii_case("content-length")
+            .then(|| value.trim().parse::<usize>().unwrap())
+    });
+    if let Some(n) = length {
+        let mut body = vec![0; n];
+        reader.read_exact(&mut body)?;
+        return String::from_utf8(body).map_err(std::io::Error::other);
+    }
+    let mut body = String::new();
+    reader.read_to_string(&mut body)?;
+    Ok(body)
+}
+
+#[test]
+fn http_body_framing() {
+    let headers = "Content-Length: 2\r\n";
+    let mut input = "éextra".as_bytes();
+    assert_eq!(read_body(&mut input, headers).unwrap(), "é");
+    assert_eq!(input, b"extra");
+    assert_eq!(
+        read_body(&mut &b"x"[..], headers).unwrap_err().kind(),
+        std::io::ErrorKind::UnexpectedEof
+    );
+    assert_eq!(read_body(&mut &b"ok"[..], "").unwrap(), "ok");
 }
 
 #[test]
@@ -746,7 +777,10 @@ fn web_routes() {
         assert_eq!(request(port, "POST", "/", bad.as_bytes()).0, 400);
     }
     assert_eq!(request(port, "POST", "/", b"\xff").0, 400);
-    assert_eq!(request(port, "POST", "/", &vec![b'a'; 65537]).0, 413);
+    let (status, headers, body) = request(port, "POST", "/", &vec![b'a'; 65537]);
+    assert_eq!(status, 413);
+    assert!(headers.contains("content-length: 14"));
+    assert_eq!(body, "Body too large");
     std::thread::scope(|scope| {
         for i in 0..4 {
             scope.spawn(move || {
