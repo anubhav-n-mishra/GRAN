@@ -53,7 +53,13 @@ if (mode === "serve") {
             "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
         const reject = (code, message) => {
             req.resume();
-            res.writeHead(code, { "Content-Type": "text/plain", Connection: "close" }).end(message);
+            // A rejected upload can still be in flight when the socket closes.
+            // Give HTTP/1.0 clients an explicit end to the response body.
+            res.writeHead(code, {
+                "Content-Type": "text/plain",
+                "Content-Length": Buffer.byteLength(message),
+                Connection: "close"
+            }).end(message);
         };
         try {
             if (Buffer.byteLength(req.url) > 8192) return reject(414, "URL too long");
