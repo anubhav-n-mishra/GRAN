@@ -1,0 +1,91 @@
+fn bound(xs: List<Int>, key: Int, upper: Bool) -> Int {
+    var low = 0;
+    var high = len(xs);
+    while low < high {
+        let mid = low+(high-low)/2;
+        if xs[mid] < key || (upper && xs[mid] == key) { low = mid+1; }
+        else { high = mid; }
+    }
+    return low;
+}
+fn lower_bound(xs: List<Int>, key: Int) -> Int { return bound(xs,key,false); }
+fn upper_bound(xs: List<Int>, key: Int) -> Int { return bound(xs,key,true); }
+fn binary_search(xs: List<Int>, key: Int) -> Int {
+    let i = lower_bound(xs,key);
+    if i < len(xs) && xs[i] == key { return i; }
+    return -1;
+}
+fn lis_length(xs: List<Int>) -> Int {
+    let tails = dictionary();
+    var size = 0;
+    var i = 0;
+    while i < len(xs) {
+        var lo = 0;
+        var hi = size;
+        while lo < hi {
+            let mid = lo+(hi-lo)/2;
+            if number(lookup(tails,digits(mid))) < xs[i] { lo = mid+1; }
+            else { hi = mid; }
+        }
+        put(tails,digits(lo),digits(xs[i]));
+        if lo == size { size += 1; }
+        i += 1;
+    }
+    return size;
+}
+fn find_all(xs: List<Int>, pattern: List<Int>) -> List<Int> {
+    var hits = [];
+    var i = 0;
+    if len(pattern) == 0 {
+        while i <= len(xs) { hits = append(hits,i); i += 1; }
+        return hits;
+    }
+    // KMP failure links preserve overlapping matches.
+    var prefix = [0];
+    var matched = 0;
+    i = 1;
+    while i < len(pattern) {
+        while matched > 0 && pattern[matched] != pattern[i] { matched = prefix[matched-1]; }
+        if pattern[matched] == pattern[i] { matched += 1; }
+        prefix = append(prefix,matched);
+        i += 1;
+    }
+    i = 0;
+    matched = 0;
+    while i < len(xs) {
+        while matched > 0 && pattern[matched] != xs[i] { matched = prefix[matched-1]; }
+        if pattern[matched] == xs[i] { matched += 1; }
+        if matched == len(pattern) {
+            hits = append(hits,i+1-matched);
+            matched = prefix[matched-1];
+        }
+        i += 1;
+    }
+    return hits;
+}
+fn edit_distance(a: Str, b: Str) -> Int {
+    let x = strings::split(a,"");
+    let y = strings::split(b,"");
+    let row = dictionary();
+    var j = 0;
+    while j <= strings::size(y) { put(row,digits(j),digits(j)); j += 1; }
+    var i = 0;
+    while i < strings::size(x) {
+        var diag = i;
+        var left = i+1;
+        j = 1;
+        while j <= strings::size(y) {
+            let above = number(lookup(row,digits(j)));
+            if strings::get(x,i) != strings::get(y,j-1) { diag += 1; }
+            left += 1;
+            if above+1 < left { left = above+1; }
+            if diag < left { left = diag; }
+            put(row,digits(j),digits(left));
+            diag = above;
+            j += 1;
+        }
+        put(row,"0",digits(i+1));
+        i += 1;
+    }
+    return number(lookup(row,digits(strings::size(y))));
+}

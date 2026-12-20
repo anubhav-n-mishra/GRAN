@@ -1,0 +1,152 @@
+fn expect(ok: Bool, label: Str) { if !ok { fail(label); } }
+fn data() -> Result<Bool,String> {
+    let doc = json::parse("{\"z\":[1.2300e+1000,true,false,null,{}],\"a\":\"\\ud83c\\udf75\\n\"}")?;
+    let arr = json::get(doc,0,"z");
+    expect(json::size(doc,arr) == 5 && json::at(doc,arr,5) == -1,"array size");
+    expect(json::value(doc,json::get(doc,0,"a")) == "🍵\n","surrogate pair");
+    expect(json::kind(doc,json::at(doc,arr,3)) == "null","null");
+    let child = json::add(doc,json::at(doc,arr,4),"n","string","tea")?;
+    expect(json::setString(doc,child,"café"),"set string");
+    let text = json::stringify(doc)?;
+    expect(text == "{\"a\":\"🍵\\n\",\"z\":[1.2300e+1000,true,false,null,{\"n\":\"café\"}]}","sorted object");
+    let second = json::parse(text)?;
+    let again = json::stringify(second)?;
+    expect(again == text,"JSON round trip");
+    let rows = csv::parse("one,\"two,three\",four\r\n\"a\"\"b\",\"line\r\nbreak\",\r\n\n")?;
+    expect(csv::rows(rows) == 3 && csv::columns(rows,2) == 1,"row widths");
+    expect(csv::get(rows,1,1) == "line\r\nbreak","multiline");
+    expect(csv::set(rows,3,0,"α") && !csv::set(rows,3,2,"gap"),"add field");
+    let output = csv::stringify(rows)?;
+    expect(output == "one,\"two,three\",four\r\n\"a\"\"b\",\"line\r\nbreak\",\"\"\r\n\"\"\r\nα","CSV encoding");
+    let copy = csv::parse(output)?;
+    let rendered = csv::stringify(copy)?;
+    expect(rendered == output,"CSV round trip");
+    return Ok(true);
+}
+fn stdlib() -> Result<Bool,String> {
+    let n = numbers::integer(" -9223372036854775808 ")?;
+    expect(numbers::gcd(n,0) == 9223372036854775808u,"gcd");
+    expect(numbers::hex(n) == "-8000000000000000","hex");
+    let h = numbers::from_hex("0xff")?;
+    let x = numbers::decimal(" -2.75E2 ")?;
+    expect(h == 255 && x == -275.0,"numbers");
+    match numbers::integer("9223372036854775808") { Ok(v)=>{fail("overflow");},Err(e)=>{} }
+    match numbers::decimal("1e900") { Ok(v)=>{fail("overflow");},Err(e)=>{} }
+    let xs = [4,-1,4,9];
+    let sum = lists::sum(xs)?;
+    let mean = lists::mean(xs)?;
+    let median = lists::median([n,9223372036854775807])?;
+    expect(sum == 16 && mean == 4.0 && median == -0.5,"statistics");
+    expect(lists::sorted(xs)[0] == -1 && len(lists::unique(xs)) == 3,"collections");
+    expect(lookup(lists::frequencies(xs),"4") == "2","frequencies");
+    match lists::sum([9223372036854775807,1]) { Ok(v)=>{fail("sum overflow");},Err(e)=>{} }
+    expect(algorithms::edit_distance("café","cafe") == 1,"edit distance");
+    expect(algorithms::lis_length([1,4,3,3,8]) == 3,"LIS");
+    expect(algorithms::binary_search([1,2,2,3],2) == 1,"search");
+    expect(len(algorithms::find_all([1,1,1],[1,1])) == 2,"overlaps");
+    expect(algorithms::find_all([1,2,1,2,1,3],[1,2,1,3])[0] == 2,"prefix fallback");
+    expect(len(algorithms::find_all([2,3],[])) == 3,"empty matches");
+    expect(strings::pad_left("é",3,"0") == "00é" && strings::pad_right("abc",2,"0") == "abc","padding");
+    let piece = strings::slice("aé🫖",1,3)?;
+    expect(piece == "é🫖" && strings::reverse(piece) == "🫖é","Unicode");
+    expect(strings::join(strings::split("a,,b,",","),"/") == "a//b/","split");
+    expect(strings::trim("　café\t") == "café" && strings::replace("aaa","aa","X") == "Xa","trim");
+    return Ok(true);
+}
+fn structuresTest() -> Result<Bool,String> {
+    let sets = structures::disjoint_set(5);
+    let joined = structures::union(sets,1,2)?;
+    let same = structures::union(sets,2,1)?;
+    let size = structures::component_size(sets,2)?;
+    expect(joined && !same && size == 2 && structures::components(sets) == 4,"sets");
+    let tree = structures::segment_tree([1,2,3,4,5]);
+    expect(structures::update(tree,2,8),"tree update");
+    let total = structures::query(tree,1,4)?;
+    expect(total == 14,"range sum");
+    let g = graphs::new(4);
+    let a = graphs::add_edge(g,0,1,5)?;
+    let b = graphs::add_edge(g,0,2,1)?;
+    let c = graphs::add_edge(g,2,1,1)?;
+    let d = graphs::add_edge(g,1,3,3)?;
+    let bfs = graphs::bfs(g,0)?;
+    let dfs = graphs::dfs(g,0)?;
+    let sorted = graphs::topological_sort(g)?;
+    let path = graphs::shortest_path(g,0,3)?;
+    expect(bfs[2] == 2 && dfs[2] == 3 && sorted[1] == 2,"traversal");
+    expect(strings::join(path,"-") == "0-2-1-3" && lookup(path,"cost") == "5","Dijkstra");
+    let cycle = graphs::add_edge(g,3,0,0)?;
+    match graphs::topological_sort(g) { Ok(v)=>{fail("cycle");},Err(e)=>{} }
+    match graphs::add_edge(g,1,4,1) { Ok(v)=>{fail("invalid vertex");},Err(e)=>{} }
+    return Ok(true);
+}
+fn disk() -> Result<Bool,String> {
+    let name = "work/a file.txt";
+    let w = files::write(name,"tea\r\n")?;
+    let a = files::append(name,"café")?;
+    let lines = files::read_lines(name)?;
+    expect(strings::get(lines,1) == "café","lines");
+    let path = "work/b.bin";
+    let b = files::write_bytes(path,[0,255,1])?;
+    let c = files::append_bytes(path,[128])?;
+    match files::write_bytes(path,[256]) { Ok(v)=>{fail("accepted bad byte");},Err(e)=>{} }
+    let bytesRead = files::read_bytes(path)?;
+    expect(len(bytesRead) == 4 && bytesRead[1] == 255 && bytesRead[3] == 128,"binary");
+    let names = files::entries("work")?;
+    expect(strings::size(names) == 2 && strings::get(names,0) == name,"entries");
+    match files::read(path) { Ok(v)=>{fail("read binary as text");},Err(e)=>{} }
+    match files::read("missing") { Ok(v)=>{fail("missing file");},Err(e)=>{} }
+    match files::write("missing/file","x") { Ok(v)=>{fail("missing directory");},Err(e)=>{} }
+    let invalid = files::write_bytes(path,[192,128])?;
+    match files::read(path) { Ok(v)=>{fail("invalid UTF-8");},Err(e)=>{} }
+    return Ok(true);
+}
+fn network(url: Str) -> Result<Bool,String> {
+    let r = http::get(concat(url,"/hello?x=1&y=2"))?;
+    expect(http::status(r) == 200 && http::body(r) == "hello 🍵","GET");
+    let payload = "{\"text\":\"café & $home\"}";
+    let sent = http::post(concat(url,"/echo"),payload)?;
+    expect(http::status(sent) == 201 && http::body(sent) == payload,"POST");
+    let replaced = http::put_json(concat(url,"/echo"),payload)?;
+    let patched = http::request("PATCH",concat(url,"/echo"),payload,5)?;
+    expect(http::body(replaced) == payload && http::body(patched) == payload,"PUT and PATCH");
+    let missing = http::delete(concat(url,"/absent"))?;
+    expect(http::status(missing) == 404 && http::body(missing) == "missing","DELETE");
+    match http::get("file:///test") { Ok(v)=>{fail("scheme");},Err(e)=>{} }
+    match http::get(concat(url,"/nul")) { Ok(v)=>{fail("HTTP NUL");},Err(e)=>{} }
+    match http::get(concat(url,"/abort")) { Ok(v)=>{fail("dropped connection");},Err(e)=>{} }
+    match http::get(concat(url,"/large")) { Ok(v)=>{fail("oversized response");},Err(e)=>{} }
+    match http::request("GET",concat(url,"/wait"),"",1) { Ok(v)=>{fail("timeout");},Err(e)=>{} }
+    return Ok(true);
+}
+fn run() -> Result<Bool,String> {
+    let args = console::arguments();
+    if argument(1) == "json" {
+        let input = console::stdin_text()?;
+        let tree = json::parse(input)?;
+        let out = json::stringify(tree)?;
+        print(out);
+        return Ok(true);
+    }
+    if argument(1) == "csv" {
+        let input = console::stdin_text()?;
+        let table = csv::parse(input)?;
+        let out = csv::stringify(table)?;
+        print(out);
+        return Ok(true);
+    }
+    let url = console::option(args,"--url")?;
+    expect(console::has(args,"--test"),"arguments");
+    let s = stdlib()?;
+    let d = data()?;
+    let graph = structuresTest()?;
+    let f = disk()?;
+    let net = network(url)?;
+    print("passed");
+    return Ok(true);
+}
+fn main() {
+    match run() {
+        Ok(success) => {},
+        Err(message) => { fail(message); }
+    }
+}

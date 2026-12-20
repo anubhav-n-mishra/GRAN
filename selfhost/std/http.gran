@@ -1,0 +1,20 @@
+// A completed exchange has a status even for 4xx/5xx responses.
+fn request(method: Str, url: Str, body: Str, seconds: Int) -> Result<Table,String> {
+    if method != "GET" && method != "POST" && method != "PUT" && method != "DELETE" && method != "PATCH" {
+        return Err("unsupported HTTP method");
+    }
+    if seconds < 1 || seconds > 120 { return Err("HTTP timeout must be 1..120 seconds"); }
+    if !strings::matches(url,0,"http://") && !strings::matches(url,0,"https://") {
+        return Err("expected http:// or https:// URL");
+    }
+    if (method == "GET" || method == "DELETE") && body != "" { return Err("unexpected HTTP body"); }
+    let response = hostHttp(method,url,body,seconds);
+    if hasKey(response,"error") { return Err(lookup(response,"error")); }
+    return Ok(response);
+}
+fn get(url: Str) -> Result<Table,String> { return request("GET",url,"",15); }
+fn post(url: Str, body: Str) -> Result<Table,String> { return request("POST",url,body,15); }
+fn put_json(url: Str, body: Str) -> Result<Table,String> { return request("PUT",url,body,15); }
+fn delete(url: Str) -> Result<Table,String> { return request("DELETE",url,"",15); }
+fn status(response: Table) -> Int { return number(lookup(response,"status")); }
+fn body(response: Table) -> Str { return lookup(response,"body"); }

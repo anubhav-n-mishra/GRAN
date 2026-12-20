@@ -16,12 +16,18 @@ function rt_resource(file) {
     const root = process.env.GRAN_HOME || process.cwd();
     return rt_readText(path.join(root, file)).replaceAll("\r\n", "\n");
 }
-function child(program, args, input) {
-    const result = spawnSync(program, args, {input, stdio:["pipe","inherit","inherit"]});
-    if (result.error) throw result.error;
-    if (result.status !== 0) process.exit(result.status ?? 1);
+// Keep stdin available to console::stdin_text. Running from a file also
+// avoids the command-line size limit for programs using bundled modules.
+function rt_executeJS(code) {
+    const dir = fs.mkdtempSync(path.join(require("node:os").tmpdir(), "gran-run-"));
+    const file = path.join(dir, "run.cjs");
+    try {
+        rt_saveText(file,code);
+        const result = spawnSync(process.execPath,[file],{stdio:"inherit"});
+        if (result.error) throw result.error;
+        process.exitCode = result.status ?? 1;
+    } finally { fs.rmSync(dir,{recursive:true,force:true}); }
 }
-function rt_executeJS(code) { child(process.execPath, ["-"], code); }
 function rt_linkNative(dest, code) {
     const dir = fs.mkdtempSync(path.join(path.dirname(path.resolve(dest)), ".gran-link-"));
     const out = path.join(dir, process.platform === "win32" ? "program.exe" : "program");

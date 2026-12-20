@@ -12,6 +12,7 @@
 #include <math.h>
 #ifdef _WIN32
 #include <io.h>
+#include <fcntl.h>
 #include <process.h>
 #include <windows.h>
 #else
@@ -41,6 +42,9 @@ typedef uint8_t Byte;
 typedef struct { size_t used, capacity; Int data[]; } Buffer;
 typedef struct { Buffer *buf; Int size; } Ints;
 typedef bool Bool;
+static F64 rt_asFloat(Int n) { return (F64)n; }
+static F64 rt_decimalValue(const char *s) { return strtod(s,NULL); }
+static UInt rt_magnitude(Int n) { return n < 0 ? 0-(UInt)n : (UInt)n; }
 static Bool rt_finiteLiteral(const char *s, Bool single) {
     char *end;
     F64 value = strtod(s, &end);
@@ -63,6 +67,10 @@ static void rt_shutdown(void);
 static void rt_init(int argc, char **argv) {
     rt_argc = argc;
     rt_argv = argv;
+#ifdef _WIN32
+    // Preserve embedded CRLF in serialized data instead of doubling CR.
+    _setmode(_fileno(stdout),_O_BINARY);
+#endif
     if (atexit(rt_shutdown)) { fputs("cannot register cleanup\n",stderr); exit(1); }
 }
 static Str rt_argument(Int n) { return n >= 0 && n < rt_argc ? rt_argv[n] : ""; }
@@ -354,6 +362,22 @@ static Entry *rt_entry(Table t, Str key) {
     Entry *e = t->bucket[rt_bucket(key,t->slots)];
     while (e && !rt_eq(e->key,key)) e = e->next;
     return e;
+}
+static Bool rt_hasKey(Table t, Str key) { return rt_entry(t,key) != NULL; }
+static Int rt_compareText(Str a, Str b) {
+    int cmp = strcmp(a,b);
+    return (cmp > 0) - (cmp < 0);
+}
+static Str rt_scalarText(Int n) {
+    if (n<1 || n>0x10ffff || (n>=0xd800 && n<=0xdfff)) rt_fail("invalid or NUL Unicode scalar");
+    unsigned char *s = rt_alloc(5);
+    if (n < 128) s[0] = (unsigned char)n;
+    else {
+        int count = n<2048 ? 2 : n<65536 ? 3 : 4;
+        for (int i=count-1; i>0; i--) { s[i] = 128 | (n & 63); n >>= 6; }
+        s[0] = (count==2 ? 192 : count==3 ? 224 : 240) | n;
+    }
+    return (Str)s;
 }
 static Str rt_lookup(Table t, Str key) {
     Entry *e = rt_entry(t,key);

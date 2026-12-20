@@ -2,6 +2,9 @@
 function rt_fail(message) { throw new Error(message); }
 const rt_concat = (a, b) => a + b;
 const rt_digits = String;
+const rt_asFloat = Number;
+const rt_decimalValue = Number;
+const rt_magnitude = n => n < 0n ? -n : n;
 const rt_eq = (a, b) => a === b;
 const rt_printInt = n => console.log(String(n));
 const rt_printStr = rt_printInt, rt_printBool = rt_printInt;
@@ -57,6 +60,18 @@ function rt_cut(s, start, end) {
 }
 const rt_dictionary = () => ({ map: new Map(), parts: [] });
 const rt_lookup = (t, k) => t.map.get(k) ?? "";
+const rt_hasKey = (t, k) => t.map.has(k);
+function rt_scalarText(n) {
+    if (n < 1n || n > 0x10ffffn || (n >= 0xd800n && n <= 0xdfffn))
+        rt_fail("invalid or NUL Unicode scalar");
+    return String.fromCodePoint(Number(n));
+}
+function rt_compareText(a,b) {
+    const x=utf8(a), y=utf8(b);
+    for (let i=0;i<Math.min(x.length,y.length);i++)
+        if (x[i] !== y[i]) return x[i]<y[i] ? -1n : 1n;
+    return BigInt(Math.sign(x.length-y.length));
+}
 function rt_put(t, k, v) { t.map.set(k, v); }
 function rt_pushText(t, v) { t.parts.push(v); }
 const rt_finish = t => t.parts.join("");

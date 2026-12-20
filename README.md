@@ -19,6 +19,8 @@ The checkout's `gran.cmd` and `gran.sh` select this compiler. For existing Cargo
 
 [Phase 13](docs/selfhost.md#phase-13-native-memory-management) adds automatic memory reclamation to self-hosted native builds. Lists can now grow without copying every previous element on every append. Rebuild existing native programs to pick up these changes.
 
+[Phase 14](docs/portable-library.md) brings text, numbers, collections, algorithms, graphs, files, console I/O, JSON, CSV and an HTTP client to the self-hosted compiler. Try `node selfhost/seed.cjs run examples/portable_data.gran` offline. Only HTTP requests require the curl executable.
+
 ## GRAN 0.4.1 preview · Rust backend
 
 [Compatibility and release checks](docs/stability.md) · [Portfolio case study](docs/portfolio.md) · [Developer trial](docs/trial.md)

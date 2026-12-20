@@ -112,7 +112,11 @@ fn lex(t: Table, file: Str, source: Str) {
                        pair == "*=" || pair == "&&" || pair == "||" { i += 1; }
                 }
             }
-            put(t, digits(n), cut(source, first, i));
+            let token = cut(source, first, i);
+            if token == "::" && n > initial {
+                put(t, key("uses", lookup(t, digits(n - 1))), "yes");
+            }
+            put(t, digits(n), token);
             put(t, concat("@", digits(n)), pos);
             n += 1;
         }
@@ -272,6 +276,33 @@ fn builtin(t: Table, name: Str, result: Str, params: Str) {
     registerFn(t, name, result, params);
     put(t, key("builtin", name), "yes");
 }
+// Only resolve allowlisted standard modules. A declared application module
+// or record takes precedence. Each bundled file is type checked as GRAN.
+fn standard(t: Table, name: Str, n: Int, host: Bool) -> Int {
+    if lookup(t, key("uses", name)) == "" || lookup(t, key("module", name)) != "" ||
+        lookup(t, key("struct", name)) != "" { return n; }
+    if host && lookup(t, "web") == "yes" {
+        error(t, concat(name, " requires a native or Node target"));
+    }
+    if host { put(t,"io","yes"); }
+    let path = cat("selfhost/std/", name, ".gran");
+    lex(t, path, resource(path));
+    put(t, key("module", name), "yes");
+    return scan(t, path, concat(name, "::"), n, false);
+}
+fn standardLibrary(t: Table, start: Int) -> Int {
+    var n = standard(t, "json", start, false);
+    n = standard(t, "csv", n, false);
+    n = standard(t, "http", n, true);
+    n = standard(t, "files", n, true);
+    n = standard(t, "console", n, true);
+    n = standard(t, "lists", n, false);
+    n = standard(t, "numbers", n, false);
+    n = standard(t, "algorithms", n, false);
+    n = standard(t, "structures", n, false);
+    n = standard(t, "graphs", n, false);
+    return standard(t, "strings", n, false);
+}
 fn library(t: Table) {
     builtin(t, "concat", "Str", "Str:Str:");
     builtin(t, "digits", "Str", "Int:");
@@ -289,6 +320,12 @@ fn library(t: Table) {
     builtin(t, "put", "Unit", "Table:Str:Str:");
     builtin(t, "pushText", "Unit", "Table:Str:");
     builtin(t, "finish", "Str", "Table:");
+    builtin(t, "asFloat", "F64", "Int:");
+    builtin(t, "decimalValue", "F64", "Str:");
+    builtin(t, "magnitude", "UInt", "Int:");
+    builtin(t, "scalarText", "Str", "Int:");
+    builtin(t, "compareText", "Int", "Str:Str:");
+    builtin(t, "hasKey", "Bool", "Table:Str:");
     builtin(t, "fail", "Unit", "Str:");
     if lookup(t, "web") == "yes" {
         builtin(t, "ui::title", "Unit", "Str:");
@@ -310,6 +347,14 @@ fn library(t: Table) {
         builtin(t, "ui::path", "Str", "");
         builtin(t, "ui::navigate", "Unit", "Str:");
     } else {
+        builtin(t, "hostRead", "Str", "Table:Str:Bool:");
+        builtin(t, "hostReadBytes", "Ints", "Table:Str:");
+        builtin(t, "hostWrite", "Str", "Str:Str:Bool:");
+        builtin(t, "hostWriteBytes", "Str", "Str:Ints:Bool:");
+        builtin(t, "hostEntries", "Str", "Table:Str:");
+        builtin(t, "hostHttp", "Table", "Str:Str:Str:Int:");
+        builtin(t, "hostError", "Unit", "Str:");
+        builtin(t, "hostArgc", "Int", "");
         builtin(t, "readText", "Str", "Str:");
         builtin(t, "saveText", "Unit", "Str:Str:");
         builtin(t, "argument", "Str", "Int:");
@@ -697,6 +742,7 @@ fn call(t: Table, original: Str, receiver: Expr, token: Str) -> Expr {
     var callee = lookup(t, key("symbol", name));
     if callee == "" { callee = concat("g_", name); }
     if lookup(t, key("builtin", name)) != "" {
+        if bytes(name) >= 4 && cut(name,0,4) == "host" { put(t,"io","yes"); }
         callee = concat("rt_", name);
         if bytes(name) > 4 && cut(name, 0, 4) == "ui::" {
             callee = concat("ui.", cut(name, 4, bytes(name)));
@@ -1142,7 +1188,8 @@ fn compile(file: Str, mode: Str, css: Str) -> Str {
         put(t, "pos", "0");
     }
     library(t);
-    let n = scan(t, file, "", 0, false);
+    let declarations = scan(t, file, "", 0, false);
+    let n = standardLibrary(t, declarations);
     if lookup(t, "fn:main") != "Unit" || lookup(t, "params:main") != "" {
         error(t, "expected fn main()");
     }
@@ -1156,7 +1203,9 @@ fn compile(file: Str, mode: Str, css: Str) -> Str {
     if c {
         emit(t, "int main(int argc, char **argv) { rt_init(argc, argv); g_main(); return 0; }");
         let headers = concat(lookup(t, "types"), lookup(t, "prototypes"));
-        return cat(resource("selfhost/runtime.c"), "\n", concat(headers, finish(t)));
+        var host = resource("selfhost/runtime.c");
+        if lookup(t,"io") == "yes" { host = cat(host,"\n",resource("selfhost/io.c")); }
+        return cat(host, "\n", concat(headers, finish(t)));
     }
     let shared = cat(resource("granlang/core.js"), "\n", resource("selfhost/values.js"));
     if web {
@@ -1171,7 +1220,9 @@ fn compile(file: Str, mode: Str, css: Str) -> Str {
         return cat(cat(start, host, "\n"), finish(t), "\nmount(g_main, g_update);\n</script></body></html>\n");
     }
     emit(t, "reset(); g_main();");
-    return cat(cat("\"use strict\";\n", shared, "\n"), resource("selfhost/node.js"), concat("\n", finish(t)));
+    var node = resource("selfhost/node.js");
+    if lookup(t,"io") == "yes" { node = cat(node,"\n",resource("selfhost/io.js")); }
+    return cat(cat("\"use strict\";\n", shared, "\n"), node, concat("\n", finish(t)));
 }
 
 fn main() {

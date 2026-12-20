@@ -9,9 +9,15 @@ const dir = resolve(process.argv[2] ?? "dist/GRAN-portable");
 mkdirSync(dirname(dir), {recursive:true});
 mkdirSync(dir);
 const files = [
-    "LICENSE","NOTICE","gran.sh","gran.cmd","docs/selfhost.md",
+    "LICENSE","NOTICE","gran.sh","gran.cmd","docs/selfhost.md","docs/portable-library.md",
     "selfhost/compiler.gran","selfhost/seed.cjs","selfhost/runtime.c",
-    "selfhost/values.js","selfhost/node.js","granlang/core.js","granlang/browser.js",
+    "selfhost/values.js","selfhost/node.js","selfhost/io.js","selfhost/io.c",
+    ...["strings","numbers","lists","algorithms","structures","graphs","files","console","json","csv","http"]
+        .map(name=>"selfhost/std/"+name+".gran"),
+    "granlang/core.js","granlang/browser.js",
+    "tests/standard.gran","tests/standard.cjs",
+    "examples/portable_std.gran","examples/portable_data.gran","examples/portable_web.gran",
+    "examples/portable_files.gran","examples/portable_http.gran",
     "scripts/bootstrap.mjs","tests/portable.cjs","tests/relay.cjs","tests/memory.gran",
     "examples/core.gran","examples/core_native.gran","examples/core_trace.gran",
     "examples/core_shapes.gran","examples/core_rates.gran","examples/core_results.gran",

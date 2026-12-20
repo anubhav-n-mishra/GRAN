@@ -1,0 +1,77 @@
+// Union by size and path halving.
+fn disjoint_set(n: Int) -> Table {
+    let t = dictionary();
+    var i = 0;
+    while i < n {
+        put(t,digits(i),digits(i));
+        put(t,concat("size",digits(i)),"1");
+        i += 1;
+    }
+    put(t,"components",digits(i));
+    return t;
+}
+fn components(t: Table) -> Int { return number(lookup(t,"components")); }
+fn find(t: Table, index: Int) -> Result<Int,String> {
+    var i = digits(index);
+    if !hasKey(t,"components") || !hasKey(t,i) { return Err("invalid set index"); }
+    while lookup(t,i) != i {
+        let grand = lookup(t,lookup(t,i));
+        put(t,i,grand);
+        i = grand;
+    }
+    return Ok(number(i));
+}
+fn component_size(t: Table, index: Int) -> Result<Int,String> {
+    let root = find(t,index)?;
+    return Ok(number(lookup(t,concat("size",digits(root)))));
+}
+fn union(t: Table, a: Int, b: Int) -> Result<Bool,String> {
+    let x = find(t,a)?;
+    let y = find(t,b)?;
+    if x == y { return Ok(false); }
+    let left = component_size(t,x)?;
+    let right = component_size(t,y)?;
+    var large = x;
+    var small = y;
+    if left < right { large = y; small = x; }
+    put(t,digits(small),digits(large));
+    put(t,concat("size",digits(large)),digits(left+right));
+    put(t,"components",digits(components(t)-1));
+    return Ok(true);
+}
+// Integer range sums on half-open intervals.
+fn entry(t: Table, i: Int) -> Int { return number(lookup(t,digits(i))); }
+fn combine(t: Table, i: Int) {
+    put(t,digits(i),digits(entry(t,i*2)+entry(t,i*2+1)));
+}
+fn segment_tree(xs: List<Int>) -> Table {
+    let t = dictionary();
+    let n = len(xs);
+    put(t,"length",digits(n));
+    var i = 0;
+    while i < n { put(t,digits(n+i),digits(xs[i])); i += 1; }
+    while i > 1 { i -= 1; combine(t,i); }
+    return t;
+}
+fn update(t: Table, index: Int, value: Int) -> Bool {
+    let n = number(lookup(t,"length"));
+    if index < 0 || index >= n { return false; }
+    var i = n+index;
+    put(t,digits(i),digits(value));
+    while i > 1 { i = i/2; combine(t,i); }
+    return true;
+}
+fn query(t: Table, start: Int, end: Int) -> Result<Int,String> {
+    let n = number(lookup(t,"length"));
+    if start < 0 || start > end || end > n { return Err("invalid range"); }
+    var lo = start+n;
+    var hi = end+n;
+    var total = 0;
+    while lo < hi {
+        if lo%2 == 1 { total += entry(t,lo); lo += 1; }
+        if hi%2 == 1 { hi -= 1; total += entry(t,hi); }
+        lo = lo/2;
+        hi = hi/2;
+    }
+    return Ok(total);
+}

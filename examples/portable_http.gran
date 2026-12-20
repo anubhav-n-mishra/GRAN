@@ -1,0 +1,11 @@
+// Run against a URL you trust. A non-2xx status still has a response body.
+fn main() {
+    if argument(1) == "" { print("Pass an HTTP or HTTPS URL"); return; }
+    match http::get(argument(1)) {
+        Ok(response) => {
+            print(http::status(response));
+            print(http::body(response));
+        },
+        Err(message) => { fail(message); }
+    }
+}
