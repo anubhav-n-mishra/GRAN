@@ -340,7 +340,8 @@ fn standard(t: Table, name: Str, n: Int, host: Bool) -> Int {
     return scan(t, path, concat(name, "::"), n, false);
 }
 fn standardLibrary(t: Table, start: Int) -> Int {
-    var n = standard(t, "async_io", start, true);
+    var n = standard(t, "desktop", start, true);
+    n = standard(t, "async_io", n, true);
     n = standard(t, "ws", n, true);
     n = standard(t, "http_stream", n, true);
     n = standard(t, "server", n, true);
@@ -403,6 +404,7 @@ fn library(t: Table) {
         builtin(t, "ui::path", "Str", "");
         builtin(t, "ui::navigate", "Unit", "Str:");
     } else {
+        builtin(t, "hostExchange", "Str", "Str:");
         builtin(t, "hostListen", "Table", "Int:");
         builtin(t, "hostPoll", "Table", "Int:");
         builtin(t, "hostReply", "Str", "Int:Int:Str:Str:");

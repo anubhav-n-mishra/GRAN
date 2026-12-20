@@ -1,0 +1,38 @@
+// The Tk host handles layout. Application data is never Tcl source.
+fn encode(s: Str) -> Str {
+    let text = strings::replace(s,"%","%25");
+    return strings::replace(strings::replace(strings::replace(text,"\t","%09"),"\n","%0A"),"\r","%0D");
+}
+fn decode(s: Str) -> Str {
+    let text = strings::replace(strings::replace(strings::replace(s,"%09","\t"),"%0A","\n"),"%0D","\r");
+    return strings::replace(text,"%25","%");
+}
+fn field(frame: Table, value: Str) { pushText(frame,"\t"); pushText(frame,encode(value)); }
+fn window(title: Str) -> Table {
+    let w = dictionary();
+    pushText(w,"GRAN1");
+    field(w,title);
+    return w;
+}
+fn control(w: Table, kind: Str, id: Str, caption: Str, value: Str) {
+    field(w,kind);
+    field(w,id);
+    field(w,caption);
+    field(w,value);
+}
+fn input(w: Table, caption: Str, text: Str) { control(w,"input","",caption,text); }
+fn editor(w: Table, caption: Str, text: Str) { control(w,"editor","",caption,text); }
+fn button(w: Table, id: Str, caption: Str) { control(w,"button",id,caption,""); }
+fn label(w: Table, text: Str) { control(w,"label","","",text); }
+fn check(w: Table, caption: Str, on: Bool) { control(w,"check","",caption,f"{on}"); }
+fn show(w: Table) -> Table { return strings::split(hostExchange(finish(w)),"\t"); }
+fn action(e: Table) -> Str { return decode(strings::get(e,0)); }
+fn value(e: Table, index: Int) -> Str { return decode(strings::get(e,index+1)); }
+fn dialog(kind: Str, title: Str, value: Str) -> Table {
+    let w = dictionary();
+    pushText(w,"DIALOG");
+    field(w,kind);
+    field(w,title);
+    field(w,value);
+    return show(w);
+}

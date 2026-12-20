@@ -210,6 +210,32 @@ static int rt_endTransfer(Transfer job, int mode) {
 }
 #endif
 typedef struct { Int id; FILE *in, *out; Transfer job; } HttpJob;
+// One escaped UTF-8 frame per interaction with the Tk host.
+static Str rt_hostExchange(Str frame) {
+    if (strchr(frame,'\n') || strchr(frame,'\r')) rt_fail("invalid desktop frame");
+    if (puts(frame)==EOF || fflush(stdout)) rt_fail("desktop write failed");
+    size_t len=0,cap=256;
+    char *data=malloc(cap);
+    if (!data) rt_fail("out of memory");
+    for (;;) {
+        int ch=fgetc(stdin);
+        if (ch==EOF) { free(data); return ""; }
+        if (ch=='\n') break;
+        if (!ch || len>=1048576) rt_fail("invalid desktop event");
+        if (len+1>=cap) {
+            cap*=2;
+            data=realloc(data,cap);
+            if (!data) rt_fail("out of memory");
+        }
+        data[len++]=(char)ch;
+    }
+    if (len && data[len-1]=='\r') len--;
+    data[len]=0;
+    if (!rt_validText(data)) rt_fail("invalid desktop event");
+    Str result=rt_concat("",data);
+    free(data);
+    return result;
+}
 static const char *transferError="HTTP transfer failed (check curl, URL, timeout and size)";
 static Bool rt_httpUrl(Str url, Int seconds) {
     if (seconds<1 || seconds>120 || (strncmp(url,"http://",7) && strncmp(url,"https://",8))) return false;
