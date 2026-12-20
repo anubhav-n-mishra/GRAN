@@ -1,0 +1,109 @@
+// Offline packages are explicit local directories. The compiler sees a flat
+// snapshot of the locked library sources alongside the entry module.
+const fs=require("node:fs"), path=require("node:path");
+const {createHash}=require("node:crypto");
+const {spawnSync}=require("node:child_process");
+const home=path.resolve(__dirname,"..");
+const seed=path.join(home,"selfhost/seed.cjs");
+const executable=process.platform==="win32" ? ".exe" : "";
+const driver=process.env.GRAN_DRIVER ? [path.resolve(process.env.GRAN_DRIVER)] : [process.execPath,seed];
+function run([bin,...args],options={}) {
+    const r=spawnSync(bin,args,{stdio:"inherit",env:{...process.env,GRAN_HOME:home},...options});
+    if (r.error) throw r.error;
+    if (r.status!==0) throw Error(bin+" exited with "+(r.signal||r.status));
+}
+function resolveProject(root,update=false) {
+    const graph=new Map(),visiting=new Set();
+    function visit(dir,expected) {
+        const real=fs.realpathSync(dir);
+        if (visiting.has(real)) throw Error("dependency cycle at "+real);
+        const file=path.join(real,"gran.json");
+        const raw=fs.readFileSync(file,"utf8");
+        const {name,dependencies={}}=JSON.parse(raw);
+        if (typeof name!=="string" || !/^[a-zA-Z_]\w*$/.test(name) ||
+            expected && expected!==name) throw Error("invalid or mismatched package name in "+file);
+        if (!dependencies || typeof dependencies!=="object" || Array.isArray(dependencies))
+            throw Error("expected dependency map in "+file);
+        if (graph.has(name)) {
+            if (graph.get(name).real!==real) throw Error("conflicting package "+name);
+            return;
+        }
+        visiting.add(real);
+        const files=new Map();
+        const sources=fs.readdirSync(real).filter(f=>f.endsWith(".gran")).sort();
+        if (!sources.includes(expected ? "lib.gran":"main.gran")) throw Error("missing entry in "+real);
+        for (const f of sources) files.set(f,fs.readFileSync(path.join(real,f)));
+        const digest=createHash("sha256").update(raw);
+        if (expected) for (const [f,bytes] of files) digest.update(JSON.stringify([f,bytes.length])).update(bytes);
+        graph.set(name,{name,real,files,hash:digest.digest("hex"),dependencies});
+        for (const key of Object.keys(dependencies).sort()) {
+            const value=dependencies[key];
+            if (!/^[a-zA-Z_]\w*$/.test(key) || typeof value!=="string" || !value || path.isAbsolute(value))
+                throw Error("expected relative directory for "+key);
+            visit(path.resolve(real,value),key);
+        }
+        visiting.delete(real);
+    }
+    visit(root);
+    const [main,...libs]=graph.values();
+    const lock=path.join(root,"gran.lock");
+    const data=JSON.stringify({format:1,packages:Object.fromEntries([...graph].map(([id,v])=>[id,v.hash]))},null,2)+"\n";
+    if (update) {
+        const tmp=lock+"."+process.pid+".tmp";
+        fs.writeFileSync(tmp,data,{flag:"wx"});
+        fs.renameSync(tmp,lock);
+    } else if (!fs.existsSync(lock)||fs.readFileSync(lock,"utf8")!==data) {
+        throw Error("missing or stale gran.lock, inspect dependencies and run gran lock");
+    }
+    return {main,libs};
+}
+function init(root) {
+    if (fs.existsSync(root) && fs.readdirSync(root).length) throw Error("init needs an empty directory");
+    fs.mkdirSync(path.join(root,"tests"),{recursive:true});
+    const name="pkg_"+path.basename(root).replace(/\W/g,"_");
+    fs.writeFileSync(path.join(root,"gran.json"),JSON.stringify({name,dependencies:{}},null,2)+"\n",{flag:"wx"});
+    fs.writeFileSync(path.join(root,"main.gran"),'mod math;\nfn main() { print(math::double(21)); }\n',{flag:"wx"});
+    fs.writeFileSync(path.join(root,"math.gran"),'fn double(n: Int) -> Int { return n*2; }\n',{flag:"wx"});
+    fs.writeFileSync(path.join(root,"tests/math.gran"),'mod math;\nfn main() { if math::double(21) != 42 { fail("double"); } }\n',{flag:"wx"});
+    resolveProject(root,true);
+}
+function project(command,root,args) {
+    root=path.resolve(root);
+    if (command==="init") return init(root);
+    const {main,libs}=resolveProject(root,command==="lock");
+    if (command==="lock") return;
+    const temp=fs.mkdtempSync(path.join(require("node:os").tmpdir(),"gran-project-"));
+    try {
+        const write=(name,data)=>fs.writeFileSync(path.join(temp,name),data,{flag:"wx"});
+        for (const [file,data] of main.files) if (file!=="main.gran") write(file,data);
+        for (const lib of libs) {
+            write(lib.name+".gran",lib.files.get("lib.gran"));
+        }
+        const entry=path.join(temp,"main.gran");
+        // Project libraries share a flat namespace. Register dependencies
+        // before scanning the entry so transitive references resolve too.
+        const modules=libs.map(lib=>"mod "+lib.name+";").join("\n");
+        function stage(data) { fs.writeFileSync(entry,data.toString()+"\n"+modules+"\n"); }
+        if (command!=="test") {
+            stage(main.files.get("main.gran"));
+            run([...driver,command,...args,entry]);
+            return;
+        }
+        const dir=path.join(root,"tests");
+        const cases=fs.readdirSync(dir).filter(f=>f.endsWith(".gran")).sort();
+        if (!cases.length) throw Error("no GRAN test programs");
+        let failed=0;
+        for (const [i,file] of cases.entries()) {
+            const isNative=args.includes("--native");
+            const dest=path.join(temp,"case"+i+(isNative?executable:".cjs"));
+            stage(fs.readFileSync(path.join(dir,file)));
+            try {
+                run([...driver,"build",isNative?"--native":"--js",entry,"-o",dest]);
+                run(isNative?[dest]:[process.execPath,dest],{cwd:root,timeout:30000});
+                console.log("PASS",file);
+            } catch(e) { failed++; console.error("FAIL",file,e.message); }
+        }
+        if (failed) throw Error(failed+" of "+cases.length+" failed");
+    } finally { fs.rmSync(temp,{recursive:true,force:true}); }
+}
+module.exports={run,project,driver,home,seed,executable};
