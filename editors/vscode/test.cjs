@@ -24,30 +24,67 @@ async function test() {
         state = result.ruleStack;
         for (const [word, scope] of Object.entries(expected)) {
             const start = line.indexOf(word);
-            const token = result.tokens.find(t => t.startIndex <= start && t.endIndex > start);
+            const token = result.tokens.find((t) => t.startIndex <= start && t.endIndex > start);
             assert(token?.scopes.includes(scope + ".gran"), JSON.stringify({ word, token }));
         }
     }
 
     check("class Box<T: Ord>(value: Int) {", {
-        class: "storage.type", Box: "entity.name.type", Int: "support.type"
+        class: "storage.type",
+        Box: "entity.name.type",
+        Int: "support.type",
     });
     check("fn add(mut self, n: Int) requires(n > 0) {", {
-        add: "entity.name.function", mut: "storage.modifier", requires: "keyword.control",
-        "0": "constant.numeric"
+        add: "entity.name.function",
+        mut: "storage.modifier",
+        requires: "keyword.control",
+        0: "constant.numeric",
     });
     check('print(f"count {n}"); // hello', {
-        print: "support.function", "{n}": "variable.other.interpolation", hello: "comment.line.double-slash"
+        print: "support.function",
+        "{n}": "variable.other.interpolation",
+        hello: "comment.line.double-slash",
     });
     check('let raw = r##"// print"##;', { print: "string.quoted.double.raw" });
     check("/* outer /* nested */", { nested: "comment.block" });
-    check("still */ var x = 42;", { still: "comment.block", var: "storage.type", "42": "constant.numeric" });
+    check("still */ var x = 42;", {
+        still: "comment.block",
+        var: "storage.type",
+        42: "constant.numeric",
+    });
     check("let amount: F32 = 1.5e-2f32;", { F32: "support.type", "1.5e-2f32": "constant.numeric" });
     check("let n: UInt = 3u;", { UInt: "support.type", "3u": "constant.numeric" });
     registry.dispose();
+    const { format, analyze } = require("./language.cjs");
+    const sample = 'fn main(){\r\nlet x:Int=2;\r\nprint("x=a,b");\r\n}\r\n';
+    assert.equal(format(sample, "  "), 'fn main() {\r\n  let x: Int = 2;\r\n  print("x=a,b");\r\n}\r\n');
+    const raw = 'fn main(){\nlet code=r#" { a=b,   \n    // comment }   \n"#;\n}';
+    assert(format(raw, "\t").includes('r#" { a=b,   \n    // comment }   \n"#'));
+    assert.equal(format("fn bad(  {", "\t"), "fn bad(  {");
+    const model = analyze('/* { /* fn wrong() */ } */ fn ok(n: Int) { let x=1; print("var y;;"); }');
+    assert.deepEqual([...model.symbols.keys()], ["ok", "x", "n"]);
+    assert.deepEqual(
+        model.issues.map((i) => i[3]),
+        ["unused"],
+    );
+    assert.deepEqual(
+        analyze("if flag == true { print(1);; }").issues.map((i) => i[3]),
+        ["boolean", "semicolon"],
+    );
+    assert(analyze("let x = [)").issues.some((i) => i[3] === "syntax"));
+    for (const { name } of fs
+        .readdirSync("../../examples", { withFileTypes: true })
+        .filter((x) => x.isFile() && x.name.endsWith(".gran"))) {
+        const source = fs.readFileSync("../../examples/" + name, "utf8");
+        const formatted = format(source, "    ");
+        assert.equal(format(formatted, "    "), formatted, name);
+        assert.equal(formatted.replace(/\s/g, ""), source.replace(/\s/g, ""), name);
+    }
+    assert.equal(require("./package.json").contributes.debuggers[0].type, "gran");
+    require("./debug.cjs");
 }
 
-test().catch(error => {
+test().catch((error) => {
     console.error(error);
     process.exitCode = 1;
 });

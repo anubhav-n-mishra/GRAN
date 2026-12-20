@@ -330,12 +330,135 @@ struct Frame {
     pc: usize,
     locals: Vec<Option<Value>>,
 }
+// The adapter sends one JSON command before execution and after each stop.
+struct Debugger {
+    lines: Vec<usize>,
+    previous: Vec<usize>,
+    command: ::json::JsonValue,
+    depth: usize,
+}
+
+impl Debugger {
+    fn read() -> Checked<::json::JsonValue> {
+        let mut input = String::new();
+        std::io::stdin().read_line(&mut input)?;
+        ::json::parse(&input).map_err(|_| Error::new("expected a debugger command"))
+    }
+
+    fn location<'a>(&self, src: &'a Source, instr: &Instr) -> (&'a str, usize) {
+        let pos = match instr {
+            Instr::Do(n) => n.0,
+            Instr::False(pos, _) | Instr::Jump(pos, _) => *pos,
+        };
+        let idx = src.files.partition_point(|(start, _)| *start <= pos);
+        let (start, file) = if idx == 0 {
+            (0, src.file)
+        } else {
+            let (start, name) = &src.files[idx - 1];
+            (*start, name.as_str())
+        };
+        (
+            file,
+            self.lines.partition_point(|p| *p <= pos) - self.lines.partition_point(|p| *p < start),
+        )
+    }
+
+    fn visit(
+        &mut self,
+        src: &Source,
+        all: &[Hir],
+        codes: &[Vec<Instr>],
+        frames: &[Frame],
+        out: &mut impl Write,
+    ) -> Checked<()> {
+        let depth = frames.len();
+        let top = frames.last().unwrap();
+        let instr = &codes[top.function][top.pc];
+        if matches!(instr, Instr::Jump(..) | Instr::False(..)) {
+            return Ok(());
+        }
+        let (file, line) = self.location(src, instr);
+        // A return resumes the remaining operations on the caller's line.
+        self.previous.resize(depth, 0);
+        if std::mem::replace(&mut self.previous[depth - 1], line) == line {
+            return Ok(());
+        }
+        let name = std::path::Path::new(file)
+            .file_name()
+            .and_then(|s| s.to_str())
+            .unwrap_or(file);
+        let hit = self.command["breakpoints"][name]
+            .members()
+            .any(|v| v.as_usize() == Some(line));
+        let stop = match self.command["action"].as_str() {
+            Some("stepIn") => true,
+            Some("next") => depth <= self.depth,
+            Some("stepOut") => depth < self.depth,
+            Some("continue") => false,
+            _ => return Err(Error::new("invalid debugger action")),
+        };
+        if !stop && !hit {
+            return Ok(());
+        }
+        let mut trace = vec![];
+        for (i, frame) in frames.iter().rev().enumerate() {
+            let f = &all[frame.function];
+            let pc = if i == 0 { frame.pc } else { frame.pc - 1 };
+            let (path, row) = self.location(src, &codes[frame.function][pc]);
+            let mut vars = vec![];
+            for (key, value) in f.names.iter().zip(&frame.locals) {
+                if !key.is_empty()
+                    && let Some(v) = value
+                {
+                    let display = match v {
+                        Value::Record(_, fields) => format!("record ({} fields)", fields.len()),
+                        Value::List(items) => format!("list ({} items)", items.len()),
+                        Value::Set(items) => format!("set ({} items)", items.len()),
+                        Value::Outcome(_, ok, _) => {
+                            if *ok {
+                                "Ok".to_owned()
+                            } else {
+                                "Err".to_owned()
+                            }
+                        }
+                        _ => format!("{v:?}"),
+                    };
+                    vars.push(::json::object! {name:key.clone(),value:display});
+                }
+            }
+            trace.push(::json::object! {name:f.name.clone(),file:path,line:row,variables:vars});
+        }
+        writeln!(
+            out,
+            "{}",
+            ::json::object! {event:"stopped",breakpoint:hit,frames:trace}
+        )?;
+        out.flush()?;
+        self.depth = depth;
+        self.command = Self::read()?;
+        Ok(())
+    }
+}
+
 fn execute(
     src: &Source,
     all: &[Hir],
     codes: &[Vec<Instr>],
     output: &mut impl Write,
+    debug: bool,
 ) -> Checked<()> {
+    let mut debugger = if debug {
+        Some(Debugger {
+            lines: std::iter::once(0)
+                .chain(src.text.match_indices('\n').map(|(i, _)| i + 1))
+                .collect(),
+            previous: vec![],
+            command: Debugger::read()?,
+            depth: 0,
+        })
+    } else {
+        None
+    };
     let main = all.iter().position(|f| f.name == "main").unwrap();
     let mut frames = vec![Frame {
         function: main,
@@ -346,6 +469,9 @@ fn execute(
     let mut remaining = 1048576usize;
     let mut words = 1_048_576usize;
     for _ in 0..1_000_000 {
+        if let Some(d) = &mut debugger {
+            d.visit(src, all, codes, &frames, output)?;
+        }
         let frame = frames.last_mut().unwrap();
         let instr = &codes[frame.function][frame.pc];
         frame.pc += 1;
@@ -446,7 +572,11 @@ fn execute(
                         remaining = remaining
                             .checked_sub(line.len() + 1)
                             .ok_or_else(|| err("output exceeds 1 MiB"))?;
-                        writeln!(output, "{line}")?;
+                        if debug {
+                            writeln!(output, "{}", ::json::object! {event:"output",text:line})?;
+                        } else {
+                            writeln!(output, "{line}")?;
+                        }
                         stack.push(Value::Unit)
                     }
                     Step::Call(i) => {
@@ -511,7 +641,17 @@ pub fn drive(
     diags: &mut Vec<::json::JsonValue>,
     dest: Option<&str>,
 ) -> Checked<i32> {
-    let mut src = Source::read(file).map_err(|e| report(vec![e], "G1000", diags))?;
+    let mut src = if mode.starts_with("stdin-") {
+        Source::from_reader(file, std::io::stdin())
+    } else {
+        Source::read(file)
+    }
+    .map_err(|e| report(vec![e], "G1000", diags))?;
+    let mode = match mode {
+        "stdin-core" => "check",
+        "stdin-web" => "web-check",
+        _ => mode,
+    };
     let mut tokens = src.tokens().map_err(|e| report(vec![e], "G1001", diags))?;
     src.load_modules(&mut tokens)
         .map_err(|e| report(vec![e], "G1001", diags))?;
@@ -566,9 +706,8 @@ pub fn drive(
                 }
             }
         }
-        "run" => {
-            execute(&src, &hir, &codes, &mut out).map_err(|e| report(vec![e], "G1004", diags))?
-        }
+        "run" | "debug" => execute(&src, &hir, &codes, &mut out, mode == "debug")
+            .map_err(|e| report(vec![e], "G1004", diags))?,
         "check" => {}
         _ => return Err(Error::new("unsupported reference command")),
     }
@@ -582,6 +721,7 @@ fn verifier_rejects_invalid_stack_and_control_flow() {
         name: "main".into(),
         pos: 0,
         slots: vec![],
+        names: vec![],
         params: 0,
         result: Ty::Unit,
         body: vec![],

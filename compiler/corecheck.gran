@@ -11,6 +11,7 @@ pub struct Hir {
     pub pos: usize,
     pub params: usize,
     pub slots: Vec<Ty>,
+    pub names: Vec<String>,
     pub result: Ty,
     pub body: Vec<Node>,
 }
@@ -66,6 +67,7 @@ struct Checker<'a> {
     ids: &'a HashMap<String, usize>,
     scopes: Vec<HashMap<String, (usize, bool)>>,
     slots: Vec<Ty>,
+    names: Vec<String>,
     result: Ty,
     module: Option<&'a str>,
 }
@@ -187,6 +189,7 @@ pub fn check(src: &Source, functions: &[Function]) -> Result<Vec<Hir>, Vec<Error
                 ids: &ids,
                 scopes: vec![HashMap::new()],
                 slots: vec![],
+                names: vec![],
                 result,
                 module: f.name.split_once("::").map(|(module, _)| module),
             };
@@ -213,6 +216,7 @@ pub fn check(src: &Source, functions: &[Function]) -> Result<Vec<Hir>, Vec<Error
                 pos: f.pos,
                 params: f.params.len(),
                 slots: c.slots,
+                names: c.names,
                 result,
                 body,
             })
@@ -276,6 +280,7 @@ impl Checker<'_> {
             return Err(self.src.err(pos, &format!("duplicate binding '{id}'")));
         }
         self.slots.push(ty);
+        self.names.push(id.into());
         Ok(slot)
     }
     fn lookup(&self, pos: usize, id: &str) -> Checked<(usize, bool)> {
@@ -502,6 +507,7 @@ impl Checker<'_> {
         let t = self.expr(e, out, 0)?;
         let slot = self.slots.len();
         self.slots.push(t);
+        self.names.push(String::new());
         out.push(Node(e.0, Ty::Unit, Step::Store(slot)));
         Ok((t, slot))
     }

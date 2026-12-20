@@ -55,7 +55,7 @@ gran api shortest_path
 
 The first command prints `A -> C -> B -> D (6)`. The cheapest route takes three edges. The two-edge route through B costs 10. Change an edge weight in [routes.gran](examples/routes.gran) and run it again. The [algorithm guide](docs/algorithms.md) explains how to model directed edges, handle disconnected vertices and choose a collection.
 
-For editor support, install the [GRAN VS Code extension](editors/vscode/README.md). It provides syntax highlighting, comments, indentation and snippets. Use `gran check examples/routes.gran` for compiler diagnostics.
+Install the [GRAN VS Code extension](editors/vscode/README.md) for highlighting, live diagnostics, autocomplete, formatting, linting and Core debugging. Open `examples/core.gran` and run **GRAN: Debug Core File** to inspect a recursive function. For Preview type and ownership errors, run **GRAN: Check Saved Program**.
 
 ## Start an application
 
