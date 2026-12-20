@@ -4,3 +4,4 @@ selfhost/seed.cjs linguist-generated=true
 gran.sh text eol=lf
 scripts/*.sh text eol=lf
 tests/*-smoke.tcl text eol=lf
+tests/portable-window.tcl text eol=lf

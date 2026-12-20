@@ -25,5 +25,13 @@ The 0.4.1 preview already ships Rust-backed builds, a self-build check, contract
 | 14 Library | [Portable modules](docs/portable-library.md) cover collections and algorithms, files, console, JSON, CSV and HTTP. Compare JS and native output, test I/O against local fixtures and verify browser restrictions. |
 | 15 Portable services | [Run the tasks API](docs/portable-services.md) on native and Node targets. Verify partial requests, overlapping HTTP jobs, cancellation, database rollback and persistence, bounded file copies and browser diagnostics. |
 | 16 Async I/O | [Run the live dashboard](docs/portable-async.md) and exercise task suspension, overlapping requests, HTTP streams, fragmented WebSocket messages and garbage collection on native builds. |
+| 17 Language | [Enums, options, typed lists, integer closures and interpolation](docs/portable-development.md#17-model-data). Compare Node and native output and reject invalid combinations. |
+| 18 Projects | [Local dependencies](docs/portable-development.md#18-create-a-locked-project) with transitive hashes, cycle detection and project tests. |
+| 19 Desktop | [Native Notes](docs/portable-development.md#19-launch-a-native-window) with Tk controls, dialogs and a saved note. Verify real controls under Xvfb. |
+| 20 Concurrency | [Ordered native integer maps](docs/portable-development.md#20-coordinate-work), bounded task queues and unit cancellation. |
+| 21 Services | [HTTPS gateway and Redis](docs/portable-development.md#21-serve-https-and-use-redis). Test certificate verification, policy, limits and RESP2 text round trips. Deployment review remains open. |
+| 22 Tools | [Editor and terminal workflows](docs/portable-development.md#22-inspect-a-program) with unsaved buffers, LSP, breakpoints and local inspection. |
+| 23 Direct output | [Linux x64 ELF](docs/portable-development.md#23-cross-compile-a-linux-x64-binary) for integer control flow. Verify identical output from two compilers, arithmetic overflow and rejected syntax. |
+| 24 Migration | [Compare programs and verify a Rust-free kit](docs/portable-development.md#24-migrate-and-verify). Preview parity, independent trials, external review and stable release approval remain open. |
 
 Keep one Cargo package with stage modules until independent consumers justify more crates. Expand tests alongside each phase. Add fuzzing, resource regression and target benchmarks before broadening trust. Consult [status](docs/status.md) for evidence.

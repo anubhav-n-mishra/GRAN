@@ -56,6 +56,7 @@ try {
     const fixture=path.join(root,"examples/portable_elf.gran");
     program(fixture,"479001600");
     elf(fixture,"479001600");
+    elf(source("fn main(){var x=6; x*=7; print(x);}"),"42");
     const limits=source("fn main(){print(0);print(3-5*2);print(9223372036854775807);print(-9223372036854775807-1);if 4>5 {print(0);} else {print(42);} }");
     const expected="0\n-7\n9223372036854775807\n-9223372036854775808\n42";
     program(limits,expected);

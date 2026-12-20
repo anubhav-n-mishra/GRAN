@@ -2,6 +2,8 @@
 
 The compiler is [a GRAN program](../selfhost/compiler.gran). It parses its own source, checks types and emits both JavaScript and C. A generated [JavaScript seed](../selfhost/seed.cjs) starts a clean build. No Rust compiler, Cargo, npm packages or network connection are required. The self-hosted profile is experimental and covers a subset of the older preview.
 
+See [portable development](portable-development.md) for typed collections, projects, desktop programs, concurrency, HTTPS, Redis, editor support, direct ELF generation and migration. These additional commands use the local launchers.
+
 ## First run
 
 Use Node 22 or later. The examples below run from the root of the checkout or the unpacked portable kit. On Windows you can replace `node selfhost/seed.cjs` with `.\gran.cmd`. On Unix use `sh gran.sh`. These local launchers set GRAN_HOME. They do not modify globally installed commands.
@@ -120,7 +122,7 @@ Run [the portable tests](../tests/portable.cjs) after bootstrapping. The full su
 
 - Typed functions, local let and var bindings, recursion, short-circuit booleans, if, while, literal match and return. Top-level scripts can contain statements. Programs with declarations need a zero-argument main.
 - Checked Int, UInt and Byte arithmetic, F32 and F64 operations, Bool and UTF-8 strings. Str and Text alias String. The bytes, byteAt and cut primitives use byte offsets. A cut must end on character boundaries. Integer division truncates toward zero. String escapes include newline, tab, carriage return, backslash and double quote.
-- Positional records, immutable List<Int> values, zero-based indexing, append and len. Table is a shared mutable string dictionary with an independent text builder. A missing key yields an empty string.
+- Positional records, fieldless enums, Option<T>, homogeneous List<T> values, zero-based indexing, append and len. Table is a shared mutable string dictionary with an independent text builder. A missing key yields an empty string.
 - Inline modules and sibling .gran files. No nested imports. Declare records before signatures that mention them. A generic function has one type parameter inferred from the first argument. Each used specialization is checked. Interface methods use static dispatch. Declare interfaces before use.
 - Result<T, String> return types, Ok and Err in result-returning functions, match arms and ? in local bindings. Nested results and generic result payloads are outside this profile.
 - The compiler owns tokenization, parsing, name resolution, checking, specialization, statement ordering and emission. [C](../selfhost/runtime.c) and [JavaScript](../selfhost/values.js) provide primitive operations. [Node](../selfhost/node.js) handles host files and child processes. [Browser bindings](../granlang/browser.js) handle DOM updates and local storage.
@@ -129,6 +131,6 @@ Use trusted programs and stylesheets. This local tool provides no isolation. Nat
 
 ## Compatibility and verification
 
-The self-hosted compiler is independent of Rust and Cargo. The older preview compiler still uses them. Existing Rust interop, Cargo projects, service and SQLite adapters, full-stack builds, WASI, Tk packaging, reference debugging and the VS Code diagnostic protocol have not been ported. Keep those projects on the preview compiler. The local Windows launcher now selects the portable compiler. An existing installed gran command or editor configuration may still select the preview.
+The portable compiler builds without Rust and Cargo. Existing Rust interop, Cargo projects, full-stack builds, WASI, Tk packaging and reference debugging remain on the preview path. Portable projects use separate service, SQLite, Tk and editor adapters. The repository launchers select the portable compiler. An installed gran command or editor configuration may still select the preview.
 
 Phase 12 verification covered JS and native self-compilation on Windows with MinGW-w64 and on Linux x86-64 under WSL. The Linux bootstrap and portable suite ran with only node, gcc, as and ld on PATH. Daymark and Relay ran in Chrome and Edge. The compiler remains experimental.

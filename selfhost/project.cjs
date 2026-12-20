@@ -77,11 +77,12 @@ function project(command,root,args) {
         const write=(name,data)=>fs.writeFileSync(path.join(temp,name),data,{flag:"wx"});
         for (const [file,data] of main.files) if (file!=="main.gran") write(file,data);
         for (const lib of libs) {
+            if (lib.name==="main") throw Error("library name main conflicts with application entry");
             write(lib.name+".gran",lib.files.get("lib.gran"));
         }
         const entry=path.join(temp,"main.gran");
-        // Project libraries share a flat namespace. Register dependencies
-        // before scanning the entry so transitive references resolve too.
+        // All modules are scanned before function bodies, even when appended
+        // after main. This keeps original diagnostic line numbers intact.
         const modules=libs.map(lib=>"mod "+lib.name+";").join("\n");
         function stage(data) { fs.writeFileSync(entry,data.toString()+"\n"+modules+"\n"); }
         if (command!=="test") {

@@ -2,7 +2,7 @@ fn main() {
     var n = 1;
     var product = 1;
     while n <= 12 {
-        product *= n;
+        product = product * n;
         n += 1;
     }
     if product == 479001600 { print(product); } else { print(-1); }

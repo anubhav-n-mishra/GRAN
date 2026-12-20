@@ -6,7 +6,12 @@ permissions:
 jobs:
   selfhost:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
+    services:
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 127.0.0.1:16379:6379
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-node@v6
@@ -29,6 +34,25 @@ jobs:
           node tests/standard.cjs
           node tests/services.cjs
           node tests/async.cjs
+      - name: Exercise portable projects, tools, workers, direct code generation and services
+        run: |
+          node tests/evolution.cjs
+          node tests/projects.cjs
+          node tests/tools.cjs
+          GRAN_DRIVER="$PWD/target/portable/gran" node tests/tools.cjs
+          node tests/gateway.cjs
+          node tests/redis.cjs
+          GRAN_TEST_REDIS_PORT=16379 node tests/redis.cjs
+          node scripts/bundle.mjs "$RUNNER_TEMP/GRAN-portable"
+          node scripts/verify-kit.mjs "$RUNNER_TEMP/GRAN-portable"
+      - name: Test a self-hosted desktop app
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y tk xvfb xauth
+          chmod +x tests/portable-window.tcl
+          cd "$(mktemp -d)"
+          GRAN_WISH="$GITHUB_WORKSPACE/tests/portable-window.tcl" xvfb-run -a node "$GITHUB_WORKSPACE/selfhost/cli.cjs" desktop "$GITHUB_WORKSPACE/examples/portable_desktop.gran"
+          test "$(cat note.txt)" = 'café %09'
       - name: Check native memory budgets and sanitizer builds
         run: node tests/memory.cjs --sanitize
       - name: Exercise the apps built by the native GRAN compiler
@@ -103,6 +127,8 @@ jobs:
       - run: cargo clippy --all-targets --locked -- -D warnings
       - run: cargo install --path . --locked
       - run: gran --version
+      - if: runner.os == 'Linux' && matrix.target == 'native'
+        run: node selfhost/cli.cjs migrate --compare "$(command -v gran)" examples/core.gran examples/portable_elf.gran
       - if: runner.os == 'Linux' && matrix.target == 'native'
         run: |
           npm install --prefix target/browser-test --ignore-scripts playwright-core@1.66.1
