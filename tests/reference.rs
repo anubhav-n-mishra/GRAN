@@ -32,6 +32,93 @@ fn rejects(text: impl AsRef<[u8]>, msg: &str) {
     assert!(stderr.contains(msg), "{stderr} missing {msg}")
 }
 
+fn with_input(args: &[&str], input: &str) -> Output {
+    use std::io::Write;
+    use std::process::Stdio;
+    let mut child = gran()
+        .args(args)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    child
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(input.as_bytes())
+        .unwrap();
+    child.wait_with_output().unwrap()
+}
+
+#[test]
+fn live_editor_checks() {
+    for (mode, file, source) in [
+        (
+            "--reference",
+            "examples/core.gran",
+            "fn main() { print(missing); }",
+        ),
+        (
+            "--web",
+            "examples/core_daymark.gran",
+            "fn main() { ui::text(5); }",
+        ),
+        (
+            "--fullstack",
+            "examples/pressroom/client.gran",
+            "fn main() { print(missing); }",
+        ),
+        (
+            "--fullstack",
+            "examples/pressroom/shared.gran",
+            "struct Bad { x: Float }",
+        ),
+    ] {
+        let saved = fs::read(file).unwrap();
+        let output = with_input(&["check", "--stdin", mode, file, "--json"], source);
+        assert!(!output.status.success());
+        let result = json::parse(&String::from_utf8(output.stdout).unwrap()).unwrap();
+        assert_eq!(result["ok"], false);
+        assert_eq!(result["diagnostics"][0]["level"], "error");
+        assert_eq!(fs::read(file).unwrap(), saved);
+    }
+    let args = ["check", "--stdin", "examples/hello_world.gran", "--json"];
+    assert!(with_input(&args, "print(1);").status.success());
+    assert!(!with_input(&args, "print(").status.success());
+}
+
+#[test]
+fn reference_debug_steps() {
+    let cmds = [
+        r#"{"action":"continue","breakpoints":{"core.gran":[4]}}"#,
+        r#"{"action":"stepIn"}"#,
+        r#"{"action":"stepOut"}"#,
+        r#"{"action":"next"}"#,
+        r#"{"action":"continue"}"#,
+    ];
+    let log = success(with_input(
+        &["debug", "--reference", "examples/core.gran"],
+        &cmds.join("\n"),
+    ));
+    let events = log
+        .lines()
+        .map(|line| json::parse(line).unwrap())
+        .collect::<Vec<_>>();
+    let stops = events
+        .iter()
+        .filter(|e| e["event"] == "stopped")
+        .collect::<Vec<_>>();
+    assert_eq!(stops.len(), 4);
+    assert_eq!(stops[0]["breakpoint"], true);
+    assert_eq!(stops[0]["frames"][0]["variables"][0]["name"], "n");
+    assert_eq!(stops[1]["frames"][0]["name"], "factorial");
+    assert_eq!(stops[1]["frames"][1]["name"], "main");
+    assert_eq!(stops[2]["frames"][0]["line"], 5);
+    assert_eq!(stops[3]["frames"][0]["line"], 3);
+    assert_eq!(events.last().unwrap()["text"], "720");
+}
+
 #[test]
 fn comparison_with_selected_backend() {
     for (file, expected) in [

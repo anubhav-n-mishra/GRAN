@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- VS Code 0.2.0 adds live buffer diagnostics, completion, formatting, lint warnings and Core debugging. The compiler exposes `check --stdin` and `debug --reference`. See the [editor guide](editors/vscode/README.md).
+
 - Added desktop release folders for native and WASI, multiline editing, file dialogs and discard confirmation. [Notebook](docs/desktop.md) demonstrates saving and reopening UTF-8 documents.
 
 - Added `gran new NAME --fullstack`, shared records, generated JSON codecs, browser GET and POST requests and embedded client assets for native and WASI. Try [Pressroom](docs/fullstack.md).

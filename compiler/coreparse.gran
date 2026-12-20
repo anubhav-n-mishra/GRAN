@@ -8,10 +8,11 @@ pub struct Source<'a> {
 }
 impl<'a> Source<'a> {
     pub fn read(file: &'a str) -> Checked<Self> {
+        Self::from_reader(file, std::fs::File::open(file)?)
+    }
+    pub fn from_reader(file: &'a str, input: impl Read) -> Checked<Self> {
         let mut text = String::new();
-        std::fs::File::open(file)?
-            .take(65537)
-            .read_to_string(&mut text)?;
+        input.take(65537).read_to_string(&mut text)?;
         if text.len() > 65536 {
             return Err(Error::new("reference source exceeds 64 KiB"));
         }

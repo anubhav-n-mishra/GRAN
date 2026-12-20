@@ -1,10 +1,10 @@
 {
   "name": "gran-language",
   "displayName": "GRAN Language",
-  "version": "0.1.3",
+  "version": "0.2.0",
   "icon": "icon.png",
   "publisher": "anubhav-n-mishra",
-  "description": "Syntax highlighting, comments, folding and snippets for GRAN programs.",
+  "description": "GRAN diagnostics, completion, formatting, linting and Core debugging.",
   "license": "Apache-2.0",
   "repository": {
     "type": "git",
@@ -16,7 +16,10 @@
   },
   "categories": [
     "Programming Languages",
-    "Snippets"
+    "Snippets",
+    "Debuggers",
+    "Formatters",
+    "Linters"
   ],
   "contributes": {
     "languages": [
@@ -44,6 +47,98 @@
         "language": "gran",
         "path": "./snippets.json"
       }
+    ],
+    "commands": [
+      {
+        "command": "gran.check",
+        "title": "GRAN: Check Saved Program"
+      },
+      {
+        "command": "gran.debug",
+        "title": "GRAN: Debug Core File"
+      }
+    ],
+    "configuration": {
+      "title": "GRAN",
+      "properties": {
+        "gran.compilerPath": {
+          "type": "string",
+          "default": "gran",
+          "scope": "machine",
+          "description": "GRAN executable or absolute launcher path. Use an executable, not a shell command."
+        },
+        "gran.compilerArgs": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [],
+          "scope": "machine",
+          "description": "Fixed launcher arguments before the GRAN command, for example for wsl.exe."
+        },
+        "gran.profile": {
+          "type": "string",
+          "default": "auto",
+          "enum": [
+            "auto",
+            "preview",
+            "reference",
+            "web",
+            "fullstack"
+          ],
+          "description": "Compiler profile for the active file."
+        },
+        "gran.diagnostics": {
+          "type": "boolean",
+          "default": true,
+          "description": "Check the current buffer with GRAN while editing."
+        },
+        "gran.lint": {
+          "type": "boolean",
+          "default": true,
+          "description": "Report local style and declaration warnings."
+        }
+      }
+    },
+    "breakpoints": [
+      {
+        "language": "gran"
+      }
+    ],
+    "debuggers": [
+      {
+        "type": "gran",
+        "label": "GRAN Core",
+        "languages": [
+          "gran"
+        ],
+        "initialConfigurations": [
+          {
+            "type": "gran",
+            "request": "launch",
+            "name": "Debug GRAN Core",
+            "program": "${file}",
+            "stopOnEntry": true
+          }
+        ],
+        "configurationAttributes": {
+          "launch": {
+            "required": [
+              "program"
+            ],
+            "properties": {
+              "program": {
+                "type": "string",
+                "description": "Saved Core entry file."
+              },
+              "stopOnEntry": {
+                "type": "boolean",
+                "default": true
+              }
+            }
+          }
+        }
+      }
     ]
   },
   "scripts": {
@@ -52,5 +147,16 @@
   "devDependencies": {
     "vscode-oniguruma": "2.0.1",
     "vscode-textmate": "9.4.1"
+  },
+  "main": "./extension.cjs",
+  "activationEvents": [
+    "onLanguage:gran",
+    "onDebugResolve:gran"
+  ],
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": "limited",
+      "description": "Compiler operations and debugging require trust."
+    }
   }
 }

@@ -15,6 +15,8 @@ const USAGE: &str = r#"GRAN — native application compiler
   gran run [PATH] [-- args...]
   gran check [PATH] [--json]
   gran check --reference FILE.gran [--json]
+  gran check --stdin [--reference | --web | --fullstack] FILE.gran --json
+  gran debug --reference FILE.gran         editor debug protocol
   gran run --reference FILE.gran          experimental Core 3
   gran inspect tokens|ast|hir|mir|asm|js FILE.gran
   gran build --js FILE.gran -o OUTPUT.js
@@ -384,6 +386,55 @@ fn run(opts: Options, diags: &mut Vec<JsonValue>) -> Checked<i32> {
 
 fn dispatch(args: Vec<String>, diags: &mut Vec<JsonValue>) -> Checked<i32> {
     match args.as_slice() {
+        [cmd, flag, path] if cmd == "debug" && flag == "--reference" => {
+            return crate::corevm::drive("debug", path, diags, None);
+        }
+        [cmd, input, rest @ ..] if cmd == "check" && input == "--stdin" => {
+            match rest {
+                [path, json] if json == "--json" => {
+                    use std::io::Read;
+                    let mut text = String::new();
+                    std::io::stdin().take(8388609).read_to_string(&mut text)?;
+                    if text.len() > 8388608 {
+                        return Err(Error::new("source exceeds 8 MiB"));
+                    }
+                    crate::lower::compile(path, &text, true, false)?;
+                }
+                [flag, path, json] if flag == "--fullstack" && json == "--json" => {
+                    let file = Path::new(path);
+                    let name = file.file_name().and_then(|v| v.to_str()).unwrap_or("");
+                    let src = crate::coreparse::Source::from_reader(path, std::io::stdin())?;
+                    crate::fullstack::with_buffer(
+                        file.parent().unwrap_or(Path::new(".")),
+                        Some((name, src.text)),
+                    )?;
+                }
+                [flag, path, json]
+                    if matches!(flag.as_str(), "--reference" | "--web") && json == "--json" =>
+                {
+                    crate::corevm::drive(
+                        if flag == "--web" {
+                            "stdin-web"
+                        } else {
+                            "stdin-core"
+                        },
+                        path,
+                        diags,
+                        None,
+                    )?;
+                }
+                _ => {
+                    return Err(Error::new(
+                        "expected check --stdin [--reference | --web | --fullstack] FILE --json",
+                    ));
+                }
+            }
+            println!(
+                "{}",
+                compiler_json::object! {schema:1,ok:true,diagnostics:diags.clone()}
+            );
+            return Ok(0);
+        }
         [cmd, flag, path] if cmd == "check" && flag == "--web" => {
             return crate::corevm::drive("web-check", path, diags, None);
         }

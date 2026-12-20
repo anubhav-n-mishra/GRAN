@@ -16,13 +16,24 @@ fn input(root: &Path, name: &str) -> Checked<String> {
 }
 
 pub fn bundle(root: &Path) -> Checked<String> {
+    with_buffer(root, None)
+}
+
+pub fn with_buffer(root: &Path, buffer: Option<(&str, String)>) -> Checked<String> {
     let client = input(root, "client.gran")?;
     let shared = input(root, "shared.gran")?;
     if root.join("client.css").is_symlink() {
         return Err(Error::new("client.css cannot be a symlink"));
     }
     let mut src = Source::read(&client)?;
-    let contract = Source::read(&shared)?;
+    let mut contract = Source::read(&shared)?;
+    if let Some((name, text)) = buffer {
+        match name {
+            "client.gran" => src.text = text,
+            "shared.gran" => contract.text = text,
+            _ => return Err(Error::new("expected client.gran or shared.gran")),
+        }
+    }
     // Never resolve server modules, even for otherwise valid Core sources.
     for file in [&src, &contract] {
         for token in file.tokens()? {
