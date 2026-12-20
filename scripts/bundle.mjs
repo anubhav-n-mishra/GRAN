@@ -12,7 +12,7 @@ const files = [
     "LICENSE","NOTICE","gran.sh","gran.cmd","docs/selfhost.md",
     "selfhost/compiler.gran","selfhost/seed.cjs","selfhost/runtime.c",
     "selfhost/values.js","selfhost/node.js","granlang/core.js","granlang/browser.js",
-    "scripts/bootstrap.mjs","tests/portable.cjs","tests/relay.cjs",
+    "scripts/bootstrap.mjs","tests/portable.cjs","tests/relay.cjs","tests/memory.gran",
     "examples/core.gran","examples/core_native.gran","examples/core_trace.gran",
     "examples/core_shapes.gran","examples/core_rates.gran","examples/core_results.gran",
     "examples/core_daymark.gran","examples/core_daymark.css","examples/hello_world.gran",

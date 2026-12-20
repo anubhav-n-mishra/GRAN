@@ -4,7 +4,8 @@ Two compiler paths coexist. The [portable compiler](selfhost.md) now rebuilds it
 
 | State | Evidence or boundary |
 |---|---|
-| [Phase 12](selfhost.md#phase-12-correctness-checks) | All eight audit regressions passed locally. Native allocation growth remains open. See the [verification record](verification.md). |
+| [Phase 13](selfhost.md#phase-13-native-memory-management) | The self-hosted native runtime reclaims unreachable values. [Linux memory checks](verification.md) cover overwrites, bounded lists and growing lists. |
+| [Phase 12](selfhost.md#phase-12-correctness-checks) | All eight audit regressions passed. |
 | Self-hosted compiler | JS and native compilers reproduced the same seed and native C source on Linux x86-64 and Windows with GCC. The web target generated Relay and Daymark. |
 | Implemented and verified locally | Core 3 source through reference execution and Linux x86-64 native binaries, six inspection commands, schema 1 checks and diagnostics. Private Cargo install on Linux x64 under WSL. Fifteen generated modules matched across compiler generations. |
 | Portfolio | [Phase 10](portfolio.md) is built and tested locally in a separate checkout. Deployment is pending. |
@@ -13,7 +14,7 @@ Two compiler paths coexist. The [portable compiler](selfhost.md) now rebuilds it
 | Desktop | [Notebook](desktop.md) passed native and WASI package tests on Linux and a WASI smoke test on Windows. Both require Tk. |
 | Full stack | [Pressroom](fullstack.md) passed native and WASI HTTP tests under WSL and Chrome and Edge interactions against WASI. Route strings remain dynamic. |
 | Experimental | [Core 3](specification/core3.md) is opt-in. The reference ISA and dumps may change. Preview projects still use Rust and Cargo. |
-| Implemented but unverified here | Compiler execution on macOS, hosted CI for Phase 12 and package distribution. |
+| Implemented but unverified here | Portable compiler execution on macOS, hosted CI for Phase 13 and package distribution. |
 | In progress | Conformance coverage for the overlap between the two language paths. Tests compare arithmetic, generics, records, imported functions, pattern matching, error paths and recursion. The broader Phase 3 roadmap still includes optional types and formatting. |
 | Planned | Additional native architectures, generic records, nested imports, richer patterns, editor partial trees, warning levels, interpolation, broader fuzzing, browser and application gates. |
 | Windows | The GNU preview executable reported version 0.4.1. The self-hosted compiler ran with MinGW-w64. MSVC was not tested. |

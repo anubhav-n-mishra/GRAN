@@ -21,5 +21,6 @@ The 0.4.1 preview already ships Rust-backed builds, a self-build check, contract
 | 10 Portfolio | [Local portfolio](docs/portfolio.md) with reproducible source, versions, measurements, limitations and case study. Deployment remains pending approval. |
 | 11 Stability | [Release checks](docs/stability.md) cover compatibility, conformance, review, benchmarks and rollback. Independent trials and stable release approval remain open. |
 | 12 Correctness | [Eight audit regressions](docs/selfhost.md#phase-12-correctness-checks) covered by portable compiler and multi-tab browser tests. Compare both compiler outputs and preserve rejected programs as negative tests. |
+| 13 Memory | [Native memory management](docs/selfhost.md#phase-13-native-memory-management) preserves aliases under forced collection and tests peak memory for fixed and growing workloads on Linux. |
 
 Keep one Cargo package with stage modules until independent consumers justify more crates. Expand tests alongside each phase. Add fuzzing, resource regression and target benchmarks before broadening trust. Consult [status](docs/status.md) for evidence.

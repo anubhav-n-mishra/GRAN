@@ -1,6 +1,6 @@
-// Portable GRAN host for C11 with GCC/Clang. Text and table values live
-// until process exit. The native compiler is a one-shot command.
+// Portable GRAN host for C11 with GCC/Clang. Single-threaded tracing heap.
 #define _POSIX_C_SOURCE 200809L
+#include <stddef.h>
 #include <stdint.h>
 #include <inttypes.h>
 #include <stdbool.h>
@@ -38,7 +38,8 @@ static void rt_printF64(F64 n) { rt_float(n,17); }
 typedef int64_t Int;
 typedef uint64_t UInt;
 typedef uint8_t Byte;
-typedef struct { Int *data; Int size; } Ints;
+typedef struct { size_t used, capacity; Int data[]; } Buffer;
+typedef struct { Buffer *buf; Int size; } Ints;
 typedef bool Bool;
 static Bool rt_finiteLiteral(const char *s, Bool single) {
     char *end;
@@ -49,42 +50,202 @@ static Bool rt_finiteLiteral(const char *s, Bool single) {
 typedef const char *Str;
 typedef struct Entry { Str key, value; struct Entry *next; } Entry;
 typedef struct Dict {
-    Entry *bucket[257];
+    Entry **bucket;
+    size_t slots, count;
+    Bool shared;
     char *data;
     size_t used, capacity;
 } *Table;
 
 static int rt_argc;
 static char **rt_argv;
-static void rt_init(int argc, char **argv) { rt_argc = argc; rt_argv = argv; }
+static void rt_shutdown(void);
+static void rt_init(int argc, char **argv) {
+    rt_argc = argc;
+    rt_argv = argv;
+    if (atexit(rt_shutdown)) { fputs("cannot register cleanup\n",stderr); exit(1); }
+}
 static Str rt_argument(Int n) { return n >= 0 && n < rt_argc ? rt_argv[n] : ""; }
 static void rt_printInt(Int x) { printf("%" PRId64 "\n", x); }
 static void rt_printUInt(UInt x) { printf("%" PRIu64 "\n", x); }
 static void rt_printStr(Str s) { puts(s); }
 static void rt_printBool(Bool x) { puts(x ? "true" : "false"); }
 static _Noreturn void rt_fail(Str s) { fprintf(stderr, "%s\n", s); exit(1); }
+// Every root is an address of a live, typed C local. Only generated code
+// collects, never an allocator or a host primitive holding unrooted values.
+// The index distinguishes managed buffers from literals and argv strings.
+typedef union Block Block;
+union Block {
+    // Keep the mark bit in the size word. Managed values need pointer,
+    // size_t and Int alignment, including the flexible list payload.
+    struct {
+        Block *next;
+        size_t bytes : sizeof(size_t)*CHAR_BIT - 1;
+        size_t marked : 1;
+    } gc;
+    Int alignment;
+};
+typedef struct { void *slot; void (*trace)(void *); } Root;
+static Root *rt_roots;
+static size_t rt_depth, rt_reserved;
+static Block **rt_heap;
+static size_t rt_slots, rt_blocks, rt_bytes_used, rt_threshold = 65536;
+static Str rt_cached;
+static void rt_shutdown(void) {
+    for (size_t i=0; i<rt_slots; i++) {
+        Block *b = rt_heap[i];
+        while (b) {
+            Block *next = b->gc.next;
+            free(b);
+            b = next;
+        }
+    }
+    free(rt_heap);
+    free(rt_roots);
+}
+static size_t rt_hash(const void *p, size_t slots) {
+    uintptr_t x = (uintptr_t)p >> 3;
+    return (x ^ (x >> 16)) & (slots - 1);
+}
+static void rt_resize(size_t slots) {
+    if (!slots || slots > SIZE_MAX / sizeof(Block *)) rt_fail("heap too large");
+    Block **index = calloc(slots, sizeof(Block *));
+    if (!index) rt_fail("out of memory");
+    for (size_t i=0; i<rt_slots; i++) {
+        Block *b = rt_heap[i];
+        while (b) {
+            Block *next = b->gc.next;
+            size_t h = rt_hash(b+1, slots);
+            b->gc.next = index[h];
+            index[h] = b;
+            b = next;
+        }
+    }
+    free(rt_heap);
+    rt_heap = index;
+    rt_slots = slots;
+}
 static void *rt_alloc(size_t n) {
-    void *p = calloc(1, n);
-    if (!p) rt_fail("out of memory");
-    return p;
+    if (n > SIZE_MAX/2 - sizeof(Block) || rt_bytes_used > SIZE_MAX - sizeof(Block) - n)
+        rt_fail("allocation too large");
+    if (rt_blocks == rt_slots) rt_resize(rt_slots ? rt_slots*2 : 256);
+    size_t bytes = sizeof(Block) + n;
+    Block *b = calloc(1, bytes);
+    if (!b) rt_fail("out of memory");
+    size_t i = rt_hash(b+1, rt_slots);
+    b->gc.bytes = bytes;
+    b->gc.next = rt_heap[i];
+    rt_heap[i] = b;
+    rt_blocks++;
+    rt_bytes_used += bytes;
+    return b+1;
+}
+static Bool rt_mark(const void *p) {
+    if (!p || !rt_slots) return false;
+    for (Block *b=rt_heap[rt_hash(p,rt_slots)]; b; b=b->gc.next) {
+        if (p != b+1) continue;
+        if (b->gc.marked) return false;
+        b->gc.marked = true;
+        return true;
+    }
+    return false;
+}
+static void rt_trace_Str(void *p) { rt_mark(*(Str *)p); }
+static void rt_trace_Ints(void *p) { rt_mark(((Ints *)p)->buf); }
+static void rt_trace_Table(void *p) {
+    Table t = *(Table *)p;
+    if (!rt_mark(t)) return;
+    rt_mark(t->data);
+    rt_mark(t->bucket);
+    for (size_t i=0; i<t->slots; i++) {
+        for (Entry *e=t->bucket[i]; e; e=e->next) {
+            rt_mark(e);
+            rt_mark(e->key);
+            rt_mark(e->value);
+        }
+    }
+}
+static void rt_root(void *slot, void (*trace)(void *)) {
+    if (rt_depth == rt_reserved) {
+        if (rt_reserved > SIZE_MAX / sizeof(Root) / 2) rt_fail("too many roots");
+        size_t n = rt_reserved ? rt_reserved*2 : 64;
+        Root *roots = realloc(rt_roots, n*sizeof(Root));
+        if (!roots) rt_fail("out of memory");
+        rt_roots = roots;
+        rt_reserved = n;
+    }
+    rt_roots[rt_depth++] = (Root){slot,trace};
+}
+static void rt_sweep(void) {
+    rt_cached = NULL; // A recycled address must never hit the byte-length cache.
+    for (size_t i=0; i<rt_depth; i++) rt_roots[i].trace(rt_roots[i].slot);
+    for (size_t i=0; i<rt_slots; i++) {
+        Block **link = &rt_heap[i];
+        while (*link) {
+            Block *b = *link;
+            if (b->gc.marked) {
+                b->gc.marked = false;
+                link = &b->gc.next;
+            } else {
+                *link = b->gc.next;
+                rt_bytes_used -= b->gc.bytes;
+                rt_blocks--;
+                free(b);
+            }
+        }
+    }
+    size_t slots = rt_slots;
+    while (slots > 256 && rt_blocks < slots/8) slots /= 2;
+    if (slots != rt_slots) rt_resize(slots);
+    size_t slack = rt_bytes_used / 4;
+    if (slack < 65536) slack = 65536;
+    rt_threshold = rt_bytes_used > SIZE_MAX-slack ? SIZE_MAX : rt_bytes_used+slack;
+}
+static inline void rt_collect(void) {
+#ifdef GRAN_GC_STRESS
+    rt_sweep();
+#else
+    if (rt_bytes_used >= rt_threshold) rt_sweep();
+#endif
+}
+// Check straight-line code too, e.g. a sequence of large file reads.
+static size_t rt_checkpoint(void) {
+    rt_collect();
+    return rt_depth;
+}
+static Buffer *rt_buffer(size_t capacity) {
+    if (capacity > (SIZE_MAX-sizeof(Buffer))/sizeof(Int)) rt_fail("list too large");
+    Buffer *buf = rt_alloc(sizeof(Buffer)+capacity*sizeof(Int));
+    buf->capacity = capacity;
+    return buf;
 }
 static Ints rt_list(const Int *values, Int n) {
-    if ((UInt)n > SIZE_MAX/sizeof(Int)) rt_fail("list too large");
-    Int *data = n ? rt_alloc(n*sizeof(Int)) : NULL;
-    if (n) memcpy(data, values, n*sizeof(Int));
-    return (Ints){data,n};
+    if (!n) return (Ints){NULL,0};
+    if (n < 0 || (UInt)n > SIZE_MAX) rt_fail("list too large");
+    Buffer *buf = rt_buffer((size_t)n);
+    memcpy(buf->data, values, n*sizeof(Int));
+    buf->used = n;
+    return (Ints){buf,n};
 }
 static Int rt_len(Ints xs) { return xs.size; }
 static Int rt_index(Ints xs, Int i) {
     if (i<0 || i>=xs.size) rt_fail("index out of bounds");
-    return xs.data[i];
+    return xs.buf->data[i];
 }
 static Ints rt_append(Ints xs, Int n) {
-    if ((UInt)xs.size >= SIZE_MAX/sizeof(Int)) rt_fail("list too large");
-    Int *data = rt_alloc((xs.size+1)*sizeof(Int));
-    if (xs.size) memcpy(data, xs.data, xs.size*sizeof(Int));
-    data[xs.size] = n;
-    return (Ints){data,xs.size+1};
+    // Published prefixes never change. Only the longest version can extend
+    // the unused tail. Branching from an older prefix requires a fresh buffer.
+    Buffer *buf = xs.buf;
+    size_t size = (size_t)xs.size;
+    if (!buf || size != buf->used || size == buf->capacity) {
+        if (size > (SIZE_MAX-sizeof(Buffer))/sizeof(Int)/2) rt_fail("list too large");
+        Buffer *next = rt_buffer(size < 4 ? 8 : size*2);
+        if (size) memcpy(next->data,buf->data,size*sizeof(Int));
+        buf = next;
+    }
+    buf->data[size] = n;
+    buf->used = size+1;
+    return (Ints){buf,xs.size+1};
 }
 #define UNSIGNED_OPS(T) \
 static T rt_##T##_add(T a,T b){ T v; if (__builtin_add_overflow(a,b,&v)) rt_fail("unsigned overflow"); return v; } \
@@ -119,6 +280,7 @@ static Int rt_rem(Int a, Int b) { (void)rt_div(a, b); return a % b; }
 static Bool rt_eq(Str a, Str b) { return strcmp(a,b) == 0; }
 static Str rt_concat(Str a, Str b) {
     size_t m = strlen(a), n = strlen(b);
+    if (m >= SIZE_MAX-n) rt_fail("text too long");
     char *s = rt_alloc(m + n + 1);
     memcpy(s, a, m);
     memcpy(s+m, b, n);
@@ -148,9 +310,8 @@ static Int rt_number(Str s) {
     return n;
 }
 static Int rt_bytes(Str s) {
-    static Str last;
     static Int size;
-    if (s != last) { last = s; size = (Int)strlen(s); }
+    if (s != rt_cached) { rt_cached = s; size = (Int)strlen(s); }
     return size;
 }
 static Int rt_byteAt(Str s, Int i) {
@@ -159,43 +320,80 @@ static Int rt_byteAt(Str s, Int i) {
 static Str rt_cut(Str s, Int a, Int b) {
     if (a < 0 || b < a || b > rt_bytes(s) ||
         (s[a] & 0xc0) == 0x80 || (s[b] & 0xc0) == 0x80) rt_fail("invalid byte range");
+    if (a == b) return "";
+    if (!a && b == rt_bytes(s)) return s;
     char *part = rt_alloc((size_t)(b-a)+1);
     memcpy(part, s+a, (size_t)(b-a));
     return part;
 }
 static Table rt_dictionary(void) { return rt_alloc(sizeof(struct Dict)); }
-static Entry **rt_entry(Table t, Str key) {
+static size_t rt_bucket(Str key, size_t slots) {
     uint32_t hash = 5381;
     for (Str c=key; *c; c++) hash = hash*33u + (unsigned char)*c;
-    Entry **slot = &t->bucket[hash%257];
-    while (*slot && !rt_eq((*slot)->key, key)) slot = &(*slot)->next;
-    return slot;
+    return hash % slots;
+}
+static void rt_grow(Table t) {
+    if (t->slots > SIZE_MAX / sizeof(Entry *) / 2) rt_fail("table too large");
+    size_t slots = t->slots ? 2*t->slots : 16;
+    Entry **bucket = rt_alloc(slots*sizeof(Entry *));
+    for (size_t i=0; i<t->slots; i++) {
+        Entry *e = t->bucket[i];
+        while (e) {
+            Entry *next = e->next;
+            size_t h = rt_bucket(e->key,slots);
+            e->next = bucket[h];
+            bucket[h] = e;
+            e = next;
+        }
+    }
+    t->slots = slots;
+    t->bucket = bucket;
+}
+static Entry *rt_entry(Table t, Str key) {
+    if (!t->slots) return NULL;
+    Entry *e = t->bucket[rt_bucket(key,t->slots)];
+    while (e && !rt_eq(e->key,key)) e = e->next;
+    return e;
 }
 static Str rt_lookup(Table t, Str key) {
-    Entry *e = *rt_entry(t,key);
+    Entry *e = rt_entry(t,key);
     return e ? e->value : "";
 }
 static void rt_put(Table t, Str key, Str value) {
-    Entry **slot = rt_entry(t,key);
-    if (!*slot) {
-        *slot = rt_alloc(sizeof(Entry));
-        (*slot)->key = key;
+    Entry *e = rt_entry(t,key);
+    if (!e) {
+        if (t->count == t->slots) rt_grow(t);
+        size_t h = rt_bucket(key,t->slots);
+        e = rt_alloc(sizeof(Entry));
+        e->next = t->bucket[h];
+        t->bucket[h] = e;
+        e->key = key;
+        t->count++;
     }
-    (*slot)->value = value;
+    e->value = value;
 }
 static void rt_pushText(Table t, Str value) {
     size_t n = strlen(value);
+    if (!n) return;
     if (n >= SIZE_MAX - t->used) rt_fail("text too long");
     size_t required = t->used + n + 1;
-    if (required > t->capacity) {
-        t->capacity = required > SIZE_MAX/2 ? required : 2*required;
-        t->data = realloc(t->data, t->capacity);
-        if (!t->data) rt_fail("out of memory");
+    if (t->shared || required > t->capacity) {
+        if (required > t->capacity)
+            t->capacity = required > SIZE_MAX/2 ? required : 2*required;
+        char *buf = rt_alloc(t->capacity);
+        if (t->used) memcpy(buf,t->data,t->used);
+        t->data = buf;
+        t->shared = false;
     }
     memcpy(t->data+t->used,value,n+1);
     t->used += n;
 }
-static Str rt_finish(Table t) { return t->data ? rt_concat(t->data,"") : ""; }
+// Publish an immutable snapshot. Detach on the next write, even if the
+// caller feeds the snapshot back into this same builder.
+static Str rt_finish(Table t) {
+    t->shared = true;
+    return t->data ? t->data : "";
+}
 static Str rt_readText(Str file) {
     FILE *f = fopen(file,"rb");
     if (!f) rt_fail(rt_concat("cannot read ",file));
