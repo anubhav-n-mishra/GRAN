@@ -1,0 +1,22 @@
+// A streaming GET yields raw bytes. Only an empty successful read means EOF.
+fn open(url: Str, seconds: Int) -> Result<Int,String> {
+    let state = hostDownload(url,seconds);
+    if hasKey(state,"error") { return Err(lookup(state,"error")); }
+    return Ok(number(lookup(state,"id")));
+}
+async fn read(id: Int) -> Result<List<Int>,String> {
+    while true {
+        let state = dictionary();
+        let chunk = hostReceive(state,id,false);
+        if hasKey(state,"error") { return Err(lookup(state,"error")); }
+        if !hasKey(state,"pending") { return Ok(chunk); }
+        await tasks::sleep(2);
+    }
+    return Err("download stopped");
+}
+fn cancel(id: Int) -> Result<Bool,String> {
+    let state = dictionary();
+    let unused = hostReceive(state,id,true);
+    if hasKey(state,"error") { return Err(lookup(state,"error")); }
+    return Ok(true);
+}

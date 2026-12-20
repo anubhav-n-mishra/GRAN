@@ -31,11 +31,12 @@ function serverWorker() {
             const id=String(generation*4294967296+(++serial));
             if (pending.size>=32) return reject(503);
             pending.set(id,res);
-            const timer=setTimeout(()=>res.destroy(),30000);
-            res.on("close",()=>{clearTimeout(timer); pending.delete(id);});
+            res.deadline=setTimeout(()=>res.destroy(),30000);
+            res.on("close",()=>{clearTimeout(res.deadline); pending.delete(id);});
             send(events,0,{id,method:req.method,path:req.url,type:req.headers["content-type"]||"",body});
         });
     });
+    const channels=channelWorker(server,data=>send(events,0,data),()=>String(generation*4294967296+(++serial)));
     server.maxConnections=32;
     server.setTimeout(10000);
     server.on("checkContinue",(_,res)=>{res.writeHead(417,{Connection:"close"});res.end();});
@@ -44,13 +45,35 @@ function serverWorker() {
         if (msg.stop) {
             server.close();
             server.closeAllConnections();
+            for (const s of channels.sockets.values()) s.socket.destroy();
             ack("");
             control.close();
             events.close();
             return;
         }
+        if (msg.consumed) { channels.sockets.get(msg.id)?.read?.(); return; }
+        if (channels.sockets.has(msg.id)) return ack(channels.handle(msg));
         const res=pending.get(msg.id);
-        if (!res) return ack("unknown or completed request");
+        if (!res || res.destroyed) return ack("unknown or completed request");
+        if (msg.op==="begin" && !res.headersSent && res.req.httpVersion==="1.1" && res.req.method!=="HEAD") {
+            clearTimeout(res.deadline);
+            res.setTimeout(60000,()=>res.destroy());
+            res.writeHead(msg.status,{"Content-Type":msg.body,"Transfer-Encoding":"chunked"});
+            res.flushHeaders();
+            return ack("");
+        }
+        if (res.headersSent) {
+            if (msg.op==="chunk") {
+                if (res.writableLength+Buffer.byteLength(msg.body)>1048576) {
+                    res.destroy();
+                    return ack("stream output limit exceeded");
+                }
+                res.write(msg.body);
+            } else if (msg.op==="end") { pending.delete(msg.id); res.end(); }
+            else return ack("stream already open");
+            return ack("");
+        }
+        if (msg.op) return ack("invalid channel operation");
         pending.delete(msg.id);
         const headers={"Content-Type":msg.type};
         if (msg.status!==204 && msg.status!==304) headers["Content-Length"]=Buffer.byteLength(msg.body);
@@ -79,7 +102,7 @@ function rt_hostListen(port) {
     if (port<0n || port>65535n || serverState) { rt_put(r,"error","invalid port or server already listening"); return r; }
     const {Worker,MessageChannel}=require("node:worker_threads");
     const events=new MessageChannel(), control=new MessageChannel(), signals=new Int32Array(new SharedArrayBuffer(8));
-    const worker=new Worker("("+serverWorker.toString()+")()",{eval:true,
+    const worker=new Worker(channelWorker.toString()+"\n("+serverWorker.toString()+")()",{eval:true,
         workerData:{port:Number(port),events:events.port2,control:control.port2,signals,generation:++serverGeneration},
         transferList:[events.port2,control.port2]});
     worker.on("error",()=>{});
@@ -100,6 +123,7 @@ function rt_hostPoll(ms) {
     if (!serverState || ms<0n || ms>60000n) rt_put(r,"error","invalid server poll");
     else {
         const req=serverReceive(serverState,0,Number(ms));
+        if (req?.event==="text") serverState.control.postMessage({consumed:true,id:req.id});
         if (req) for (const [k,v] of Object.entries(req)) rt_put(r,k,v);
     }
     return r;

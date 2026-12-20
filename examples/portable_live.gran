@@ -1,0 +1,59 @@
+// Run with a port argument (0 for a free port), or open localhost:8080.
+fn page() -> Str {
+    let html = dictionary();
+    pushText(html,"<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'>");
+    pushText(html,"<title>GRAN Live</title><style>body{background:#171b21;color:#faf6ed;font:18px system-ui;max-width:36em;margin:10vh auto;padding:20px}b,button{color:#ff9459}h1{font-size:2.4em;letter-spacing:-.05em}section{border-top:1px solid #48515c;padding:20px 0}input,button{font:inherit;border:1px solid #647381;border-radius:6px;background:#242a33;padding:10px}input{color:inherit;max-width:60%}button{cursor:pointer}output{display:block;margin-top:1em}</style>");
+    pushText(html,"<b>GRAN / 16</b><h1>Live connections</h1><section>HTTP event stream<output id=ticks>Connecting…</output></section>");
+    pushText(html,"<section>WebSocket echo<form><input aria-label=Message value='Hello GRAN' maxlength=200 required> <button disabled>Send</button></form><output id=echo>Connecting…</output></section>");
+    pushText(html,"<script>const q=s=>document.querySelector(s),ws=new WebSocket('ws://'+location.host+'/echo'),feed=new EventSource('/events');");
+    pushText(html,"feed.onmessage=e=>{q('#ticks').textContent='Tick '+e.data+' / 5';if(e.data==='5'){feed.close();q('#ticks').textContent+=' · complete'}};");
+    pushText(html,"ws.onopen=()=>{q('button').disabled=false;q('#echo').textContent='Connected'};ws.onmessage=e=>q('#echo').textContent=e.data;");
+    pushText(html,"ws.onclose=()=>{q('button').disabled=true;q('#echo').textContent='Disconnected'};q('form').onsubmit=e=>{e.preventDefault();ws.send(q('input').value)};</script>");
+    return finish(html);
+}
+async fn ticks(req: Table) -> Result<Bool,String> {
+    let started = server::begin_stream(req,200,"text/event-stream")?;
+    var i = 1;
+    while i <= 5 {
+        let sent = server::chunk(req,concat("data: ",concat(digits(i),"\n\n")))?;
+        if i < 5 { await tasks::sleep(400); }
+        i += 1;
+    }
+    return server::end_stream(req);
+}
+async fn route(req: Table) -> Result<Bool,String> {
+    if ws::closed(req) { return Ok(true); }
+    if ws::message(req) { return ws::send(req,server::body(req)); }
+    let path = server::path(req);
+    if ws::requested(req) {
+        if path == "/echo" { return ws::accept(req); }
+        return server::text(req,404,"unknown WebSocket endpoint");
+    }
+    if server::method(req) != "GET" { return server::text(req,405,"use GET"); }
+    if path == "/" { return server::reply(req,200,"text/html; charset=utf-8",page()); }
+    if path == "/health" { return server::json(req,200,"{\"ok\":true}"); }
+    if path == "/events" { return await ticks(req); }
+    return server::text(req,404,"unknown route");
+}
+async fn handle(req: Table) {
+    match await route(req) {
+        Ok(sent) => {},
+        Err(message) => { console::error(message); }
+    }
+}
+async fn serve(port: Int) -> Result<Bool,String> {
+    let bound = server::listen(port)?;
+    print(concat("Listening on http://127.0.0.1:",digits(bound)));
+    while true {
+        let req = await async_io::next_request()?;
+        handle(req);
+    }
+    return Ok(true);
+}
+async fn main() {
+    var port = 8080;
+    if argument(1) != "" {
+        match numbers::integer(argument(1)) { Ok(n)=>{port=n;}, Err(e)=>{fail(e);} }
+    }
+    match await serve(port) { Ok(ok)=>{}, Err(e)=>{fail(e);} }
+}

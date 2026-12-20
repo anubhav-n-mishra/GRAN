@@ -14,9 +14,11 @@ const files = [
     "selfhost/values.js","selfhost/node.js","selfhost/io.js","selfhost/io.c",
     "docs/portable-services.md","tests/services.gran","tests/services.cjs",
     "examples/portable_tasks.gran","examples/portable_parallel.gran",
-    ...["server","network","sqlite","streams"].flatMap(name=>["selfhost/"+name+".js","selfhost/"+name+".c"]),
+    "docs/portable-async.md","tests/async.gran","tests/async.cjs","examples/portable_live.gran",
+    ...["server","network","sqlite","streams","scheduler","channels","download"]
+        .flatMap(name=>["selfhost/"+name+".js","selfhost/"+name+".c"]),
     ...["strings","numbers","lists","algorithms","structures","graphs","files","console","json","csv","http",
-        "server","network","sqlite","streams"]
+        "server","network","sqlite","streams","async_io","http_stream","ws"]
         .map(name=>"selfhost/std/"+name+".gran"),
     "granlang/core.js","granlang/browser.js",
     "tests/standard.gran","tests/standard.cjs",

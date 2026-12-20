@@ -2,7 +2,7 @@
 
 Use these modules with the [self-hosted compiler](selfhost.md). A qualified call such as `json::parse(text)` loads the bundled GRAN source automatically. No package install, explicit import or Rust toolchain is needed. Both the native and JavaScript compilers check the module and include it in the generated program. A local module or record with the same name takes precedence. Avoid shadowing a dependency such as `strings` when using other bundled modules.
 
-For file streams, SQLite, HTTP servers and concurrent clients, see [portable services](portable-services.md). These four additional modules require a native or Node target.
+For file streams, SQLite, HTTP servers and concurrent clients, see [portable services](portable-services.md). For tasks, awaitable HTTP calls, streamed downloads, chunked replies and WebSocket events, see [async programs](portable-async.md). These operations require a native or Node target.
 
 ## First run
 

@@ -1,5 +1,14 @@
 # GRAN verification record
 
+## Phase 16 local async checks
+
+The [async suite](../tests/async.cjs) passed on Windows with MinGW-w64 and Linux x86-64 under WSL for native and Node builds. The [guide](portable-async.md) lists commands and runtime dependencies.
+
+- Typed tasks preserve record fields and lists across suspension, support repeated awaits and propagate Result errors. Tests cover short-circuit evaluation, generic tasks, 1200 sequential joins, invalid await operands and browser diagnostics.
+- A loopback download delivers one byte, then waits for two concurrent requests before releasing another 1048589 bytes. The suite checks bounded reads, EOF, cancellation, wrong schemes and HTTP errors.
+- The dashboard streams five events while serving a WebSocket and a health endpoint. Tests exercise the handshake, a UTF-8 scalar split across fragments, interleaved ping/pong, text up to 64 KiB, binary rejection and normal close. Chrome and Edge exercised both dashboard builds.
+- Linux passed forced garbage collection with AddressSanitizer and UndefinedBehaviorSanitizer, plus the memory budget checks. Both platforms passed compiler bootstrap, portable, standard library and Phase 15 service tests. The preview passed 52 native and 52 WASI tests on Linux. Browser regressions, Rust formatting, Clippy and the editor suite also passed.
+
 ## Phase 15 local service checks
 
 Windows with MinGW-w64 and Linux x86-64 under WSL passed the compiler bootstrap, portable tests, standard library and [service suite](../tests/services.cjs). See the [service guide](portable-services.md) for prerequisites and commands. The new suite runs JavaScript and native programs with ephemeral loopback ports and temporary files.

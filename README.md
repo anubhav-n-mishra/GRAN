@@ -29,6 +29,14 @@ node selfhost/seed.cjs run examples/portable_tasks.gran
 
 Open [the task list](http://127.0.0.1:8080/tasks) or run `node selfhost/seed.cjs run examples/portable_parallel.gran` in another terminal. Stop the server with Ctrl+C. The [native build instructions](docs/portable-services.md) produce standalone executables with GCC and system SQLite.
 
+[Phase 16](docs/portable-async.md) adds native `async fn`, typed tasks, `await`, HTTP streaming and WebSocket servers. Start the [live example](examples/portable_live.gran) with Node 24+ or build it with the native compiler.
+
+~~~sh
+node selfhost/seed.cjs run examples/portable_live.gran
+~~~
+
+Open [the live dashboard](http://127.0.0.1:8080/) and send a WebSocket message while the server streams five events. Stop any other server using port 8080 first.
+
 ## GRAN 0.4.1 preview · Rust backend
 
 [Compatibility and release checks](docs/stability.md) · [Portfolio case study](docs/portfolio.md) · [Developer trial](docs/trial.md)

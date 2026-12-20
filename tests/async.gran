@@ -1,0 +1,97 @@
+struct Pair { label: Str, values: List<Int> }
+fn check(ok: Bool, msg: Str) { if !ok { fail(msg); } }
+async fn identity<T>(value: T) -> T {
+    await tasks::yield_now();
+    return value;
+}
+async fn advance(t: Table, name: Str, wait: Int) -> Result<Pair,String> {
+    pushText(t,name);
+    let data = Pair(concat(name,"!"),[wait,42]);
+    await tasks::sleep(wait);
+    pushText(t,name);
+    return Ok(data);
+}
+async fn failure() -> Result<Int,String> {
+    await tasks::yield_now();
+    return Err(concat("test"," error"));
+}
+async fn propagate() -> Result<Str,String> {
+    let n = await failure()?;
+    return Ok(digits(n));
+}
+async fn skipped() -> Bool { fail("short circuit"); return false; }
+async fn join(job: Task<Str>) -> Str {
+    return await job;
+}
+async fn local() -> Result<Bool,String> {
+    let t = dictionary();
+    let a: Task<Result<Pair,String>> = advance(t,"a",100);
+    let b = advance(t,"b",0);
+    check(!tasks::ready(a),"lazy dispatch");
+    let second = b.await?;
+    check(finish(t) == "abb","independent completion");
+    let first = await a?;
+    let again = await a?;
+    check(finish(t) == "abba" && tasks::ready(b),"turn order");
+    check(first.label == "a!" && second.values[1] == 42 && again.values[0] == 100,"frame data");
+    check(true || await skipped(),"guard");
+    match await propagate() {
+        Err(e)=>{ check(e == "test error","propagation"); },
+        Ok(s)=>{ fail("expected error"); }
+    }
+    var i = 0;
+    var total = 0;
+    while i < 1200 {
+        total += await identity(i);
+        i += 1;
+    }
+    check(total == 719400,"task recycling");
+    let shared = identity(concat("two"," readers"));
+    let x = join(shared);
+    let y = join(shared);
+    check(await x == "two readers" && await y == "two readers","shared task");
+    let nested = await identity(identity(concat("nest","ed")));
+    check(await nested == "nested","nested generic tasks");
+    return Ok(true);
+}
+async fn transfer(base: Str) -> Result<Bool,String> {
+    let id = http_stream::open(concat(base,"/download"),10)?;
+    let head = await http_stream::read(id)?;
+    check(len(head) == 1 && head[0] == 255,"first byte before EOF");
+    // The fixture only releases the rest after receiving both requests.
+    let a = async_io::get(concat(base,"/left"));
+    let b = async_io::get(concat(base,"/right"));
+    let left = await a?;
+    let right = await b?;
+    check(http::body(left) == "left" && http::body(right) == "right","HTTP joins");
+    var count = 0;
+    var more = true;
+    while more {
+        let part = await http_stream::read(id)?;
+        if len(part) == 0 { more = false; }
+        else {
+            check(len(part) <= 16384 && part[0] == count % 251 && part[len(part)-1] == (count+len(part)-1)%251,"download bytes");
+            count += len(part);
+        }
+    }
+    check(count == 1048589,"download size");
+    match await http_stream::read(id) { Ok(v)=>{fail("closed download");},Err(e)=>{} }
+    let cancel = http_stream::open(concat(base,"/wait"),2)?;
+    let stopped = http_stream::cancel(cancel)?;
+    match http_stream::cancel(cancel) { Ok(v)=>{fail("double cancel");},Err(e)=>{} }
+    let stalled = http_stream::open(concat(base,"/wait"),1)?;
+    match await http_stream::read(stalled) { Ok(v)=>{fail("timeout");},Err(e)=>{} }
+    let missing = http_stream::open(concat(base,"/missing"),2)?;
+    match await http_stream::read(missing) { Ok(v)=>{fail("HTTP 404");},Err(e)=>{} }
+    match http_stream::open("file:///test",1) { Ok(v)=>{fail("scheme");},Err(e)=>{} }
+    return Ok(true);
+}
+async fn main() {
+    if argument(1) == "invalid-delay" { await tasks::sleep(-1); }
+    if argument(1) == "full-queue" {
+        var i = 0;
+        while i < 1024 { tasks::sleep(100); i += 1; }
+    }
+    match await local() { Ok(ok)=>{print("scheduler passed");},Err(e)=>{fail(e);} }
+    match await transfer(argument(1)) { Ok(ok)=>{print("transfers passed");},Err(e)=>{fail(e);} }
+}

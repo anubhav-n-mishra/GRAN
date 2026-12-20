@@ -183,6 +183,13 @@ fn kindOf(t: Table) -> Str {
     if k == "String" || k == "Text" { return "Str"; }
     if k == "Float" { return "F64"; }
     if floating(k) { return k; }
+    if k == "Task" {
+        requireToken(t, "<");
+        var inner = "Unit";
+        if !accept(t, "Unit") { inner = kindOf(t); }
+        closeType(t);
+        return taskKind(t, inner);
+    }
     if k == "Result" {
         requireToken(t, "<");
         let payload = kindOf(t);
@@ -220,12 +227,30 @@ fn same(t: Table, expected: Str, actual: Str) {
     if expected != actual { error(t, cat(concat("expected ", expected), ", got ", actual)); }
 }
 fn native(t: Table) -> Bool { return lookup(t, "native") == "yes"; }
+fn taskKind(t: Table, k: Str) -> Str {
+    if lookup(t, "web") == "yes" { error(t, "tasks require a native or Node target"); }
+    put(t, "schedulerHost", "yes");
+    let id = concat("Task_", k);
+    put(t, key("joined", id), k);
+    return id;
+}
+fn isTask(k: Str) -> Bool { return bytes(k) >= 5 && cut(k,0,5) == "Task_"; }
+fn inFrame(t: Table) -> Bool { return native(t) && lookup(t,"suspends") == "yes"; }
 fn typename(k: Str) -> Str {
+    if isTask(k) { return "Future"; }
     if k == "Unit" { return "void"; }
     if scalarInt(k) || floating(k) || k == "Ints" || k == "Bool" || k == "Str" || k == "Table" { return k; }
     return concat("R_", k);
 }
+fn localSlot(t: Table, k: Str, id: Str) -> Str {
+    if !inFrame(t) { return id; }
+    let field = cat(typename(k), " ", concat(id, "; "));
+    put(t, "slots", concat(lookup(t, "slots"), field));
+    put(t, "traces", concat(lookup(t, "traces"), traceField(k,id)));
+    return concat("f->", id);
+}
 fn declaration(t: Table, k: Str, id: Str) -> Str {
+    if inFrame(t) { return id; }
     if native(t) { return cat(typename(k), " ", id); }
     return concat("let ", id);
 }
@@ -248,18 +273,19 @@ fn tracer(t: Table, k: Str, fields: Str) {
     declareType(t, cat(cat(start, name, " *v = p; (void)v; "), fields, "}"));
 }
 fn root(t: Table, k: Str, id: Str) {
-    if native(t) && managed(k) {
+    if native(t) && !inFrame(t) && managed(k) {
         emit(t, cat(cat("rt_root(&", id, ", rt_trace_"), typename(k), ");"));
     }
 }
 fn saveRoots(t: Table) -> Str {
     if !native(t) { return ""; }
+    if inFrame(t) { emit(t,"rt_collect();"); return ""; }
     let id = fresh(t);
     emit(t, cat("size_t ", id, " = rt_checkpoint();"));
     return id;
 }
 fn restoreRoots(t: Table, id: Str) {
-    if native(t) { emit(t, cat("rt_depth = ", id, ";")); }
+    if native(t) && !inFrame(t) { emit(t, cat("rt_depth = ", id, ";")); }
 }
 
 // Records require previously declared fields. Enqueue each wrapper on first
@@ -291,7 +317,10 @@ fn standard(t: Table, name: Str, n: Int, host: Bool) -> Int {
     return scan(t, path, concat(name, "::"), n, false);
 }
 fn standardLibrary(t: Table, start: Int) -> Int {
-    var n = standard(t, "server", start, true);
+    var n = standard(t, "async_io", start, true);
+    n = standard(t, "ws", n, true);
+    n = standard(t, "http_stream", n, true);
+    n = standard(t, "server", n, true);
     n = standard(t, "network", n, true);
     n = standard(t, "sqlite", n, true);
     n = standard(t, "streams", n, true);
@@ -355,6 +384,9 @@ fn library(t: Table) {
         builtin(t, "hostPoll", "Table", "Int:");
         builtin(t, "hostReply", "Str", "Int:Int:Str:Str:");
         builtin(t, "hostStop", "Unit", "");
+        builtin(t, "hostChannel", "Str", "Str:Int:Int:Str:");
+        builtin(t, "hostDownload", "Table", "Str:Int:");
+        builtin(t, "hostReceive", "Ints", "Table:Int:Bool:");
         builtin(t, "hostLaunch", "Table", "Str:Str:Str:Int:");
         builtin(t, "hostJob", "Table", "Int:Int:");
         builtin(t, "hostSleep", "Unit", "Int:");
@@ -381,7 +413,7 @@ fn library(t: Table) {
 
 fn record(t: Table) {
     let name = identifier(t);
-    if name == "Generic" || name == "Result" || name == "Ok" || name == "Err" ||
+    if name == "Task" || isTask(name) || name == "Generic" || name == "Result" || name == "Ok" || name == "Err" ||
        (bytes(name) >= 4 && cut(name, 0, 4) == "Res_") ||
        floating(name) || name == "Float" || scalarInt(name) || name == "Ints" || name == "List" || name == "Str" || name == "Bool" || name == "Table" ||
        name == "Text" || name == "String" || name == "Unit" { error(t, "reserved type name"); }
@@ -450,6 +482,7 @@ fn signature(t: Table, name: Str) -> Str {
     var prefix = "function";
     if native(t) {
         prefix = typename(result);
+        if lookup(t,key("async",name)) != "" { prefix = "Future"; }
         if argNames == "" { argNames = "void"; }
     }
     return cat(cat(prefix, " ", lookup(t, key("symbol", name))), "(", concat(argNames, ")"));
@@ -567,8 +600,14 @@ fn scan(t: Table, file: Str, space: Str, index: Int, inlineBody: Bool) -> Int {
             if space != "" { error(t, "declare records in the entry file"); }
             record(t);
         } else {
+            let suspends = accept(t,"async");
             requireToken(t, "fn");
             let name = concat(space, identifier(t));
+            if suspends {
+                if lookup(t,"web") == "yes" { error(t,"async fn requires a native or Node target"); }
+                put(t,key("async",name),"yes");
+                put(t,"schedulerHost","yes");
+            }
             if name == "print" || name == "Ok" || name == "Err" { error(t, "reserved function name"); }
             var symbol = concat("module_fn_", digits(n));
             if space == "" { symbol = concat("g_", name); }
@@ -643,7 +682,7 @@ fn storeTemp(t: Table, k: Str, code: Str) -> Expr {
         emit(t, concat(code, ";"));
         return Expr("Unit", "");
     }
-    let id = fresh(t);
+    let id = localSlot(t, k, fresh(t));
     emit(t, cat(declaration(t, k, id), " = ", concat(code, ";")));
     root(t, k, id);
     return Expr(k, id);
@@ -677,6 +716,7 @@ fn specialize(t: Table, name: Str, k: Str) -> Str {
     put(t, "concrete", k);
     put(t, "pos", lookup(t, key("template", name)));
     put(t, key("symbol", concrete), concat("instance_", next));
+    put(t, key("async", concrete), lookup(t,key("async",name)));
     let header = signature(t, concrete);
     put(t, key("function", next), concrete);
     put(t, key("header", concrete), header);
@@ -748,8 +788,23 @@ fn call(t: Table, original: Str, receiver: Expr, token: Str) -> Expr {
         if params == "F64:" { printer = "rt_printF64"; }
         return storeTemp(t, "Unit", cat(printer, "(", concat(values, ")")));
     }
-    let k = lookup(t, key("fn", name));
+    if lookup(t,"module:tasks") == "" {
+        if name == "tasks::sleep" || name == "tasks::yield_now" {
+            var timer = "rt_taskYield";
+            if name == "tasks::sleep" {
+                same(t,"Int:",params);
+                timer = "rt_taskSleep";
+            } else { same(t,"",params); }
+            return storeTemp(t,taskKind(t,"Unit"),cat(timer,"(",concat(values,")")));
+        }
+        if name == "tasks::ready" {
+            if !isTask(first) || params != concat(first,":") { errorAt(t,token,"ready expects one Task"); }
+            return storeTemp(t,"Bool",cat("rt_taskReady(",values,")"));
+        }
+    }
+    var k = lookup(t, key("fn", name));
     if k == "" { errorAt(t, token, concat("unknown function ", original)); }
+    if lookup(t,key("async",name)) != "" { k = taskKind(t,k); }
     let expected = lookup(t, key("params", name));
     if expected != params {
         errorAt(t, token, cat(concat("expected ", showTypes(expected)), ", got ", showTypes(params)));
@@ -759,8 +814,9 @@ fn call(t: Table, original: Str, receiver: Expr, token: Str) -> Expr {
     if lookup(t, key("builtin", name)) != "" {
         if bytes(name) >= 4 && cut(name,0,4) == "host" {
             put(t,"io","yes");
-            if name == "hostListen" || name == "hostPoll" || name == "hostReply" || name == "hostStop" { put(t,"serverHost","yes"); }
+            if name == "hostListen" || name == "hostPoll" || name == "hostReply" || name == "hostStop" || name == "hostChannel" { put(t,"serverHost","yes"); }
             if name == "hostLaunch" || name == "hostJob" || name == "hostSleep" { put(t,"networkHost","yes"); }
+            if name == "hostDownload" || name == "hostReceive" { put(t,"downloadHost","yes"); }
             if name == "hostDatabase" { put(t,"sqliteHost","yes"); }
             if name == "hostStream" || name == "hostChunk" || name == "hostSend" { put(t,"streamsHost","yes"); }
         }
@@ -813,7 +869,27 @@ fn quoteToken(t: Table, word: Str) -> Str {
     pushText(out, cut(word, start, i));
     return finish(out);
 }
+// All expression temporaries in native coroutines live in a traced frame.
+// A case label re-enters the exact expression after the dependency completes.
+fn suspend(t: Table, job: Expr) -> Expr {
+    if lookup(t,"suspends") == "" { error(t,"await requires async fn"); }
+    if parsingTemplate(t) { return Expr("Generic",""); }
+    let k = lookup(t,key("joined",job.kind));
+    if k == "" { error(t,"await expects a Task"); }
+    if !native(t) { return storeTemp(t,k,cat("(yield ",job.code,")")); }
+    let pc = digits(number(lookup(t,"counter"))+1);
+    put(t,"counter",pc);
+    emit(t,cat("self->wait = ",job.code,";"));
+    emit(t,cat(cat("self->pc = ",pc,"; return; case "),pc,":;"));
+    var result = Expr("Unit","");
+    if k != "Unit" {
+        result = storeTemp(t,k,cat("*(",typename(k)," *)self->wait->value"));
+    }
+    emit(t,"self->wait = NULL;");
+    return result;
+}
 fn atom(t: Table) -> Expr {
+    if accept(t,"await") { return suspend(t,expression(t,7)); }
     if accept(t, "[") { return listLiteral(t); }
     if accept(t, "(") {
         let v = expression(t, 1);
@@ -922,7 +998,9 @@ fn expression(t: Table, minRank: Int) -> Expr {
             requireToken(t, ".");
             let at = lookup(t, "pos");
             let label = identifier(t);
-            if accept(t, "(") {
+            if label == "await" && (isTask(a.kind) || parsingTemplate(t)) {
+                a = suspend(t,a);
+            } else if accept(t, "(") {
                 a = call(t, cat(a.kind, "::", label), a, at);
             } else if parsingTemplate(t) {
                 a = Expr("Generic", "");
@@ -1043,6 +1121,18 @@ fn matchArms(t: Table) -> Bool {
     take(t);
     return returns;
 }
+fn returnValue(t: Table, value: Str) {
+    if inFrame(t) {
+        if value != "" {
+            emit(t,cat(cat("*(",typename(lookup(t,"return"))," *)self->value = "),value,";"));
+        }
+        emit(t,"rt_complete(self); return;");
+    } else {
+        restoreRoots(t,"frame");
+        if value == "" { emit(t,"return;"); }
+        else { emit(t,cat("return ",value,";")); }
+    }
+}
 fn statement(t: Table) -> Bool {
     var mark = "";
     if peek(t) != "return" { mark = saveRoots(t); }
@@ -1072,14 +1162,12 @@ fn statement(t: Table) -> Bool {
         let k = lookup(t, "return");
         if peek(t) == ";" {
             same(t, k, "Unit");
-            restoreRoots(t, "frame");
-            emit(t, "return;");
+            returnValue(t,"");
         } else {
             let v = expression(t, 1);
             if v.kind == "Unit" { error(t, "cannot return a void expression"); }
             same(t, k, v.kind);
-            restoreRoots(t, "frame");
-            emit(t, cat("return ", v.code, ";"));
+            returnValue(t,v.code);
         }
         requireToken(t, ";");
         return true;
@@ -1099,16 +1187,14 @@ fn statement(t: Table) -> Bool {
             } else {
                 if payload == "" || lookup(t, key("payload", result)) == "" { error(t, "? needs a Result value and return type"); }
                 let failure = variant(t, result, false, concat(value.code, ".err"));
-                if native(t) {
-                    emit(t, cat("if (!", value.code, ".ok) {"));
-                    restoreRoots(t, "frame");
-                    emit(t, cat("return ", failure, "; }"));
-                } else { emit(t, cat(cat("if (!", value.code, ".ok) return "), failure, ";")); }
+                emit(t, cat("if (!", value.code, ".ok) {"));
+                returnValue(t,failure);
+                emit(t,"}");
                 value = Expr(payload, concat(value.code, ".val"));
             }
         }
         if expected != "" { same(t, expected, value.kind); }
-        let id = fresh(t);
+        let id = localSlot(t, value.kind, fresh(t));
         bind(t, name, value.kind, id, mutable);
         emit(t, cat(declaration(t, value.kind, id), " = ", concat(value.code, ";")));
         restoreRoots(t, mark);
@@ -1149,6 +1235,26 @@ fn block(t: Table) -> Bool {
     return returned;
 }
 
+fn taskConstructor(t: Table, name: Str, frameType: Str, step: Str) {
+    let k = lookup(t,"return");
+    var size = "0";
+    var trace = "NULL";
+    if k != "Unit" {
+        size = cat("sizeof(",typename(k),")");
+        if managed(k) { trace = concat("rt_trace_",typename(k)); }
+    }
+    declareType(t,cat(cat("typedef struct { ",lookup(t,"slots"),"} "),frameType,";"));
+    let start = cat("static void trace_",frameType,"(void *p) { ");
+    let cast = cat(frameType," *v = p; (void)v; ",lookup(t,"traces"));
+    declareType(t,cat(start,cast,"}"));
+    emit(t,concat(lookup(t,key("header",name))," {"));
+    let alloc = cat("Future task = rt_spawnTask(",step,", ");
+    let layout = cat(cat("sizeof(",frameType,"), trace_"),frameType,", ");
+    emit(t,cat(alloc,layout,cat(size,", ",concat(trace,");"))));
+    emit(t,concat(frameType," *f = task->frame; (void)f;"));
+    emit(t,lookup(t,"initSlots"));
+    emit(t,"return task; }");
+}
 fn body(t: Table, name: Str) {
     put(t, "pos", lookup(t, key("body", name)));
     put(t, "currentSpace", lookup(t, key("space", name)));
@@ -1166,20 +1272,44 @@ fn body(t: Table, name: Str) {
     put(t, "scope", fresh(t));
     var i = 0;
     let prefix = key("param", name);
-    emit(t, concat(lookup(t, key("header", name)), " {"));
-    if native(t) { emit(t, "size_t frame = rt_depth;"); }
+    let suspends = lookup(t,key("async",name));
+    put(t,"suspends",suspends);
+    let frameType = concat("Frame_",lookup(t,key("symbol",name)));
+    let step = concat("resume_",lookup(t,key("symbol",name)));
+    if inFrame(t) {
+        put(t,"slots","char reserved; ");
+        put(t,"traces","");
+        put(t,"initSlots","");
+        emit(t,cat("static void ",step,"(Future self) {"));
+        emit(t,concat(frameType," *f = self->frame; (void)f;"));
+        emit(t,"switch (self->pc) { case 0:;");
+    } else {
+        emit(t, concat(lookup(t, key("header", name)), " {"));
+        if suspends != "" { emit(t,"return rt_spawnTask((function*() {"); }
+        if native(t) { emit(t, "size_t frame = rt_depth;"); }
+    }
     while lookup(t, key(prefix, digits(i))) != "" {
         let a = lookup(t, key(prefix, digits(i)));
         let kind = parameterKind(t, name, i);
-        bind(t, a, kind, concat("p_", a), false);
-        root(t, kind, concat("p_", a));
+        let arg = concat("p_",a);
+        let slot = localSlot(t,kind,arg);
+        if inFrame(t) { put(t,"initSlots",cat(lookup(t,"initSlots"),cat(slot," = ",arg),"; ")); }
+        bind(t, a, kind, slot, false);
+        root(t, kind, slot);
         i += 1;
     }
     if native(t) { emit(t, "rt_collect();"); }
     let returned = block(t);
     if k != "Unit" && !returned { error(t, concat("missing return in ", name)); }
-    if !returned { restoreRoots(t, "frame"); }
+    if !returned {
+        if inFrame(t) { returnValue(t,""); }
+        else { restoreRoots(t, "frame"); }
+    }
+    if inFrame(t) { emit(t,"}"); }
+    else if suspends != "" { emit(t,"})());"); }
     emit(t, "}");
+    if inFrame(t) && !parsingTemplate(t) { taskConstructor(t,name,frameType,step); }
+    put(t, "suspends", "");
     put(t, "parsingTemplate", "");
 }
 
@@ -1188,8 +1318,10 @@ fn extension(t: Table, name: Str, suffix: Str) -> Str {
     return concat("\n",resource(cat("selfhost/",name,suffix)));
 }
 fn extensions(t: Table, suffix: Str) -> Str {
-    return concat(cat(extension(t,"streams",suffix),extension(t,"sqlite",suffix),
-        extension(t,"network",suffix)),extension(t,"server",suffix));
+    let io = cat(extension(t,"streams",suffix),extension(t,"sqlite",suffix),extension(t,"network",suffix));
+    var service = extension(t,"server",suffix);
+    if service != "" { service = cat(service,"\n",resource(concat("selfhost/channels",suffix))); }
+    return cat(concat(io,extension(t,"download",suffix)),service,extension(t,"scheduler",suffix));
 }
 fn compile(file: Str, mode: Str, css: Str) -> Str {
     let t = dictionary();
@@ -1203,7 +1335,7 @@ fn compile(file: Str, mode: Str, css: Str) -> Str {
     put(t, "nextToken", "5");
     lex(t, file, readText(file));
     let head = peek(t);
-    if head != "" && head != "fn" && head != "mod" && head != "struct" && head != "interface" && head != "impl" {
+    if head != "" && head != "async" && head != "fn" && head != "mod" && head != "struct" && head != "interface" && head != "impl" {
         put(t, "0", "fn");
         put(t, "1", "main");
         put(t, "2", "(");
@@ -1229,8 +1361,10 @@ fn compile(file: Str, mode: Str, css: Str) -> Str {
         body(t, name);
         i += 1;
     }
+    var run = "g_main();";
+    if lookup(t,"schedulerHost") != "" { run = concat(run," rt_dispatch();"); }
     if c {
-        emit(t, "int main(int argc, char **argv) { rt_init(argc, argv); g_main(); return 0; }");
+        emit(t, cat("int main(int argc, char **argv) { rt_init(argc, argv); ",run," return 0; }"));
         let headers = concat(lookup(t, "types"), lookup(t, "prototypes"));
         var host = resource("selfhost/runtime.c");
         if lookup(t,"io") == "yes" { host = cat(host,"\n",resource("selfhost/io.c")); }
@@ -1249,7 +1383,7 @@ fn compile(file: Str, mode: Str, css: Str) -> Str {
         let host = cat(shared, "\n", resource("granlang/browser.js"));
         return cat(cat(start, host, "\n"), finish(t), "\nmount(g_main, g_update);\n</script></body></html>\n");
     }
-    emit(t, "reset(); g_main();");
+    emit(t, concat("reset(); ",run));
     var node = resource("selfhost/node.js");
     if lookup(t,"io") == "yes" { node = cat(node,"\n",resource("selfhost/io.js")); }
     return cat(cat("\"use strict\";\n", shared, "\n"), concat(node,extensions(t,".js")), concat("\n", finish(t)));

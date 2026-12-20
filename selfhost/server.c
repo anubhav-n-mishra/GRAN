@@ -39,6 +39,9 @@ typedef struct {
     Int id,expires;
     size_t used,header,body,sent,total;
     char *output, *method, *path, *type;
+    Bool http11,upgrade,connection,version,stream,socket,fragmented;
+    char *wsKey,*route,*message;
+    size_t messageSize;
     char input[HEAD_LIMIT+BODY_LIMIT+1];
 } Peer;
 static Peer *peers[CLIENTS];
@@ -50,6 +53,8 @@ static void dropPeer(int i) {
     if (!p) return;
     closeSocket(p->fd);
     free(p->output);
+    free(p->route);
+    free(p->message);
     free(p);
     peers[i]=NULL;
 }
@@ -101,7 +106,13 @@ static void writePeer(int i) {
     Peer *p=peers[i];
     int n=send(p->fd,p->output+p->sent,(int)(p->total-p->sent),0);
     if (n>0) p->sent+=(size_t)n;
-    if (!n || (n<0 && !wouldBlock()) || p->sent==p->total) dropPeer(i);
+    if (!n || (n<0 && !wouldBlock())) { dropPeer(i); return; }
+    if (p->sent==p->total) {
+        if (!p->stream && !p->socket) { dropPeer(i); return; }
+        free(p->output);
+        p->output=NULL;
+        p->sent=p->total=0;
+    }
 }
 static void replyPeer(int i, Int code, Str type, Str body) {
     Peer *p=peers[i];
@@ -128,7 +139,7 @@ static Str rt_hostReply(Int id, Int code, Str type, Str body) {
     for (Str c=type; *c; c++) if (*c<32 || *c>126) return "invalid content type";
     for (int i=0;i<CLIENTS;i++) {
         Peer *p=peers[i];
-        if (id>0 && p && p->id==id && !p->output) {
+        if (id>0 && p && p->id==id && !p->output && !p->stream && !p->socket) {
             replyPeer(i,code,type,body);
             return "";
         }
@@ -137,6 +148,22 @@ static Str rt_hostReply(Int id, Int code, Str type, Str body) {
 }
 // Parse once, after a complete header is present. Only Content-Length
 // framing is accepted. Never reuse a connection for another request.
+static Bool connectionUpgrade(char *s) {
+    while (*s) {
+        char *next=strchr(s,',');
+        if (next) *next++=0;
+        while (*s==' ' || *s=='\t') s++;
+        char *end=s+strlen(s);
+        while (end>s && (end[-1]==' ' || end[-1]=='\t')) *--end=0;
+        if (sameHeader(s,"upgrade")) return true;
+        if (!next) break;
+        s=next;
+    }
+    return false;
+}
+static Bool validSocketKey(Str key);
+static Bool socketInput(int i,Table event,Bool receive);
+static Bool socketEnded(int i,Table event);
 static int parseHeader(Peer *p) {
     char *line=p->input, *end=strstr(line,"\r\n");
     if (!end) return 400;
@@ -151,6 +178,7 @@ static int parseHeader(Peer *p) {
     *version++=0;
     if (strcmp(version,"HTTP/1.1") && strcmp(version,"HTTP/1.0")) return 400;
     for (char *c=url; *c; c++) if (*c<33 || *c>126) return 400;
+    p->http11=rt_eq(version,"HTTP/1.1");
     p->path=url;
     p->type="";
     Bool length=false,host=false;
@@ -176,13 +204,21 @@ static int parseHeader(Peer *p) {
         } else if (sameHeader(line,"Transfer-Encoding")) return 400;
         else if (sameHeader(line,"Expect")) return 417;
         else if (sameHeader(line,"Content-Type")) p->type=v;
-        else if (sameHeader(line,"Host")) {
+        else if (sameHeader(line,"Upgrade")) p->upgrade=sameHeader(v,"websocket");
+        else if (sameHeader(line,"Connection")) p->connection=connectionUpgrade(v);
+        else if (sameHeader(line,"Sec-WebSocket-Version")) p->version=rt_eq(v,"13");
+        else if (sameHeader(line,"Sec-WebSocket-Key")) {
+            if (p->wsKey) return 400;
+            p->wsKey=v;
+        } else if (sameHeader(line,"Host")) {
             if (host || !*v) return 400;
             host=true;
         }
         line=next;
     }
-    return !host && rt_eq(version,"HTTP/1.1") ? 400 : 0;
+    if (p->upgrade && (!p->http11 || !rt_eq(p->method,"GET") || !p->connection ||
+        !p->version || p->body || !validSocketKey(p->wsKey))) return 400;
+    return !host && p->http11 ? 400 : 0;
 }
 static Bool readPeer(int i, Table r) {
     Peer *p=peers[i];
@@ -213,6 +249,7 @@ static Bool readPeer(int i, Table r) {
     p->id=++requestId;
     p->expires=serverMillis()+30000;
     rt_put(r,"id",rt_digits(p->id));
+    if (p->upgrade) rt_put(r,"event","upgrade");
     rt_put(r,"method",rt_concat("",p->method));
     rt_put(r,"path",rt_concat("",p->path));
     rt_put(r,"type",rt_concat("",p->type));
@@ -230,13 +267,20 @@ static Table rt_hostPoll(Int ms) {
         FD_SET(listener,&reads);
         ServerFd high=listener;
         Int now=serverMillis(), wake=deadline;
-        for (int i=0;i<CLIENTS;i++) {
+        for (int k=0;k<CLIENTS;k++) {
+            int i=(peerCursor+k)%CLIENTS;
             Peer *p=peers[i];
             if (!p) continue;
-            if (now>=p->expires) { dropPeer(i); continue; }
+            if (now>=p->expires) {
+                if (p->socket) { socketEnded(i,r); return r; }
+                dropPeer(i);
+                continue;
+            }
+            if (p->socket && p->used && socketInput(i,r,false)) { peerCursor=(i+1)%CLIENTS; return r; }
+            if (!peers[i]) continue;
             if (p->expires<wake) wake=p->expires;
             if (p->output) FD_SET(p->fd,&writes);
-            else if (!p->id) FD_SET(p->fd,&reads);
+            if (!p->id || p->socket) FD_SET(p->fd,&reads);
             if (p->fd>high) high=p->fd;
         }
         Int delay=wake>now?wake-now:0;
@@ -258,7 +302,8 @@ static Table rt_hostPoll(Int ms) {
             Peer *p=peers[i];
             if (!p) continue;
             if (p->output && FD_ISSET(p->fd,&writes)) writePeer(i);
-            else if (!p->id && FD_ISSET(p->fd,&reads) && readPeer(i,r)) {
+            if (peers[i] && FD_ISSET(p->fd,&reads) &&
+                (p->socket ? socketInput(i,r,true) : !p->id && readPeer(i,r))) {
                 peerCursor=(i+1)%CLIENTS;
                 return r;
             }
