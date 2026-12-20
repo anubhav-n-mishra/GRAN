@@ -40,6 +40,12 @@ typedef uint64_t UInt;
 typedef uint8_t Byte;
 typedef struct { Int *data; Int size; } Ints;
 typedef bool Bool;
+static Bool rt_finiteLiteral(const char *s, Bool single) {
+    char *end;
+    F64 value = strtod(s, &end);
+    if (end == s || *end || !isfinite(value)) return false;
+    return !single || isfinite(rt_f32(value));
+}
 typedef const char *Str;
 typedef struct Entry { Str key, value; struct Entry *next; } Entry;
 typedef struct Dict {

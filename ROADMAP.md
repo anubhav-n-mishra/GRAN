@@ -20,5 +20,6 @@ The 0.4.1 preview already ships Rust-backed builds, a self-build check, contract
 | 9 AVIRITI | Deferred. Exercise opt-in permissions and denial in isolation, repeat compatibility suite in stock browsers. |
 | 10 Portfolio | [Local portfolio](docs/portfolio.md) with reproducible source, versions, measurements, limitations and case study. Deployment remains pending approval. |
 | 11 Stability | [Release checks](docs/stability.md) cover compatibility, conformance, review, benchmarks and rollback. Independent trials and stable release approval remain open. |
+| 12 Correctness | [Eight audit regressions](docs/selfhost.md#phase-12-correctness-checks) covered by portable compiler and multi-tab browser tests. Compare both compiler outputs and preserve rejected programs as negative tests. |
 
 Keep one Cargo package with stage modules until independent consumers justify more crates. Expand tests alongside each phase. Add fuzzing, resource regression and target benchmarks before broadening trust. Consult [status](docs/status.md) for evidence.

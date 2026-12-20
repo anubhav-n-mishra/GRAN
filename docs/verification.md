@@ -1,5 +1,18 @@
 # GRAN verification record
 
+## Phase 12 local checks
+
+The audit snapshot at `cffe982` failed eight functional checks. Both controls passed. After the fixes, both controls and all eight [regression cases](selfhost.md#phase-12-correctness-checks) passed. The separate allocation-growth observation remains open. Native values can live until process exit.
+
+| Scope | Verification |
+|---|---|
+| Portable compiler | Ran `node scripts/bootstrap.mjs` and `node tests/portable.cjs` on Linux under WSL with only Node, GCC, the assembler and linker on PATH. Two JS generations matched the seed. Three C outputs matched and the native compiler regenerated the JS seed. Checked both drivers against JS and native builds. |
+| Windows | Node 24 and MinGW-w64 GCC 16 reproduced the compiler. The standalone kit passed the full portable suite with both compiler drivers and both output targets. The GNU preview binary ran its version command. Rust formatting, Clippy and the VS Code extension's Node tests passed. |
+| Browser | Chrome and Edge ran Relay and Daymark from portable output. Two tabs retained both new cards on reload. Additional tests exercised concurrent saves, stale Undo and Archive actions, draft preservation, a simulated quota failure, unreadable saved data and sequential saves without Web Locks. Both browsers also exercised preview Daymark and WASI Pressroom. |
+| Preview | The bootstrap matched 15 modules. Its three bootstrap tests passed. The Linux release suites passed 52 tests per target with `GRAN_TARGET=native` and `GRAN_TARGET=wasm`. These suites overlap. The server test now waits for a complete readiness line. Five additional runs of `web_routes` passed on each target. |
+
+Use the [portable guide](selfhost.md) for the compiler and browser commands. For the preview, build the release compiler with Cargo, run its `bootstrap` command and set `GRAN_TEST_BIN` to the resulting stage-two executable. Run `cargo test --release --locked` once with each target above. The WASI checks use the preview compiler. No hosted run or release is implied by these results.
+
 ## Stabilization checks on the 0.4.1 preview
 
 Linux x86-64 under WSL, Rust 1.100.1, Node 26.15.1. A self-build matched 15 modules and ran three embedded tests. The stage-two compiler passed 52 repository tests for native and 52 for WASI, including [signed arithmetic and failed output handling](../tests/conformance.rs). The [performance table](../benchmarks/README.md) records both release workloads. The temporary Linux install switched from 46221ac to c4c2692 and back, matching binary contents and printing 42 on reference and native paths at each step.

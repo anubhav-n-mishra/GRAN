@@ -15,6 +15,8 @@ Open Relay.html to try a local project board. To verify native self-compilation,
 
 The checkout's `gran.cmd` and `gran.sh` select this compiler. For existing Cargo projects, WASI, services, Tk and editor diagnostics use the installed 0.4.1 preview below. There is no automatic fallback.
 
+[Phase 12](docs/selfhost.md#phase-12-correctness-checks) covers eight audit regressions, including native records with result fields, interface checking, generics, float literals and Relay saves across tabs. Rebuild existing HTML apps to use the updated runtime.
+
 ## GRAN 0.4.1 preview · Rust backend
 
 [Compatibility and release checks](docs/stability.md) · [Portfolio case study](docs/portfolio.md) · [Developer trial](docs/trial.md)

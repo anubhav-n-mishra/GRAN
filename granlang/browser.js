@@ -2,17 +2,45 @@ function mount(view, update) {
     const root = document.createElement("main");
     document.body.append(root);
     const storageKey = "gran.ui.v1:" + location.pathname;
-    let state = new Map();
-    try {
-        const saved = JSON.parse(localStorage.getItem(storageKey) || "[]");
-        if (Array.isArray(saved)) {
-            for (const pair of saved) {
-                if (Array.isArray(pair) && typeof pair[0] === "string" && typeof pair[1] === "string") {
-                    state.set(pair[0], pair[1]);
-                }
+    let state = new Map(), snapshot = null, memoryOnly = false;
+    const notice = document.createElement("p");
+    notice.setAttribute("role", "status");
+    notice.hidden = true;
+    root.before(notice);
+    function warn(text) {
+        notice.textContent = text;
+        notice.hidden = !text;
+    }
+    function unsaved() {
+        memoryOnly = true;
+        warn("Changes are only in this tab. Browser storage is unavailable. Copy your work before closing.");
+    }
+    // Keep the v1 array format. Comparing the raw snapshot also detects
+    // deletions and writes from older builds that do not send notifications.
+    function refresh() {
+        if (memoryOnly) return false;
+        try {
+            const raw = localStorage.getItem(storageKey);
+            if (raw === snapshot) return false;
+            const pairs = JSON.parse(raw ?? "[]");
+            if (!Array.isArray(pairs) || !pairs.every(pair =>
+                Array.isArray(pair) && pair.length === 2 &&
+                typeof pair[0] === "string" && typeof pair[1] === "string")) {
+                throw Error("invalid saved state");
             }
+            state = new Map(pairs);
+            snapshot = raw;
+            return true;
+        } catch {
+            unsaved();
+            return false;
         }
-    } catch { /* Storage may be disabled for file URLs. */ }
+    }
+    refresh();
+    window.addEventListener("storage", event => {
+        if (memoryOnly || (event.key !== storageKey && event.key !== null)) return;
+        if (event.newValue !== snapshot) warn("Another tab changed this page. Refresh to see the latest changes.");
+    });
 
     let parents, rendering = false, focusId;
     function element(tag, label) {
@@ -178,7 +206,15 @@ function mount(view, update) {
             if (next?.dataset.action === target.dataset.action) (next.elements?.[0] || next).focus({preventScroll:true});
         }
     }
-    function dispatch(action, value) {
+    function commit(action, value, submitted) {
+        if (!memoryOnly) warn("");
+        // Reapply a new form submission to the latest state. Never replay a
+        // stale button or checkbox against a different revision (e.g. Undo).
+        if (refresh() && !submitted) {
+            render();
+            warn("Another tab made changes. Review the updated page and try again.");
+            return;
+        }
         reset();
         const requests = queue = [];
         const previous = state;
@@ -191,9 +227,44 @@ function mount(view, update) {
             render();
             throw error;
         } finally { queue = undefined; }
+        if (!memoryOnly) {
+            try {
+                const next = JSON.stringify([...state]);
+                if (localStorage.getItem(storageKey) !== snapshot) {
+                    state = previous;
+                    refresh();
+                    render();
+                    if (submitted) {
+                        const form = [...root.querySelectorAll("form")].find(f => f.dataset.action === action);
+                        if (form && !form.elements[0].value) form.elements[0].value = value;
+                    }
+                    warn("Another tab made changes. Review the updated page and try again.");
+                    return;
+                }
+                localStorage.setItem(storageKey, next);
+                snapshot = next;
+            } catch { unsaved(); }
+        }
         for (const item of requests) send(item);
-        try { localStorage.setItem(storageKey, JSON.stringify([...state])); }
-        catch { /* Keep in-memory state when storage is unavailable. */ }
+    }
+    function dispatch(action, value, submitted = false) {
+        // Hold the origin-scoped lock from reading the latest counter through
+        // saving the updated map, so concurrent additions get distinct IDs.
+        const apply = () => commit(action, value, submitted);
+        if (memoryOnly) return apply();
+        let locks;
+        try { locks = navigator.locks; }
+        catch { unsaved(); }
+        if (!locks) return apply();
+        let started = false;
+        return locks.request(storageKey, () => {
+            started = true;
+            apply();
+        }).catch(error => {
+            if (started) throw error;
+            unsaved();
+            apply();
+        });
     }
     root.addEventListener("click", event => {
         const button = event.target.closest("button[data-action]");
@@ -211,7 +282,7 @@ function mount(view, update) {
         if (!value) return;
         input.value = "";
         input.focus();
-        dispatch(form.dataset.action, value);
+        dispatch(form.dataset.action, value, true);
     });
     window.addEventListener("hashchange", render);
     render();

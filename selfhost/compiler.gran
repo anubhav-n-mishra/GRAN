@@ -71,6 +71,9 @@ fn lex(t: Table, file: Str, source: Str) {
                         else if suffix != "f64" { fail(concat(pos, ": invalid float width")); }
                         i += 3;
                     }
+                    if !finiteLiteral(raw, k == "F32") {
+                        fail(cat(pos, ": overflowing ", concat(k, " literal")));
+                    }
                     let token = cut(source, first, i);
                     put(t, key("floatKind", token), k);
                     put(t, key("floatValue", token), raw);
@@ -119,14 +122,25 @@ fn lex(t: Table, file: Str, source: Str) {
     put(t, "nextToken", digits(n + 1));
 }
 
-fn peek(t: Table) -> Str { return lookup(t, lookup(t, "pos")); }
-fn error(t: Table, message: Str) {
-    let whereAt = lookup(t, concat("@", lookup(t, "pos")));
-    var found = peek(t);
+fn peek(t: Table) -> Str {
+    if lookup(t, "pendingEquals") != "" { return "="; }
+    return lookup(t, lookup(t, "pos"));
+}
+fn errorAt(t: Table, token: Str, message: Str) {
+    let whereAt = lookup(t, concat("@", token));
+    var found = lookup(t, token);
     if found == "" { found = "end of file"; }
     fail(cat(cat(whereAt, ": ", message), ", found ", found));
 }
+fn error(t: Table, message: Str) {
+    if lookup(t, "pendingEquals") != "" { fail(cat(lookup(t, "pendingEquals"), ": ", message)); }
+    errorAt(t, lookup(t, "pos"), message);
+}
 fn take(t: Table) -> Str {
+    if lookup(t, "pendingEquals") != "" {
+        put(t, "pendingEquals", "");
+        return "=";
+    }
     let v = peek(t);
     if v == "" { error(t, "unexpected end of file"); }
     put(t, "pos", digits(number(lookup(t, "pos")) + 1));
@@ -150,6 +164,15 @@ fn identifier(t: Table) -> Str {
 }
 fn scalarInt(k: Str) -> Bool { return k == "Int" || k == "UInt" || k == "Byte"; }
 fn floating(k: Str) -> Bool { return k == "F32" || k == "F64"; }
+// Only a closing type argument may consume the first half of >=.
+// Leave the token table intact because generic bodies can be parsed again.
+fn closeType(t: Table) {
+    if peek(t) == ">=" {
+        let loc = lookup(t, concat("@", lookup(t, "pos")));
+        take(t);
+        put(t, "pendingEquals", loc);
+    } else { requireToken(t, ">"); }
+}
 fn kindOf(t: Table) -> Str {
     let k = identifier(t);
     if k == lookup(t, "typeVar") { return lookup(t, "concrete"); }
@@ -162,13 +185,13 @@ fn kindOf(t: Table) -> Str {
         if payload == "Generic" || lookup(t, key("payload", payload)) != "" { error(t, "nested or generic Result"); }
         requireToken(t, ",");
         same(t, "Str", kindOf(t));
-        requireToken(t, ">");
+        closeType(t);
         let id = concat("Res_", payload);
         if lookup(t, key("payload", id)) == "" {
             put(t, key("payload", id), payload);
             if native(t) {
                 let fields = cat("typedef struct { Bool ok; ", typename(payload), " val; Str err; } ");
-                put(t, "results", cat(lookup(t, "results"), fields, concat(typename(id), ";\n")));
+                declareType(t, concat(fields, concat(typename(id), ";")));
             }
         }
         return id;
@@ -176,14 +199,18 @@ fn kindOf(t: Table) -> Str {
     if k == "List" {
         requireToken(t, "<");
         requireToken(t, "Int");
-        requireToken(t, ">");
+        closeType(t);
         return "Ints";
     }
     if !scalarInt(k) && k != "Bool" && k != "Str" && k != "Table" &&
        lookup(t, key("struct", k)) == "" { error(t, concat("unknown type ", k)); }
     return k;
 }
+// Templates use the ordinary grammar before instantiation. This pass checks
+// structure and bindings without specializing calls or producing instructions.
+fn parsingTemplate(t: Table) -> Bool { return lookup(t, "parsingTemplate") == "yes"; }
 fn same(t: Table, expected: Str, actual: Str) {
+    if parsingTemplate(t) && (expected == "Generic" || actual == "Generic") { return; }
     if expected != actual { error(t, cat(concat("expected ", expected), ", got ", actual)); }
 }
 fn native(t: Table) -> Bool { return lookup(t, "native") == "yes"; }
@@ -196,8 +223,15 @@ fn declaration(t: Table, k: Str, id: Str) -> Str {
     if native(t) { return cat(typename(k), " ", id); }
     return concat("let ", id);
 }
-fn emit(t: Table, line: Str) { pushText(t, concat(line, "\n")); }
+fn emit(t: Table, line: Str) {
+    if !parsingTemplate(t) { pushText(t, concat(line, "\n")); }
+}
 
+// Records require previously declared fields. Enqueue each wrapper on first
+// use, after its payload and before any record that stores it by value.
+fn declareType(t: Table, definition: Str) {
+    put(t, "types", cat(lookup(t, "types"), definition, "\n"));
+}
 fn registerFn(t: Table, name: Str, result: Str, params: Str) {
     if lookup(t, key("fn", name)) != "" { error(t, concat("duplicate function ", name)); }
     put(t, key("fn", name), result);
@@ -212,6 +246,7 @@ fn library(t: Table) {
     builtin(t, "digits", "Str", "Int:");
     builtin(t, "number", "Int", "Str:");
     builtin(t, "integerLiteral", "Bool", "Str:");
+    builtin(t, "finiteLiteral", "Bool", "Str:Bool:");
     builtin(t, "bytes", "Int", "Str:");
     builtin(t, "byteAt", "Int", "Str:Int:");
     builtin(t, "cut", "Str", "Str:Int:Int:");
@@ -282,13 +317,15 @@ fn record(t: Table) {
     registerFn(t, name, name, signature);
     put(t, key("struct", name), "yes");
     if native(t) {
-        emit(t, cat(cat("typedef struct { ", fields, "} R_"), name, ";"));
+        declareType(t, cat(cat("typedef struct { ", fields, "} R_"), name, ";"));
     } else {
         emit(t, cat(cat("function g_", name, "("), names, cat("){return {", names, "};}")));
     }
 }
 
 fn signature(t: Table, name: Str) -> Str {
+    // A second declaration must not reuse the first one's parameter table.
+    if lookup(t, key("fn", name)) != "" { error(t, concat("duplicate function ", name)); }
     requireToken(t, "(");
     var params = "";
     var argNames = "";
@@ -315,6 +352,7 @@ fn signature(t: Table, name: Str) -> Str {
     var result = "Unit";
     if accept(t, "->") { result = kindOf(t); }
     registerFn(t, name, result, params);
+    put(t, key("arity", name), digits(count));
     var prefix = "function";
     if native(t) {
         prefix = typename(result);
@@ -355,6 +393,14 @@ fn interfaceDecl(t: Table) {
     put(t, id, digits(count));
 }
 
+fn concreteSelf(k: Str, owner: Str) -> Str {
+    if k == "Generic" { return owner; }
+    return k;
+}
+fn parameterKind(t: Table, name: Str, i: Int) -> Str {
+    let label = lookup(t, key(key("param", name), digits(i)));
+    return lookup(t, key(key("parameter", name), label));
+}
 fn implementation(t: Table, file: Str, index: Int) -> Int {
     let contract = identifier(t);
     let id = key("interface", contract);
@@ -362,24 +408,40 @@ fn implementation(t: Table, file: Str, index: Int) -> Int {
     requireToken(t, "for");
     let owner = identifier(t);
     if lookup(t, key("struct", owner)) == "" { error(t, "impl requires a record"); }
+    let implementationKey = key(key("impl", contract), owner);
+    if lookup(t, implementationKey) != "" { error(t, "duplicate interface implementation"); }
     let prefix = concat(owner, "::");
     requireToken(t, "{");
     let n = scan(t, file, prefix, index, true);
     requireToken(t, "}");
     let count = number(lookup(t, id));
     if n - index != count { error(t, "wrong method count"); }
+    // Membership must come from this block, never a similarly named module.
+    let members = dictionary();
+    var cursor = index;
+    while cursor < n {
+        let actual = lookup(t, key("function", digits(cursor)));
+        put(members, actual, "yes");
+        cursor += 1;
+    }
     var i = 0;
     while i < count {
         let method = lookup(t, key(id, digits(i)));
         let spec = key(id, method);
         let actual = concat(prefix, method);
-        let expected = lookup(t, key("params", spec));
-        let args = concat(owner, cut(expected, 7, bytes(expected)));
-        same(t, args, lookup(t, key("params", actual)));
-        same(t, lookup(t, key("fn", spec)), lookup(t, key("fn", actual)));
+        if lookup(members, actual) == "" { error(t, concat("missing interface method ", actual)); }
+        if lookup(t, key("generic", actual)) != "" { error(t, "generic interface methods are unsupported"); }
+        let arity = lookup(t, key("arity", spec));
+        if lookup(t, key("arity", actual)) != arity { error(t, concat("wrong parameter count for ", actual)); }
+        var j = 0;
+        while j < number(arity) {
+            same(t, concreteSelf(parameterKind(t, spec, j), owner), parameterKind(t, actual, j));
+            j += 1;
+        }
+        same(t, concreteSelf(lookup(t, key("fn", spec)), owner), lookup(t, key("fn", actual)));
         i += 1;
     }
-    put(t, key(key("impl", contract), owner), "yes");
+    put(t, implementationKey, "yes");
     return n;
 }
 fn scan(t: Table, file: Str, space: Str, index: Int, inlineBody: Bool) -> Int {
@@ -470,14 +532,14 @@ fn bind(t: Table, name: Str, k: Str, code: Str, mutable: Bool) {
     put(t, key("kind", code), k);
     if mutable { put(t, key("mut", code), "yes"); }
 }
-fn variable(t: Table, name: Str) -> Expr {
+fn variable(t: Table, name: Str, token: Str) -> Expr {
     var scope = lookup(t, "scope");
     while scope != "" {
         let code = lookup(t, key(scope, name));
         if code != "" { return Expr(lookup(t, key("kind", code)), code); }
         scope = lookup(t, key("parent", scope));
     }
-    error(t, concat("unknown variable ", name));
+    errorAt(t, token, concat("unknown variable ", name));
     return Expr("Unit", "");
 }
 
@@ -534,7 +596,21 @@ fn specialize(t: Table, name: Str, k: Str) -> Str {
     put(t, "pos", save);
     return concrete;
 }
-fn call(t: Table, original: Str, receiver: Expr) -> Expr {
+fn showTypes(types: Str) -> Str {
+    let out = dictionary();
+    var start = 0;
+    var i = 0;
+    while i < bytes(types) {
+        if byteAt(types, i) == 58 {
+            if start != 0 { pushText(out, ", "); }
+            pushText(out, cut(types, start, i));
+            start = i + 1;
+        }
+        i += 1;
+    }
+    return cat("(", finish(out), ")");
+}
+fn call(t: Table, original: Str, receiver: Expr, token: Str) -> Expr {
     var params = "";
     var values = "";
     var first = receiver.kind;
@@ -555,6 +631,7 @@ fn call(t: Table, original: Str, receiver: Expr) -> Expr {
         }
         requireToken(t, ")");
     }
+    if parsingTemplate(t) { return Expr("Generic", ""); }
     let name = specialize(t, original, first);
     if name == "Ok" || name == "Err" {
         let result = lookup(t, "return");
@@ -577,8 +654,11 @@ fn call(t: Table, original: Str, receiver: Expr) -> Expr {
         return storeTemp(t, "Unit", cat(printer, "(", concat(values, ")")));
     }
     let k = lookup(t, key("fn", name));
-    if k == "" { error(t, concat("unknown function ", name)); }
-    same(t, lookup(t, key("params", name)), params);
+    if k == "" { errorAt(t, token, concat("unknown function ", original)); }
+    let expected = lookup(t, key("params", name));
+    if expected != params {
+        errorAt(t, token, cat(concat("expected ", showTypes(expected)), ", got ", showTypes(params)));
+    }
     var callee = lookup(t, key("symbol", name));
     if callee == "" { callee = concat("g_", name); }
     if lookup(t, key("builtin", name)) != "" {
@@ -645,6 +725,7 @@ fn atom(t: Table) -> Expr {
     }
     if accept(t, "-") {
         let v = expression(t, 7);
+        if parsingTemplate(t) && v.kind == "Generic" { return v; }
         if floating(v.kind) { return Expr(v.kind, cat("(-", v.code, ")")); }
         same(t, "Int", v.kind);
         return storeTemp(t, "Int", cat("rt_neg(", v.code, ")"));
@@ -674,14 +755,15 @@ fn atom(t: Table) -> Expr {
         return Expr(k, cat("UINT64_C(", literal, ")"));
     }
     if byteAt(word, 0) == 34 { return Expr("Str", quoteToken(t, take(t))); }
+    let at = lookup(t, "pos");
     var name = identifier(t);
     if accept(t, "::") { name = cat(name, "::", identifier(t)); }
     if accept(t, "(") {
         let local = concat(lookup(t, "currentSpace"), name);
         if lookup(t, key("fn", local)) != "" { name = local; }
-        return call(t, name, Expr("", ""));
+        return call(t, name, Expr("", ""), at);
     }
-    return variable(t, name);
+    return variable(t, name, at);
 }
 fn precedence(op: Str) -> Int {
     if op == "||" { return 1; }
@@ -693,6 +775,9 @@ fn precedence(op: Str) -> Int {
     return 0;
 }
 fn combine(t: Table, op: Str, a: Expr, b: Expr) -> Expr {
+    if parsingTemplate(t) && (a.kind == "Generic" || b.kind == "Generic") {
+        return Expr("Generic", "");
+    }
     same(t, a.kind, b.kind);
     if floating(a.kind) {
         if op == "%" { error(t, "no floating remainder"); }
@@ -733,12 +818,15 @@ fn expression(t: Table, minRank: Int) -> Expr {
             a = storeTemp(t, "Int", cat("rt_index(", cat(a.code, ", ", i.code), ")"));
         } else {
             requireToken(t, ".");
+            let at = lookup(t, "pos");
             let label = identifier(t);
             if accept(t, "(") {
-                a = call(t, cat(a.kind, "::", label), a);
+                a = call(t, cat(a.kind, "::", label), a, at);
+            } else if parsingTemplate(t) {
+                a = Expr("Generic", "");
             } else {
                 let k = lookup(t, key(key("field", a.kind), label));
-                if k == "" { error(t, concat("unknown field ", label)); }
+                if k == "" { errorAt(t, at, concat("unknown field ", label)); }
                 a = Expr(k, cat(a.code, ".m_", label));
             }
         }
@@ -795,7 +883,7 @@ fn matchArms(t: Table) -> Bool {
         if accept(t, "_") {
             done = true;
             emit(t, concat(prefix, "{"));
-        } else if payload != "" {
+        } else if payload != "" || (parsingTemplate(t) && (peek(t) == "Ok" || peek(t) == "Err")) {
             let tag = take(t);
             if tag != "Ok" && tag != "Err" { error(t, "expected Ok or Err"); }
             if lookup(seen, tag) != "" { error(t, "duplicate Result arm"); }
@@ -810,7 +898,8 @@ fn matchArms(t: Table) -> Bool {
             if tag == "Err" { guard = concat("!", guard); }
             if first { emit(t, cat("if (", guard, ") {")); }
             else { emit(t, "else {"); done = true; }
-            if tag == "Ok" { bind(t, binding, payload, concat(subject.code, ".val"), false); }
+            if parsingTemplate(t) { bind(t, binding, "Generic", fresh(t), false); }
+            else if tag == "Ok" { bind(t, binding, payload, concat(subject.code, ".val"), false); }
             else { bind(t, binding, "Str", concat(subject.code, ".err"), false); }
         } else {
             let negative = accept(t, "-");
@@ -818,6 +907,7 @@ fn matchArms(t: Table) -> Bool {
             if !digit(byteAt(word, 0)) && byteAt(word, 0) != 34 && word != "true" && word != "false" {
                 error(t, "expected literal or _");
             }
+            if lookup(t, key("floatKind", word)) != "" { error(t, "floating-point patterns are unsupported"); }
             var pattern = atom(t);
             var label = word;
             if negative {
@@ -882,10 +972,14 @@ fn statement(t: Table) -> Bool {
         if accept(t, "?") {
             let result = lookup(t, "return");
             let payload = lookup(t, key("payload", value.kind));
-            if payload == "" || lookup(t, key("payload", result)) == "" { error(t, "? needs a Result value and return type"); }
-            let failure = variant(t, result, false, concat(value.code, ".err"));
-            emit(t, cat(cat("if (!", value.code, ".ok) return "), failure, ";"));
-            value = Expr(payload, concat(value.code, ".val"));
+            if parsingTemplate(t) {
+                value = Expr("Generic", "");
+            } else {
+                if payload == "" || lookup(t, key("payload", result)) == "" { error(t, "? needs a Result value and return type"); }
+                let failure = variant(t, result, false, concat(value.code, ".err"));
+                emit(t, cat(cat("if (!", value.code, ".ok) return "), failure, ";"));
+                value = Expr(payload, concat(value.code, ".val"));
+            }
         }
         if expected != "" { same(t, expected, value.kind); }
         let id = fresh(t);
@@ -894,7 +988,8 @@ fn statement(t: Table) -> Bool {
     } else {
         let next = lookup(t, digits(number(lookup(t, "pos")) + 1));
         if next == "=" || next == "+=" || next == "-=" || next == "*=" {
-            let dest = variable(t, identifier(t));
+            let at = lookup(t, "pos");
+            let dest = variable(t, identifier(t), at);
             if lookup(t, key("mut", dest.code)) == "" { error(t, "cannot assign to immutable binding"); }
             let op = take(t);
             var value = expression(t, 1);
@@ -928,8 +1023,15 @@ fn block(t: Table) -> Bool {
 fn body(t: Table, name: Str) {
     put(t, "pos", lookup(t, key("body", name)));
     put(t, "currentSpace", lookup(t, key("space", name)));
-    put(t, "typeVar", lookup(t, key("substitution", name)));
-    put(t, "concrete", lookup(t, key("actual", name)));
+    let param = lookup(t, key("generic", name));
+    if param != "" {
+        put(t, "parsingTemplate", "yes");
+        put(t, "typeVar", param);
+        put(t, "concrete", "Generic");
+    } else {
+        put(t, "typeVar", lookup(t, key("substitution", name)));
+        put(t, "concrete", lookup(t, key("actual", name)));
+    }
     let k = lookup(t, key("fn", name));
     put(t, "return", k);
     put(t, "scope", fresh(t));
@@ -944,6 +1046,7 @@ fn body(t: Table, name: Str) {
     let returned = block(t);
     if k != "Unit" && !returned { error(t, concat("missing return in ", name)); }
     emit(t, "}");
+    put(t, "parsingTemplate", "");
 }
 
 fn compile(file: Str, mode: Str, css: Str) -> Str {
@@ -953,30 +1056,40 @@ fn compile(file: Str, mode: Str, css: Str) -> Str {
     let c = mode == "--c" || mode == "--native";
     if c { put(t, "native", "yes"); }
     if web { put(t, "web", "yes"); }
-    let source = readText(file);
-    lex(t, file, source);
+    // Reserve five token slots for the optional script entry. Original
+    // tokens retain their byte positions, including on the first line.
+    put(t, "nextToken", "5");
+    lex(t, file, readText(file));
     let head = peek(t);
     if head != "" && head != "fn" && head != "mod" && head != "struct" && head != "interface" && head != "impl" {
-        lex(t, file, cat("fn main() { ", source, "\n}"));
+        put(t, "0", "fn");
+        put(t, "1", "main");
+        put(t, "2", "(");
+        put(t, "3", ")");
+        put(t, "4", "{");
+        let end = lookup(t, "nextToken");
+        let last = digits(number(end) - 1);
+        put(t, last, "}");
+        put(t, concat("@", end), lookup(t, concat("@", last)));
+        put(t, "nextToken", digits(number(end) + 1));
+        put(t, "pos", "0");
     }
     library(t);
     let n = scan(t, file, "", 0, false);
     if lookup(t, "fn:main") != "Unit" || lookup(t, "params:main") != "" {
         error(t, "expected fn main()");
     }
-    let declarations = finish(t);
     var i = 0;
     put(t, "count", digits(n));
     while i < number(lookup(t, "count")) {
         let name = lookup(t, key("function", digits(i)));
-        if lookup(t, key("generic", name)) == "" { body(t, name); }
+        body(t, name);
         i += 1;
     }
     if c {
         emit(t, "int main(int argc, char **argv) { rt_init(argc, argv); g_main(); return 0; }");
-        let all = finish(t);
-        let headers = cat(declarations, lookup(t, "results"), lookup(t, "prototypes"));
-        return cat(resource("selfhost/runtime.c"), "\n", concat(headers, cut(all, bytes(declarations), bytes(all))));
+        let headers = concat(lookup(t, "types"), lookup(t, "prototypes"));
+        return cat(resource("selfhost/runtime.c"), "\n", concat(headers, finish(t)));
     }
     let shared = cat(resource("granlang/core.js"), "\n", resource("selfhost/values.js"));
     if web {

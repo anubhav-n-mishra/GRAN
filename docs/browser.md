@@ -60,7 +60,13 @@ Labels, paths, keys, actions and event values are strings. Text goes into DOM te
 
 Use paths like `/active` or `/projects/42`. Generated routes start with a slash and accept ASCII letters, digits, underscores, slashes and hyphens. Compare the returned string in GRAN and handle unknown paths. Hash routes need no server rewrites.
 
-State is shared by components and stored as strings in localStorage under the current origin and pathname. Use distinct keys. Avoid secrets. Storage on file URLs varies by browser. When storage is unavailable, updates still work in memory. There is no server sync, cross-tab coordination or background worker. Rendering is synchronous and rebuilds the view, so keep lists small.
+State is shared by components and stored as strings in localStorage under the current origin and pathname. Use distinct keys. Avoid secrets. Storage on file URLs varies by browser. Rendering is synchronous and rebuilds the view, so keep lists small.
+
+### Saving across tabs
+
+Rebuild each copy of the page to use the updated runtime. When two tabs share storage, a change in one tab displays a notice in the other. Form submissions run against the latest saved state. Design form actions to accept their submitted text against that state. A stale button or checkbox refreshes the view and asks the user to try again. An unsent draft stays in the matching form.
+
+The runtime uses Web Locks where available to serialize updates for a page. Without locks, it compares the saved snapshot before writing. That fallback can detect a changed board but cannot guarantee simultaneous writes will both persist. Invalid saved data, disabled storage or a failed write switches the tab to memory-only mode and displays a warning. Copy unsaved work before closing or reloading. There is no server sync or backup.
 
 ## Generate and inspect JavaScript
 
