@@ -1,0 +1,15 @@
+fn exercise(port: Int, key: Str) -> Result<Bool,String> {
+    let initial = redis::get(port,key)?;
+    match initial { Some(v)=>{return Err("choose an unused key");}, None=>{} }
+    let stored = redis::set(port,key,"café\r\n🍵")?;
+    let saved = redis::get(port,key)?;
+    match saved { Some(v)=>{if v != "café\r\n🍵" {fail("value mismatch");}}, None=>{fail("missing key");} }
+    let removed = redis::delete(port,key)?;
+    return Ok(removed);
+}
+fn main() {
+    if argument(2) == "" { fail("provide port and unused test key"); }
+    match exercise(number(argument(1)),argument(2)) {
+        Ok(ok)=>{print(ok);}, Err(e)=>{fail(e);}
+    }
+}

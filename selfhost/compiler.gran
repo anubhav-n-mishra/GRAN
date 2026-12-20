@@ -340,7 +340,8 @@ fn standard(t: Table, name: Str, n: Int, host: Bool) -> Int {
     return scan(t, path, concat(name, "::"), n, false);
 }
 fn standardLibrary(t: Table, start: Int) -> Int {
-    var n = standard(t, "channel", start, true);
+    var n = standard(t, "redis", start, true);
+    n = standard(t, "channel", n, true);
     n = standard(t, "parallel", n, true);
     n = standard(t, "desktop", n, true);
     n = standard(t, "async_io", n, true);
@@ -406,6 +407,7 @@ fn library(t: Table) {
         builtin(t, "ui::path", "Str", "");
         builtin(t, "ui::navigate", "Unit", "Str:");
     } else {
+        builtin(t, "hostRedis", "Table", "Int:Str:Str:Str:");
         builtin(t, "hostParallel", "Ints", "Ints:IntFn:Int:");
         builtin(t, "hostExchange", "Str", "Str:");
         builtin(t, "hostListen", "Table", "Int:");
@@ -922,6 +924,7 @@ fn call(t: Table, original: Str, receiver: Expr, token: Str) -> Expr {
             put(t,"io","yes");
             if name == "hostListen" || name == "hostPoll" || name == "hostReply" || name == "hostStop" || name == "hostChannel" { put(t,"serverHost","yes"); }
             if name == "hostLaunch" || name == "hostJob" || name == "hostSleep" { put(t,"networkHost","yes"); }
+            if name == "hostRedis" { put(t,"redisHost","yes"); }
             if name == "hostParallel" { put(t,"parallelHost","yes"); }
             if name == "hostDownload" || name == "hostReceive" { put(t,"downloadHost","yes"); }
             if name == "hostDatabase" { put(t,"sqliteHost","yes"); }
@@ -1563,7 +1566,7 @@ fn extensions(t: Table, suffix: Str) -> Str {
     let io = cat(extension(t,"streams",suffix),extension(t,"sqlite",suffix),extension(t,"network",suffix));
     var service = extension(t,"server",suffix);
     if service != "" { service = cat(service,"\n",resource(concat("selfhost/channels",suffix))); }
-    let workers = extension(t,"parallel",suffix);
+    let workers = concat(extension(t,"parallel",suffix),extension(t,"redis",suffix));
     return cat(cat(io,workers,extension(t,"download",suffix)),service,extension(t,"scheduler",suffix));
 }
 fn compile(file: Str, mode: Str, css: Str) -> Str {
@@ -1611,7 +1614,7 @@ fn compile(file: Str, mode: Str, css: Str) -> Str {
         let headers = concat(lookup(t, "types"), lookup(t, "prototypes"));
         var host = resource("selfhost/runtime.c");
         if lookup(t,"io") == "yes" { host = cat(host,"\n",resource("selfhost/io.c")); }
-        if lookup(t,"serverHost") != "" { host = concat("#define GRAN_SERVER 1\n",host); }
+        if lookup(t,"serverHost") != "" || lookup(t,"redisHost") != "" { host = concat("#define GRAN_SERVER 1\n",host); }
         return cat(concat(host,extensions(t,".c")), "\n", concat(headers, finish(t)));
     }
     let shared = cat(resource("granlang/core.js"), "\n", resource("selfhost/values.js"));
