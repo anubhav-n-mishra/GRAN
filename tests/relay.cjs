@@ -114,6 +114,7 @@ async function test() {
         await newCard.waitFor();
         assert.equal(await page.locator("strong").count(),0);
         await click("☆ Pin",newCard);
+        await newCard.getByRole("button",{name:"☆ Pin",exact:true}).waitFor({state:"detached"});
         await route("Priority");
         assert.equal(await cards.count(),3);
         await click("Start →",newCard);
@@ -126,8 +127,10 @@ async function test() {
         await click("Undo");
         await newCard.waitFor();
         await click("Archive",newCard);
+        await newCard.waitFor({state:"detached"});
         await route("Archive");
         await click("Restore",newCard);
+        await newCard.waitFor({state:"detached"});
         await route("Board");
         await page.locator(".lane0 .card").filter({hasText:task}).waitFor();
         await click("Start →",newCard);
