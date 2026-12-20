@@ -22,6 +22,7 @@
 #else
 #include <unistd.h>
 #include <sys/wait.h>
+#include <sys/stat.h>
 #endif
 
 typedef double F64;
@@ -489,6 +490,19 @@ static Str rt_resource(Str file) {
     char *out = rt_alloc(strlen(s)+1), *p = out;
     for (; *s; s++) if (*s != '\r' || s[1] != '\n') *p++ = *s;
     return out;
+}
+static void rt_saveBinary(Str file, Ints data) {
+    FILE *f = fopen(file,"wbx");
+    if (!f) rt_fail(rt_concat("cannot create new output ",file));
+    bool ok = true;
+    for (Int i=0; i<data.size && ok; ++i) {
+        Int b=rt_index(data,i);
+        ok = b>=0 && b<=255 && fputc((unsigned char)b,f)!=EOF;
+    }
+#ifndef _WIN32
+    if (ok && fchmod(fileno(f),0700)) ok=false;
+#endif
+    if (fclose(f) || !ok) { remove(file); rt_fail("binary write failed"); }
 }
 static void rt_saveText(Str file, Str text) {
     FILE *f = fopen(file,"wbx");

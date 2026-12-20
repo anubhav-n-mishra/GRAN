@@ -1,5 +1,6 @@
 // GRAN's portable compiler. All syntax, binding, type checks and emission live here.
 // Tables are shared handles. Tokens are indexed by their decimal offset.
+mod elf;
 struct Expr { kind: Str, code: Str }
 
 fn cat(a: Str, b: Str, c: Str) -> Str { return concat(concat(a, b), c); }
@@ -435,6 +436,7 @@ fn library(t: Table) {
         builtin(t, "hostArgc", "Int", "");
         builtin(t, "readText", "Str", "Str:");
         builtin(t, "saveText", "Unit", "Str:Str:");
+        builtin(t, "saveBinary", "Unit", "Str:Ints:");
         builtin(t, "argument", "Str", "Int:");
         builtin(t, "resource", "Str", "Str:");
         builtin(t, "linkNative", "Unit", "Str:Str:");
@@ -1664,7 +1666,7 @@ fn main() {
     }
     if command == "--help" || command == "" {
         print("gran check|run FILE.gran");
-        print("gran build [--js|--web|--c|--native] FILE.gran -o OUTPUT [--css FILE]");
+        print("gran build [--js|--web|--c|--native|--elf-x64-linux] FILE.gran -o OUTPUT [--css FILE]");
         return;
     }
     if command != "build" && command != "check" && command != "run" && command != "debug" {
@@ -1678,7 +1680,7 @@ fn main() {
     var i = 2;
     while argument(i) != "" {
         let flag = argument(i);
-        if flag == "--web" || flag == "--js" || flag == "--native" || flag == "--c" {
+        if flag == "--web" || flag == "--js" || flag == "--native" || flag == "--c" || flag == "--elf-x64-linux" {
             mode = flag;
         } else if flag == "--stdin" {
             stdin = true;
@@ -1711,6 +1713,7 @@ fn main() {
         if hasKey(state,"error") { fail(lookup(state,"error")); }
     } else { source = readText(file); }
     let output = compile(file, mode, css,source,command == "debug");
+    if mode == "--elf-x64-linux" { elf::generate(file,source,dest); return; }
     if command == "check" { return; }
     if command == "run" || command == "debug" { executeJS(output); return; }
     if mode == "--native" { linkNative(dest, output); } else { saveText(dest, output); }
