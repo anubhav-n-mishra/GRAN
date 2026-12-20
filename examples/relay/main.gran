@@ -1,0 +1,191 @@
+// Relay • A persistent board. GRAN owns both the event handler and the view.
+fn sample(i: Int) -> String {
+    match i {
+        0 => { return "Sketch a new project"; },
+        1 => { return "Choose a color palette"; },
+        2 => { return "Build the first prototype"; },
+        3 => { return "Try the board on a small screen"; },
+        4 => { return "Compile Relay with GRAN"; },
+        _ => { return ""; }
+    }
+}
+fn slot(field: String, i: Int) -> String { return concat(field, digits(i)); }
+fn title(i: Int) -> String { return ui::get(slot("title", i), sample(i)); }
+fn count() -> Int { return ui::number("count", 5); }
+fn phase(i: Int) -> Int {
+    var fallback = 0;
+    if i == 2 || i == 3 { fallback = 1; }
+    if i == 4 { fallback = 2; }
+    return ui::number(slot("phase", i), fallback);
+}
+fn priority(i: Int) -> Int {
+    var fallback = 0;
+    if i == 0 || i == 2 { fallback = 1; }
+    return ui::number(slot("priority", i), fallback);
+}
+
+fn update(action: String, value: String) {
+    if action == "add" {
+        let id = count();
+        ui::put("count", id + 1);
+        ui::set(slot("title", id), value);
+        ui::put(slot("phase", id), 0);
+        if ui::path() == "/focus" { ui::put(slot("priority", id), 1); }
+        if ui::path() == "/archive" { ui::navigate("/"); }
+        ui::put("last", id);
+        ui::put("before", -1);
+        ui::put("pin", 0);
+        ui::set("notice", "Card added");
+    } else if action == "undo" {
+        let id = ui::number("last", -1);
+        if id >= 0 {
+            ui::put(slot("phase", id), ui::number("before", 0));
+            ui::put(slot("priority", id), ui::number("pin", 0));
+            ui::put("last", -1);
+            ui::set("notice", "Change undone");
+        }
+    } else {
+        let op = cut(action, 0, 1);
+        let id = number(cut(action, 1, bytes(action)));
+        let status = phase(id);
+        ui::put("last", id);
+        ui::put("before", status);
+        ui::put("pin", priority(id));
+        if op == "p" {
+            ui::put(slot("priority", id), 1 - priority(id));
+            ui::set("notice", "Priority changed");
+        } else if op == "x" {
+            ui::put(slot("phase", id), 3);
+            ui::set("notice", "Card archived");
+        } else if op == "b" {
+            ui::put(slot("phase", id), status - 1);
+            ui::set("notice", "Card moved back");
+        } else if status >= 2 {
+            ui::put(slot("phase", id), 0);
+            ui::set("notice", "Returned to backlog");
+        } else {
+            ui::put(slot("phase", id), status + 1);
+            ui::set("notice", "Card moved");
+        }
+    }
+}
+
+fn card(i: Int, column: Int) {
+    ui::group("card");
+    ui::group("meta");
+    ui::text(concat("R–", digits(101 + i)));
+    if column != 3 {
+        if priority(i) == 1 {
+            ui::button("★  Priority", slot("p", i));
+        } else {
+            ui::button("☆  Pin", slot("p", i));
+        }
+    }
+    ui::end();
+    ui::group("name");
+    ui::text(title(i));
+    ui::end();
+    ui::group("actions");
+    if column == 0 { ui::button("Start  →", slot("m", i)); }
+    if column == 1 { ui::button("Finish  ✓", slot("m", i)); }
+    if column == 2 { ui::button("Reopen", slot("m", i)); }
+    if column == 3 { ui::button("Restore", slot("m", i)); }
+    if column == 1 || column == 2 { ui::button("Back", slot("b", i)); }
+    if column != 3 { ui::button("Archive", slot("x", i)); }
+    ui::end();
+    ui::end();
+}
+
+fn visible(i: Int) -> Bool {
+    return ui::path() != "/focus" || priority(i) == 1;
+}
+fn tally(column: Int) -> Int {
+    var total = 0;
+    var i = 0;
+    while i < count() {
+        if phase(i) == column && visible(i) { total += 1; }
+        i += 1;
+    }
+    return total;
+}
+fn lane(label: String, column: Int) {
+    ui::group(concat("lane lane", digits(column)));
+    ui::group("laneTitle");
+    ui::text(label);
+    let n = tally(column);
+    ui::text(digits(n));
+    ui::end();
+    var i = count();
+    while i > 0 {
+        i -= 1;
+        if phase(i) == column && visible(i) { card(i, column); }
+    }
+    if n == 0 {
+        ui::group("empty");
+        ui::text("No cards here");
+        ui::end();
+    }
+    ui::end();
+}
+
+fn main() {
+    ui::title("Relay • GRAN");
+    ui::group("top");
+    ui::group("brand");
+    ui::text("Relay");
+    ui::end();
+    ui::group("tabs");
+    ui::link("Board", "/");
+    ui::link("Priority", "/focus");
+    ui::link("Archive", "/archive");
+    ui::end();
+    ui::group("badge");
+    ui::text("Built with GRAN");
+    ui::end();
+    ui::end();
+
+    ui::group("intro");
+    ui::group("title");
+    ui::text("PERSONAL WORKSPACE");
+    if ui::path() == "/archive" { ui::heading("Archive"); }
+    else if ui::path() == "/focus" { ui::heading("Priority cards"); }
+    else { ui::heading("Project board"); }
+    ui::end();
+    if ui::path() != "/archive" {
+        ui::form("What needs doing?", "＋ Add card", "add");
+    }
+    ui::end();
+
+    ui::group("overview");
+    if ui::path() == "/archive" {
+        ui::text("Restore a card to send it back to your backlog.");
+    } else {
+        let n = tally(2);
+        let total = n + tally(0) + tally(1);
+        ui::group("progress");
+        var step = 0;
+        while step < 10 {
+            if total > 0 && (step + 1) * total <= n * 10 { ui::group("filled"); }
+            else { ui::group("tick"); }
+            ui::end();
+            step += 1;
+        }
+        ui::end();
+        ui::text(concat(concat(digits(n), " of "), concat(digits(total), " done")));
+    }
+    ui::group("feedback");
+    ui::text(ui::get("notice", ""));
+    if ui::number("last", -1) >= 0 { ui::button("Undo", "undo"); }
+    ui::end();
+    ui::end();
+
+    if ui::path() == "/archive" {
+        lane("Archived", 3);
+    } else {
+        ui::group("board");
+        lane("Backlog", 0);
+        lane("In progress", 1);
+        lane("Done", 2);
+        ui::end();
+    }
+}

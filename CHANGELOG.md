@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Added an experimental [self-hosted compiler](docs/selfhost.md) with native C, JavaScript and web output. The checkout's Windows launcher now selects it. Existing preview users should invoke the installed 0.4.1 compiler for Cargo-based workflows. The installed command is unchanged.
+- Added [Relay](examples/relay/main.gran), an offline project board with priority filtering, archive, restore and single-step undo.
+
 - Added cross-target conformance cases, a Markdown link check, repeatable native and WASI measurements, package verification and a Linux upgrade and rollback drill. See [compatibility and release checks](docs/stability.md). The compiler version stays at 0.4.1 preview.
 
 - VS Code 0.2.0 adds live buffer diagnostics, completion, formatting, lint warnings and Core debugging. The compiler exposes `check --stdin` and `debug --reference`. See the [editor guide](editors/vscode/README.md).

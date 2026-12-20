@@ -1,0 +1,50 @@
+* { box-sizing: border-box }
+:root { color-scheme:light; --ink:#232726; --muted:#626860; --green:#0a6652; --line:#d9ddd5 }
+body { margin:0; background:#f8f9f5; color:var(--ink); font:15px/1.5 "Segoe UI",system-ui,sans-serif }
+main { width:min(1240px,92%); margin:auto; padding:0 0 56px }
+button, input { font:inherit; color:inherit; background:none; border:none }
+button,a { cursor:pointer; transition:background .16s,color .16s; text-decoration:none; font-weight:600 }
+:focus-visible { outline:3px solid #f68b4a; outline-offset:3px }
+button { border-radius:8px; padding:6px 10px }
+.top,.brand,.tabs,.intro,form,.overview,.feedback,.progress,.actions,.meta,.laneTitle,.laneTitle span:first-child,.badge { display:flex; align-items:center }
+.top,.intro,.laneTitle,.meta { justify-content:space-between }
+.top { border-bottom:1px solid var(--line); padding:21px 0; gap:16px }
+.brand { font-size:26px; letter-spacing:-1.4px; font-weight:750; gap:10px }
+.brand:before { content:""; width:32px; height:32px; background:linear-gradient(120deg,transparent 28%,#f8f9f5 29% 34%,transparent 35% 55%,#f8f9f5 56% 61%,transparent 62%),#0a6652; border-radius:10px }
+.tabs { gap:6px; background:#e9ede6; padding:4px; border-radius:13px }
+.tabs a { border-radius:10px; padding:7px 19px; color:#565f59; font-size:14px }
+.tabs a[aria-current] { background:white; color:var(--ink); box-shadow:0 1px 4px #12372320 }
+.tabs a:hover,button:hover { background:#dfe7de; color:var(--ink) }
+.badge,.meta,.overview,.empty { color:var(--muted); font-size:13px }
+.badge:before,.laneTitle span:first-child:before { content:""; width:9px; height:9px; border-radius:50%; background:#df6831; margin-right:9px }
+.intro { padding:52px 0 17px; gap:20px; flex-wrap:wrap }
+.title>span { font:600 11px/1.5 ui-monospace,monospace; letter-spacing:.14em; color:var(--green) }
+h1 { margin:9px 0 0; font-weight:600; font-size:clamp(36px,4.5vw,65px); letter-spacing:-.065em; line-height:1.08 }
+form { padding:6px; background:white; border:1px solid #c5cfc7; border-radius:14px; box-shadow:0 3px 9px #284b3708; width:min(100%,420px) }
+input { min-width:0; padding:9px 12px; flex:1 }
+form button { background:var(--green); color:white; padding:11px 17px; white-space:nowrap; border-radius:10px }
+form button:hover { background:#064a3b; color:white }
+.overview { gap:14px; margin-bottom:26px; min-height:34px; flex-wrap:wrap }
+.progress { gap:3px }
+.progress div { width:12px; height:7px; border-radius:2px; background:#dadfd8 }
+.progress .filled { background:var(--green) }
+.feedback { margin-left:auto; gap:6px }
+.feedback button { color:var(--green); text-decoration:underline }
+.board { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:18px }
+.lane { padding:16px; background:#ebeeea; border-radius:20px; min-height:380px; --accent:#738297; --tone:#e9eef4; --dark:#36465f }
+.lane1 { background:#f4eee2; --accent:#e69034; --tone:#fff0d8; --dark:#824500 }
+.lane2 { background:#e3efe7; --accent:#208956; --tone:#e2f3e9; --dark:#10613d }
+.laneTitle { font-size:17px; letter-spacing:-.02em; font-weight:650; padding:4px 5px 17px }
+.laneTitle span:first-child:before { background:var(--accent); width:10px; height:10px }
+.laneTitle span:last-child { border-radius:20px; background:#ffffffa6; padding:3px 10px; font-size:13px; color:var(--dark) }
+.card { border:1px solid #182e2210; background:white; border-radius:14px; padding:17px; margin-bottom:13px; box-shadow:0 2px 3px #244a3010 }
+.meta>span { font:12px ui-monospace,monospace }
+.meta button { font-size:12px; color:#805320; background:#fff5dc; padding:4px 9px }
+.meta button:hover { background:#ffe7ae }
+.name { margin:11px 0 23px; font-size:18px; font-weight:600; letter-spacing:-.025em; overflow-wrap:anywhere }
+.actions { gap:5px; font-size:13px; color:var(--muted); flex-wrap:wrap }
+.actions button:first-child { background:var(--tone); color:var(--dark); margin-right:auto }
+.actions button:first-child:hover { background:var(--dark); color:white }
+.empty { padding:34px 10px; text-align:center; border:1px dashed #66746159; border-radius:12px }
+@media(max-width:950px) { .board {grid-template-columns:1fr} .lane {min-height:auto} .intro {padding-top:32px} .badge {display:none} }
+@media(max-width:530px) { .top {flex-wrap:wrap} .tabs {width:100%;justify-content:space-between} .tabs a {padding:7px 12px} .feedback {margin:0} .feedback:has(span:empty) {display:none} .overview {gap:7px} .lane {padding:12px} form button {padding:10px} }

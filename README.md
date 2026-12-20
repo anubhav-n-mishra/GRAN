@@ -1,4 +1,21 @@
-# GRAN 0.4.1
+# GRAN
+
+## Self-hosted compiler · experimental
+
+[The GRAN compiler](selfhost/compiler.gran) builds itself, command-line programs and single-file browser apps without Rust or Cargo. Start with Node 22+ and add GCC for native builds. From the checkout run these commands.
+
+~~~sh
+node scripts/bootstrap.mjs --js-only
+node tests/portable.cjs --js-only
+node selfhost/seed.cjs run examples/core.gran
+node selfhost/seed.cjs build --web examples/relay/main.gran --css examples/relay/style.css -o Relay.html
+~~~
+
+Open Relay.html to try a local project board. To verify native self-compilation, run both scripts again without `--js-only`. Run `node scripts/bundle.mjs` to assemble a portable kit in a new `dist/GRAN-portable` directory. The [self-hosting guide](docs/selfhost.md) explains the bootstrap, language subset, runtime requirements and migration limits.
+
+The checkout's `gran.cmd` and `gran.sh` select this compiler. For existing Cargo projects, WASI, services, Tk and editor diagnostics use the installed 0.4.1 preview below. There is no automatic fallback.
+
+## GRAN 0.4.1 preview · Rust backend
 
 [Compatibility and release checks](docs/stability.md) · [Portfolio case study](docs/portfolio.md) · [Developer trial](docs/trial.md)
 

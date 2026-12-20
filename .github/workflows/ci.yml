@@ -4,6 +4,33 @@ permissions:
   contents: read
 
 jobs:
+  selfhost:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "24"
+      - name: Build and test with Node, GCC and binutils only
+        run: |
+          mkdir "$RUNNER_TEMP/tools"
+          for tool in node gcc as ld; do
+            ln -s "$(command -v "$tool")" "$RUNNER_TEMP/tools/$tool"
+          done
+          export PATH="$RUNNER_TEMP/tools"
+          node scripts/bootstrap.mjs
+          node tests/portable.cjs
+          target/portable/gran build --web examples/relay/main.gran --css examples/relay/style.css -o target/relay.html
+          target/portable/gran build --web examples/core_daymark.gran --css examples/core_daymark.css -o target/daymark.html
+      - name: Exercise the apps built by the native GRAN compiler
+        run: |
+          npm install --prefix target/browser-test --ignore-scripts playwright-core@1.66.1
+          export NODE_PATH="$PWD/target/browser-test/node_modules"
+          export CHROME="$(command -v google-chrome)"
+          node tests/relay.cjs target/relay.html
+          node tests/browser.cjs target/daymark.html
+
   release-check:
     runs-on: ubuntu-latest
     timeout-minutes: 15
