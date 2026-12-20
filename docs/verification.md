@@ -1,5 +1,14 @@
 # GRAN verification record
 
+## Phase 14 local library checks
+
+The [portable library suite](../tests/standard.cjs) builds the same [GRAN application](../tests/standard.gran) with both compiler drivers. Generated C and JS matched between drivers on each host. Windows with MinGW-w64 and Linux under WSL passed bootstrap and portable tests. The tests use temporary files and a local HTTP server. Read the [library guide](portable-library.md) for commands and limitations.
+
+- Verified JSON and CSV round trips, Unicode, numeric spelling, nesting limits, malformed records, exact CRLF output, binary byte validation before replacement, missing files, console input and graph and collection operations.
+- Verified GET, POST, PUT, PATCH, DELETE, non-success status codes, timeouts, oversized responses, dropped connections and invalid response text. A separate Linux loopback HTTPS test used a temporary certificate. Native and Node clients rejected it by default and accepted it with a process-local curl CA bundle. No system trust settings changed.
+- Chrome and Edge rendered the JSON and CSV example. Relay, Daymark and Pressroom passed in both browsers. The Rust-backed preview passed 52 native and 52 WASI tests on Linux. The two suites overlap.
+- The native memory budgets and sanitizer checks passed. A separate Linux build ran the library integration program with AddressSanitizer and UndefinedBehaviorSanitizer. Windows formatting, Clippy and editor Node tests passed. The unpacked kit ran the JavaScript suite without Rust or Cargo.
+
 ## Phase 13 local memory checks
 
 On Linux x86-64 under WSL, the original audit ran fresh native programs that replaced one dictionary key with `digits(i)`. The table shows resident memory in KiB from `/proc/self/status` at the end of the loop. Each cell is one run. Operating system and allocator differences can change the absolute numbers.

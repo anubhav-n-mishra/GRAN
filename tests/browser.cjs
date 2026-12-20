@@ -43,6 +43,12 @@ async function test() {
         assert.equal(await boxes.count(), 2);
         assert.deepEqual(errors, []);
         console.log("Daymark browser tests passed");
+        if (process.argv[3]) {
+            await page.goto(pathToFileURL(process.argv[3]).href);
+            await page.getByText('"tea, green",12',{exact:true}).waitFor();
+            assert.deepEqual(errors, []);
+            console.log("Portable JSON and CSV browser tests passed");
+        }
     } finally {
         await browser.close();
     }

@@ -1,0 +1,234 @@
+// Standalone CLI host. Results outlive this call through compiler-generated
+// roots. No collector runs while a stream or a child process is active.
+#ifdef _WIN32
+#include <fcntl.h>
+static wchar_t *rt_wide(Str s) {
+    int n = MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,s,-1,NULL,0);
+    if (!n) return NULL;
+    wchar_t *out = rt_alloc((size_t)n*sizeof(wchar_t));
+    return MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,s,-1,out,n) ? out : NULL;
+}
+static FILE *rt_open(Str path, Str mode) {
+    wchar_t *file = rt_wide(path);
+    return file ? _wfopen(file,rt_wide(mode)) : NULL;
+}
+#else
+#include <dirent.h>
+static FILE *rt_open(Str path, Str mode) { return fopen(path,mode); }
+#endif
+
+static Int rt_hostArgc(void) { return rt_argc; }
+static void rt_hostError(Str message) { fprintf(stderr,"%s\n",message); }
+static Bool rt_validText(Str text) {
+    const unsigned char *s = (const unsigned char *)text;
+    while (*s) {
+        unsigned c = *s++;
+        if (c < 128) continue;
+        if (c < 194 || c > 244) return false;
+        if ((c == 224 && *s < 160) || (c == 237 && *s >= 160) ||
+            (c == 240 && *s < 144) || (c == 244 && *s >= 144)) return false;
+        int need = c < 224 ? 1 : c < 240 ? 2 : 3;
+        while (need--) if ((*s++ & 192) != 128) return false;
+    }
+    return true;
+}
+static Str rt_streamText(Table status, FILE *f, Str label, size_t limit) {
+    Table out = rt_dictionary();
+    char buf[8193];
+    size_t n;
+    while ((n=fread(buf,1,sizeof(buf)-1,f))) {
+        if (n > limit-out->used) { rt_put(status,"error","response too large"); return ""; }
+        if (memchr(buf,0,n)) { rt_put(status,"error","invalid UTF-8 or NUL in text"); return ""; }
+        buf[n] = 0;
+        rt_pushText(out,buf);
+    }
+    if (ferror(f)) { rt_put(status,"error",rt_concat("cannot read ",label)); return ""; }
+    Str value = rt_finish(out);
+    if (!rt_validText(value)) { rt_put(status,"error","invalid UTF-8 or NUL in text"); return ""; }
+    return value;
+}
+static Str rt_hostRead(Table status, Str path, Bool input) {
+    FILE *f = input ? stdin : rt_open(path,"rb");
+    if (!f) { rt_put(status,"error",rt_concat("cannot read ",path)); return ""; }
+#ifdef _WIN32
+    int mode = input ? _setmode(_fileno(f),_O_BINARY) : -1;
+#endif
+    Str text = rt_streamText(status,f,path,SIZE_MAX);
+#ifdef _WIN32
+    if (mode != -1) _setmode(_fileno(f),mode);
+#endif
+    if (!input && fclose(f)) rt_put(status,"error",rt_concat("cannot read ",path));
+    return text;
+}
+static Ints rt_hostReadBytes(Table status, Str path) {
+    FILE *f = rt_open(path,"rb");
+    Ints xs = {0};
+    if (!f) { rt_put(status,"error",rt_concat("cannot read ",path)); return xs; }
+    unsigned char buf[8192];
+    size_t n;
+    while ((n=fread(buf,1,sizeof(buf),f)))
+        for (size_t i=0; i<n; i++) xs = rt_append(xs,buf[i]);
+    int failed = ferror(f);
+    if (fclose(f) || failed) rt_put(status,"error",rt_concat("cannot read ",path));
+    return xs;
+}
+static Str rt_writeData(Str path, const void *data, size_t n, Bool append) {
+    FILE *f = rt_open(path,append ? "ab" : "wb");
+    if (!f) return rt_concat("cannot write ",path);
+    size_t wrote = fwrite(data,1,n,f);
+    return fclose(f) || wrote!=n ? rt_concat("cannot write ",path) : "";
+}
+static Str rt_hostWrite(Str path, Str text, Bool append) {
+    return rt_writeData(path,text,strlen(text),append);
+}
+static Str rt_hostWriteBytes(Str path, Ints xs, Bool append) {
+    unsigned char *data = rt_alloc((size_t)xs.size+1);
+    for (Int i=0; i<xs.size; i++) {
+        Int v = xs.buf->data[i];
+        if (v < 0 || v > 255) return "byte outside 0..255";
+        data[i] = (unsigned char)v;
+    }
+    return rt_writeData(path,data,(size_t)xs.size,append);
+}
+static int rt_cmpName(const void *a, const void *b) {
+    return strcmp(*(Str const *)a,*(Str const *)b);
+}
+typedef struct { Str *names; size_t count, capacity; } Directory;
+static void rt_addName(Directory *d, Str name) {
+    if (!strcmp(name,".") || !strcmp(name,"..")) return;
+    if (d->count == d->capacity) {
+        if (d->capacity > SIZE_MAX/2/sizeof(Str)) rt_fail("directory too large");
+        d->capacity = d->capacity ? d->capacity*2 : 16;
+        Str *next = rt_alloc(d->capacity*sizeof(Str));
+        if (d->count) memcpy(next,d->names,d->count*sizeof(Str));
+        d->names = next;
+    }
+    d->names[d->count++] = rt_concat(name,"");
+}
+static Str rt_hostEntries(Table items, Str dir) {
+    if (!*dir) return "cannot list ";
+    Str error = rt_concat("cannot list ",dir);
+    Directory d = {0};
+    char last = dir[strlen(dir)-1];
+    Str prefix = last=='/' ? dir : rt_concat(dir,"/");
+#ifdef _WIN32
+    if (last=='\\') prefix = dir;
+    wchar_t *pattern = rt_wide(rt_concat(prefix,"*"));
+    WIN32_FIND_DATAW entry;
+    if (!pattern) return error;
+    HANDLE h = FindFirstFileW(pattern,&entry);
+    if (h == INVALID_HANDLE_VALUE) return error;
+    do {
+        char name[4096];
+        if (!WideCharToMultiByte(CP_UTF8,WC_ERR_INVALID_CHARS,entry.cFileName,-1,name,sizeof(name),NULL,NULL)) {
+            FindClose(h);
+            return error;
+        }
+        rt_addName(&d,name);
+    } while (FindNextFileW(h,&entry));
+    DWORD code = GetLastError();
+    if (!FindClose(h) || code != ERROR_NO_MORE_FILES) return error;
+#else
+    DIR *handle = opendir(dir);
+    if (!handle) return error;
+    for (;;) {
+        errno = 0;
+        struct dirent *entry = readdir(handle);
+        if (!entry) break;
+        if (!rt_validText(entry->d_name)) { closedir(handle); return error; }
+        rt_addName(&d,entry->d_name);
+    }
+    int code = errno;
+    if (closedir(handle) || code) return error;
+#endif
+    if (d.count) qsort(d.names,d.count,sizeof(Str),rt_cmpName);
+    for (size_t i=0; i<d.count; i++) rt_put(items,rt_digits(i),rt_concat(prefix,d.names[i]));
+    rt_put(items,"length",rt_digits(d.count));
+    return "";
+}
+
+// Use an argument vector and anonymous streams. curl never receives the
+// request body on the command line, and the URL is always a single value.
+#ifdef _WIN32
+static FILE *rt_tempStream(void) {
+    wchar_t path[MAX_PATH+1], file[MAX_PATH+1];
+    DWORD n = GetTempPathW(MAX_PATH,path);
+    if (!n || n>=MAX_PATH || !GetTempFileNameW(path,L"grn",0,file)) return NULL;
+    FILE *f = _wfopen(file,L"w+bD");
+    if (!f) DeleteFileW(file);
+    return f;
+}
+static Bool rt_transfer(FILE *in, FILE *out, char **args) {
+    int savedIn = _dup(0), savedOut = _dup(1);
+    Bool ok = false;
+    if (savedIn>=0 && savedOut>=0) {
+        fflush(stdout);
+        if (!_dup2(_fileno(in),0) && !_dup2(_fileno(out),1))
+            ok = _spawnvp(_P_WAIT,args[0],(const char *const *)args) == 0;
+        if (_dup2(savedIn,0) || _dup2(savedOut,1)) rt_fail("cannot restore streams");
+    }
+    if (savedIn>=0) _close(savedIn);
+    if (savedOut>=0) _close(savedOut);
+    return ok;
+}
+#else
+static FILE *rt_tempStream(void) { return tmpfile(); }
+static Bool rt_transfer(FILE *in, FILE *out, char **args) {
+    pid_t pid = fork();
+    if (pid == 0) {
+        if (dup2(fileno(in),0)<0 || dup2(fileno(out),1)<0) _exit(127);
+        execvp(args[0],args);
+        _exit(127);
+    }
+    if (pid < 0) return false;
+    int status;
+    while (waitpid(pid,&status,0)<0) if (errno!=EINTR) return false;
+    return WIFEXITED(status) && WEXITSTATUS(status)==0;
+}
+#endif
+static Table rt_hostHttp(Str method, Str url, Str body, Int seconds) {
+    Table result = rt_dictionary();
+    Bool payload = rt_eq(method,"POST") || rt_eq(method,"PUT") || rt_eq(method,"PATCH");
+    Bool valid = (payload || rt_eq(method,"GET") || rt_eq(method,"DELETE")) &&
+        seconds>=1 && seconds<=120 && (!strncmp(url,"http://",7) || !strncmp(url,"https://",8));
+    for (Str s=url; *s; s++) if ((unsigned char)*s<=32 || *s==127 || *s=='"' || *s=='\\') valid=false;
+    if (!valid) { rt_put(result,"error","invalid HTTP request"); return result; }
+#ifdef _WIN32
+    // Resolve the system client explicitly. Never search the project folder.
+    char curl[MAX_PATH+1];
+    UINT nsys = GetSystemDirectoryA(curl,MAX_PATH);
+    if (!nsys || nsys > MAX_PATH-10) { rt_put(result,"error","cannot locate curl"); return result; }
+    strcat(curl,"\\curl.exe");
+#else
+    char *curl = "curl";
+#endif
+    char *args[24] = {curl,"-q","--silent","--globoff","--proto","=http,https","--max-time",
+        (char *)rt_digits(seconds),"--max-filesize","8388608","--write-out","%{http_code}",
+        "--request",(char *)method};
+    int i=14;
+    if (payload) {
+        args[i++]="--header"; args[i++]="Content-Type:application/json";
+        args[i++]="--data-binary"; args[i++]="@-";
+    }
+    args[i++]="--url"; args[i++]=(char *)url;
+    FILE *in=rt_tempStream(), *out=rt_tempStream();
+    size_t n=strlen(body);
+    if (!in || !out || fwrite(body,1,n,in)!=n || fseek(in,0,SEEK_SET) ||
+        !rt_transfer(in,out,args) || fseek(out,0,SEEK_SET)) {
+        rt_put(result,"error","HTTP transfer failed (check curl, URL, timeout and size)");
+    } else {
+        Str text=rt_streamText(result,out,"curl",8388611);
+        size_t len=strlen(text);
+        if (!rt_hasKey(result,"error")) {
+            if (len<3 || text[len-3]<'1' || text[len-3]>'5' || !rt_decimal(text+len-3))
+                rt_put(result,"error","invalid HTTP status");
+            else {
+                rt_put(result,"status",rt_cut(text,len-3,len));
+                rt_put(result,"body",rt_cut(text,0,len-3));
+            }
+        }
+    }
+    if (in) fclose(in);
+    if (out) fclose(out);
+    return result;
+}

@@ -1,0 +1,11 @@
+fn main() {
+    print(strings::join(strings::words("  café    tea ")," / "));
+    let values = lists::sorted([4,2,5,2,1]);
+    print(algorithms::lower_bound(values,2));
+    print(algorithms::upper_bound(values,2));
+    print(numbers::gcd(-24,36));
+    match lists::median(values) {
+        Ok(n) => { print(n); },
+        Err(message) => { fail(message); }
+    }
+}

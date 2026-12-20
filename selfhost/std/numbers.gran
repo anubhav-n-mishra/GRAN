@@ -1,0 +1,81 @@
+fn between(n: Int, low: Int, high: Int) -> Bool { return n >= low && n <= high; }
+fn integer(text: Str) -> Result<Int,String> {
+    let s = strings::trim(text);
+    let minus = byteAt(s,0) == 45;
+    var i = 0;
+    if minus || byteAt(s,0) == 43 { i += 1; }
+    if i == bytes(s) { return Err("expected integer"); }
+    // Accumulate negative digits to keep the full signed range.
+    var n = 0;
+    while i < bytes(s) {
+        let d = byteAt(s,i)-48;
+        if d < 0 || d > 9 { return Err("expected integer"); }
+        if n < -922337203685477580 || (n == -922337203685477580 && (d > 8 || (!minus && d > 7))) {
+            return Err("integer overflow");
+        }
+        n = n*10-d;
+        i += 1;
+    }
+    if minus { return Ok(n); }
+    return Ok(-n);
+}
+fn decimal(text: Str) -> Result<F64,String> {
+    let s = strings::trim(text);
+    var i = 0;
+    if byteAt(s,i) == 43 || byteAt(s,i) == 45 { i += 1; }
+    var digitsSeen = 0;
+    var dot = false;
+    while i < bytes(s) && byteAt(s,i) != 101 && byteAt(s,i) != 69 {
+        let b = byteAt(s,i);
+        if b == 46 && !dot { dot = true; }
+        else if between(b,48,57) { digitsSeen += 1; }
+        else { return Err("invalid decimal"); }
+        i += 1;
+    }
+    if digitsSeen == 0 { return Err("expected decimal digits"); }
+    if i < bytes(s) {
+        i += 1;
+        if byteAt(s,i) == 43 || byteAt(s,i) == 45 { i += 1; }
+        if i == bytes(s) { return Err("missing exponent"); }
+        while i < bytes(s) {
+            if !between(byteAt(s,i),48,57) { return Err("invalid exponent"); }
+            i += 1;
+        }
+    }
+    if !finiteLiteral(s,false) { return Err("decimal overflow"); }
+    return Ok(decimalValue(s));
+}
+fn gcd(a: Int, b: Int) -> UInt {
+    var x = magnitude(a);
+    var y = magnitude(b);
+    while y != 0u {
+        let r = x%y;
+        x = y;
+        y = r;
+    }
+    return x;
+}
+fn hex(n: Int) -> Str {
+    let chars = "0123456789abcdef";
+    if n == -9223372036854775807-1 { return "-8000000000000000"; }
+    if n < 0 { return concat("-",hex(-n)); }
+    if n < 16 { return cut(chars,n,n+1); }
+    return concat(hex(n/16),cut(chars,n%16,n%16+1));
+}
+fn from_hex(text: Str) -> Result<Int,String> {
+    let s = strings::lower(strings::trim(text));
+    var i = 0;
+    if strings::matches(s,0,"0x") { i = 2; }
+    if i == bytes(s) { return Err("expected hex digits"); }
+    var n = 0;
+    while i < bytes(s) {
+        let c = byteAt(s,i);
+        var d = c-48;
+        if between(c,97,102) { d = c-87; }
+        else if !between(c,48,57) { return Err("invalid hex digit"); }
+        if n > 576460752303423487 { return Err("hex overflow"); }
+        n = n*16+d;
+        i += 1;
+    }
+    return Ok(n);
+}

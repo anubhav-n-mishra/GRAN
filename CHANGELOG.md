@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- [Phase 14](docs/portable-library.md) adds eleven bundled GRAN modules, recoverable text and binary file operations, JSON and CSV codecs, console input and a synchronous curl-backed HTTP client. The self-hosted compiler includes referenced modules in its output. Browser builds reject host-only APIs.
+- Fixed input handling for the Node launcher and doubled carriage returns in native Windows CSV output. Added portable examples and cross-target tests with a local HTTP server.
+
 - [Phase 13](docs/selfhost.md#phase-13-native-memory-management) adds automatic collection in self-hosted native programs, growable list buffers, dynamically sized dictionary buckets and copy-on-write text snapshots. Rebuild native executables and regenerate C to use the new runtime.
 - Added cross-target lifetime tests and Linux checks for memory growth, invalid accesses and undefined behavior.
 

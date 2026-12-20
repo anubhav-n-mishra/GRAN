@@ -44,6 +44,10 @@ try {
     check(readFileSync(join(root,"examples/core_native.gran"),"utf8"),"Doubled total\n34\n4\n3\n255\n");
     const example = name => readFileSync(join(root,"examples",name+".gran"),"utf8");
     check(example("core_trace"),"14\n");
+    check(example("portable_std"),"café / tea\n1\n3\n12\n2\n");
+    check(example("portable_data"),'item,price\n"tea, green",2.50\ncoffee,3\n');
+    check(example("portable_files"),"Pass a CSV path to count records\n");
+    check(example("portable_http"),"Pass an HTTP or HTTPS URL\n");
     check(example("core_shapes"),"10\n1.75\ndone\n");
     check(readFileSync(join(root,"tests","memory.gran"),"utf8"),
         "kept52047\nold1\nnew2\nold1\nold1old1\n401\n1\n8\n9\n511\nitem42\n42\nstored42\nerror-3\n3210\n2\n");

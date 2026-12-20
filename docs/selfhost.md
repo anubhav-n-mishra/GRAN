@@ -57,6 +57,10 @@ Once built, the native compiler can compile itself and produce C, executables an
 
 After a deliberate compiler or host change use `node scripts/bootstrap.mjs --refresh` to replace the seed after convergence. Re-run without --refresh and review the diff. Make language changes in compatible steps so the previous seed can parse the new compiler. The JS-only option omits native verification.
 
+## Phase 14 portable library
+
+The [portable library guide](portable-library.md) covers all eleven bundled modules, target requirements and working examples. Run `node selfhost/seed.cjs run examples/portable_data.gran` to turn JSON into CSV. File and console calls work on Node and native targets. HTTP and HTTPS requests additionally use curl. Browser builds support the data and calculation modules.
+
 ## Phase 13 native memory management
 
 Rebuild native programs and regenerate saved C files with this compiler. The generated code now tells the bundled C runtime where to find live values. Keep the generated code and its runtime together. Existing binaries keep their old allocation behavior.

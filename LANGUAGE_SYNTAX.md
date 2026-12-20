@@ -196,6 +196,8 @@ File operations return `io::Result`. `write` replaces file contents, `append` cr
 
 ## JSON and CSV
 
+The examples in this section use the Rust-backed preview. For the self-hosted compiler, use the [portable JSON and CSV reference](docs/portable-library.md#json-and-csv).
+
 Both modules are bundled with the compiler. Rebuild from this checkout to use them. Run `gran run examples/json_data.gran` and `gran run examples/csv_data.gran` for complete examples, or append `--wasm` to use WASI. Use `gran api json::` or `gran api csv::` to inspect signatures.
 
 ### JSON

@@ -1,0 +1,40 @@
+// Host primitives report recoverable errors. Validate all bytes before
+// opening a file for replacement.
+fn read(path: Str) -> Result<Str,String> {
+    let status = dictionary();
+    let text = hostRead(status,path,false);
+    if hasKey(status,"error") { return Err(lookup(status,"error")); }
+    return Ok(text);
+}
+fn read_lines(path: Str) -> Result<Table,String> {
+    let text = read(path)?;
+    return Ok(strings::lines(text));
+}
+fn read_bytes(path: Str) -> Result<List<Int>,String> {
+    let status = dictionary();
+    let data = hostReadBytes(status,path);
+    if hasKey(status,"error") { return Err(lookup(status,"error")); }
+    return Ok(data);
+}
+fn outcome(message: Str) -> Result<Bool,String> {
+    if message != "" { return Err(message); }
+    return Ok(true);
+}
+fn write(path: Str, text: Str) -> Result<Bool,String> {
+    return outcome(hostWrite(path,text,false));
+}
+fn append(path: Str, text: Str) -> Result<Bool,String> {
+    return outcome(hostWrite(path,text,true));
+}
+fn write_bytes(path: Str, data: List<Int>) -> Result<Bool,String> {
+    return outcome(hostWriteBytes(path,data,false));
+}
+fn append_bytes(path: Str, data: List<Int>) -> Result<Bool,String> {
+    return outcome(hostWriteBytes(path,data,true));
+}
+fn entries(path: Str) -> Result<Table,String> {
+    let items = dictionary();
+    let err = hostEntries(items,path);
+    if err != "" { return Err(err); }
+    return Ok(items);
+}

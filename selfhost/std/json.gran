@@ -1,0 +1,308 @@
+// A document owns numbered nodes. The root is 0 and missing lookups return -1.
+fn slot(id: Int, suffix: Str) -> Str { return concat(concat(digits(id), ":"), suffix); }
+fn kind(doc: Table, id: Int) -> Str { return lookup(doc, slot(id,"kind")); }
+fn value(doc: Table, id: Int) -> Str { return lookup(doc, slot(id,"value")); }
+fn size(doc: Table, id: Int) -> Int {
+    let n = lookup(doc, slot(id,"size"));
+    if n == "" { return 0; }
+    return number(n);
+}
+fn at(doc: Table, id: Int, index: Int) -> Int {
+    if index < 0 || index >= size(doc,id) { return -1; }
+    return number(lookup(doc,slot(id,digits(index))));
+}
+fn keyAt(doc: Table, id: Int, index: Int) -> Str {
+    return lookup(doc,slot(at(doc,id,index),"key"));
+}
+fn get(doc: Table, id: Int, key: Str) -> Int {
+    let child = lookup(doc,slot(id,concat(":",key)));
+    if child == "" { return -1; }
+    return number(child);
+}
+fn problem(s: Str, i: Int, message: Str) -> Str {
+    var line = 1;
+    var col = 1;
+    var j = 0;
+    while j < i {
+        let b = byteAt(s,j);
+        if b == 13 || b == 10 {
+            if b != 10 || byteAt(s,j-1) != 13 { line += 1; }
+            col = 1;
+        } else { col += 1; }
+        j += 1;
+    }
+    return concat(concat("JSON ",digits(line)),concat(concat(":",digits(col)),concat(": ",message)));
+}
+fn space(s: Str, pos: Int) -> Int {
+    var i = pos;
+    while true {
+        let b = byteAt(s,i);
+        if b != 32 && b != 9 && b != 10 && b != 13 { return i; }
+        i += 1;
+    }
+    return i;
+}
+fn hex4(s: Str, start: Int) -> Result<Int,String> {
+    var n = 0;
+    var i = start;
+    while i < start+4 {
+        let b = byteAt(s,i);
+        n *= 16;
+        if b >= 48 && b <= 57 { n += b-48; }
+        else if b >= 65 && b <= 70 { n += b-55; }
+        else if b >= 97 && b <= 102 { n += b-87; }
+        else { return Err(problem(s,i,"expected four hex digits")); }
+        i += 1;
+    }
+    return Ok(n);
+}
+// Copy unescaped UTF-8 runs as a unit. Never slice inside a scalar.
+fn quoted(s: Str, start: Int, out: Table) -> Result<Int,String> {
+    if byteAt(s,start) != 34 { return Err(problem(s,start,"expected quoted key")); }
+    var i = start+1;
+    var run = i;
+    while i < bytes(s) {
+        let b = byteAt(s,i);
+        if b == 34 {
+            pushText(out,cut(s,run,i));
+            return Ok(i+1);
+        }
+        if b < 32 { return Err(problem(s,i,"control character in string")); }
+        if b == 92 {
+            pushText(out,cut(s,run,i));
+            i += 1;
+            let e = byteAt(s,i);
+            if e == 34 || e == 92 || e == 47 { pushText(out,scalarText(e)); }
+            else if e == 98 { pushText(out,scalarText(8)); }
+            else if e == 102 { pushText(out,scalarText(12)); }
+            else if e == 110 { pushText(out,"\n"); }
+            else if e == 114 { pushText(out,"\r"); }
+            else if e == 116 { pushText(out,"\t"); }
+            else if e == 117 {
+                let first = hex4(s,i+1)?;
+                i += 4;
+                var cp = first;
+                if first >= 55296 && first <= 56319 {
+                    if byteAt(s,i+1) != 92 || byteAt(s,i+2) != 117 {
+                        return Err(problem(s,i+1,"expected low surrogate"));
+                    }
+                    let low = hex4(s,i+3)?;
+                    if low < 56320 || low > 57343 { return Err(problem(s,i+3,"invalid low surrogate")); }
+                    cp = 65536 + (first-55296)*1024 + low-56320;
+                    i += 6;
+                } else if first >= 56320 && first <= 57343 {
+                    return Err(problem(s,i-3,"unpaired surrogate"));
+                }
+                if cp == 0 { return Err(problem(s,i-3,"NUL is not supported in GRAN text")); }
+                pushText(out,scalarText(cp));
+            } else { return Err(problem(s,i,"invalid escape")); }
+            run = i+1;
+        }
+        i += 1;
+    }
+    return Err(problem(s,i,"unterminated string"));
+}
+fn digit(b: Int) -> Bool { return b >= 48 && b <= 57; }
+fn decimalEnd(s: Str, start: Int) -> Result<Int,String> {
+    var i = start;
+    if byteAt(s,i) == 45 { i += 1; }
+    if !digit(byteAt(s,i)) { return Err(problem(s,i,"expected digit")); }
+    if byteAt(s,i) == 48 { i += 1; }
+    else { while digit(byteAt(s,i)) { i += 1; } }
+    if byteAt(s,i) == 46 {
+        i += 1;
+        if !digit(byteAt(s,i)) { return Err(problem(s,i,"expected fractional digit")); }
+        while digit(byteAt(s,i)) { i += 1; }
+    }
+    if byteAt(s,i) == 69 || byteAt(s,i) == 101 {
+        i += 1;
+        if byteAt(s,i) == 43 || byteAt(s,i) == 45 { i += 1; }
+        if !digit(byteAt(s,i)) { return Err(problem(s,i,"expected exponent digit")); }
+        while digit(byteAt(s,i)) { i += 1; }
+    }
+    return Ok(i);
+}
+fn node(doc: Table, s: Str, start: Int, depth: Int) -> Result<Int,String> {
+    let id = number(lookup(doc,"next"));
+    put(doc,"next",digits(id+1));
+    let b = byteAt(s,start);
+    var i = start;
+    if b == 123 || b == 91 {
+        if depth >= 64 { return Err(problem(s,i,"nesting exceeds 64 containers")); }
+        let obj = b == 123;
+        if obj { put(doc,slot(id,"kind"),"object"); }
+        else { put(doc,slot(id,"kind"),"array"); }
+        i = space(s,i+1);
+        var count = 0;
+        while byteAt(s,i) != b+2 {
+            if count > 0 {
+                if byteAt(s,i) != 44 { return Err(problem(s,i,"expected comma or closing delimiter")); }
+                i = space(s,i+1);
+            }
+            let child = number(lookup(doc,"next"));
+            if obj {
+                let k = dictionary();
+                let end = quoted(s,i,k)?;
+                let name = finish(k);
+                if get(doc,id,name) >= 0 { return Err(problem(s,i,"duplicate object key")); }
+                put(doc,slot(id,concat(":",name)),digits(child));
+                put(doc,slot(child,"key"),name);
+                i = space(s,end);
+                if byteAt(s,i) != 58 { return Err(problem(s,i,"expected colon after key")); }
+                i = space(s,i+1);
+            }
+            put(doc,slot(id,digits(count)),digits(child));
+            let stop = node(doc,s,i,depth+1)?;
+            i = space(s,stop);
+            count += 1;
+        }
+        put(doc,slot(id,"size"),digits(count));
+        return Ok(i+1);
+    }
+    if b == 34 {
+        let out = dictionary();
+        let stop = quoted(s,i,out)?;
+        put(doc,slot(id,"kind"),"string");
+        put(doc,slot(id,"value"),finish(out));
+        return Ok(stop);
+    }
+    if b == 45 || digit(b) {
+        let stop = decimalEnd(s,i)?;
+        put(doc,slot(id,"kind"),"number");
+        put(doc,slot(id,"value"),cut(s,i,stop));
+        return Ok(stop);
+    }
+    var literal = "null";
+    if b == 116 { literal = "true"; }
+    else if b == 102 { literal = "false"; }
+    else if b != 110 { return Err(problem(s,i,"expected JSON value")); }
+    while i-start < bytes(literal) {
+        if byteAt(s,i) != byteAt(literal,i-start) { return Err(problem(s,i,"invalid literal")); }
+        i += 1;
+    }
+    if b == 110 { put(doc,slot(id,"kind"),"null"); }
+    else { put(doc,slot(id,"kind"),"bool"); }
+    put(doc,slot(id,"value"),literal);
+    return Ok(i);
+}
+fn parse(s: Str) -> Result<Table,String> {
+    let doc = dictionary();
+    put(doc,"next","0");
+    let end = node(doc,s,space(s,0),0)?;
+    let i = space(s,end);
+    if i != bytes(s) { return Err(problem(s,i,"unexpected trailing data")); }
+    return Ok(doc);
+}
+fn quote(s: Str) -> Str {
+    let out = dictionary();
+    let hex = "0123456789abcdef";
+    pushText(out,"\"");
+    var i = 0;
+    var run = 0;
+    while i < bytes(s) {
+        let b = byteAt(s,i);
+        if b == 34 || b == 92 || b < 32 {
+            pushText(out,cut(s,run,i));
+            pushText(out,"\\");
+            if b == 10 { pushText(out,"n"); }
+            else if b == 13 { pushText(out,"r"); }
+            else if b == 9 { pushText(out,"t"); }
+            else if b < 32 {
+                pushText(out,"u00");
+                pushText(out,cut(hex,b/16,b/16+1));
+                pushText(out,cut(hex,b%16,b%16+1));
+            } else { pushText(out,scalarText(b)); }
+            run = i+1;
+        }
+        i += 1;
+    }
+    pushText(out,cut(s,run,i));
+    pushText(out,"\"");
+    return finish(out);
+}
+// Preserve input order during traversal. Sort only the output object keys.
+fn ordered(doc: Table, id: Int, start: Int, end: Int) -> List<Int> {
+    if start == end { return []; }
+    if start+1 == end { return [start]; }
+    let middle = start+(end-start)/2;
+    let left = ordered(doc,id,start,middle);
+    let right = ordered(doc,id,middle,end);
+    var i = 0;
+    var j = 0;
+    var indices = [];
+    while i < len(left) || j < len(right) {
+        if j == len(right) || (i < len(left) && compareText(keyAt(doc,id,left[i]),keyAt(doc,id,right[j])) < 0) {
+            indices = append(indices,left[i]);
+            i += 1;
+        } else {
+            indices = append(indices,right[j]);
+            j += 1;
+        }
+    }
+    return indices;
+}
+fn encode(doc: Table, id: Int, out: Table, depth: Int) -> Result<Bool,String> {
+    let k = kind(doc,id);
+    if k == "array" || k == "object" {
+        if depth >= 64 { return Err("JSON nesting exceeds 64 containers"); }
+        let obj = k == "object";
+        var order = [];
+        if obj {
+            order = ordered(doc,id,0,size(doc,id));
+            pushText(out,"{");
+        } else { pushText(out,"["); }
+        var i = 0;
+        while i < size(doc,id) {
+            if i > 0 { pushText(out,","); }
+            var index = i;
+            if obj {
+                index = order[i];
+                pushText(out,quote(keyAt(doc,id,index)));
+                pushText(out,":");
+            }
+            let ok = encode(doc,at(doc,id,index),out,depth+1)?;
+            i += 1;
+        }
+        if obj { pushText(out,"}"); } else { pushText(out,"]"); }
+    } else if k == "string" { pushText(out,quote(value(doc,id))); }
+    else if k == "number" || k == "bool" || k == "null" { pushText(out,value(doc,id)); }
+    else { return Err("invalid JSON node"); }
+    return Ok(true);
+}
+fn stringify(doc: Table) -> Result<Str,String> {
+    let out = dictionary();
+    let ok = encode(doc,0,out,0)?;
+    return Ok(finish(out));
+}
+// Create a child of an object or array in a document returned by parse.
+fn add(doc: Table, parent: Int, key: Str, tag: Str, text: Str) -> Result<Int,String> {
+    let container = kind(doc,parent);
+    if container != "object" && container != "array" { return Err("expected container"); }
+    if container == "object" && get(doc,parent,key) >= 0 { return Err("duplicate object key"); }
+    if tag == "number" {
+        let end = decimalEnd(text,0)?;
+        if end != bytes(text) { return Err("invalid JSON number"); }
+    } else if tag == "bool" {
+        if text != "true" && text != "false" { return Err("invalid JSON boolean"); }
+    } else if tag == "null" {
+        if text != "null" { return Err("expected null"); }
+    } else if tag != "string" && tag != "array" && tag != "object" { return Err("invalid JSON type"); }
+    let id = number(lookup(doc,"next"));
+    put(doc,"next",digits(id+1));
+    let count = size(doc,parent);
+    put(doc,slot(parent,digits(count)),digits(id));
+    put(doc,slot(parent,"size"),digits(count+1));
+    if container == "object" {
+        put(doc,slot(parent,concat(":",key)),digits(id));
+        put(doc,slot(id,"key"),key);
+    }
+    put(doc,slot(id,"kind"),tag);
+    if tag == "object" || tag == "array" { put(doc,slot(id,"size"),"0"); }
+    else { put(doc,slot(id,"value"),text); }
+    return Ok(id);
+}
+fn setString(doc: Table, id: Int, text: Str) -> Bool {
+    if kind(doc,id) != "string" { return false; }
+    put(doc,slot(id,"value"),text);
+    return true;
+}

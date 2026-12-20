@@ -1,0 +1,17 @@
+// A self-contained browser program with no filesystem or networking.
+fn preview() -> Result<Str,String> {
+    let doc = json::parse("{\"name\":\"tea, green\",\"units\":12}")?;
+    let rows = dictionary();
+    csv::set(rows,0,0,json::value(doc,json::get(doc,0,"name")));
+    csv::set(rows,0,1,json::value(doc,json::get(doc,0,"units")));
+    return csv::stringify(rows);
+}
+fn main() {
+    ui::title("GRAN data preview");
+    ui::heading("CSV preview");
+    match preview() {
+        Ok(text) => { ui::text(text); },
+        Err(message) => { ui::text(message); }
+    }
+}
+fn update(action: Str, value: Str) {}

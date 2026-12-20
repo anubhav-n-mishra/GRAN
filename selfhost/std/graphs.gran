@@ -1,0 +1,144 @@
+// Directed adjacency lists preserve insertion order. Vertices are 0..n-1.
+fn new(n: Int) -> Table {
+    let g = dictionary();
+    if n < 0 { put(g,"vertices","0"); } else { put(g,"vertices",digits(n)); }
+    return g;
+}
+fn valid(g: Table, v: Int) -> Bool { return v >= 0 && v < number(lookup(g,"vertices")); }
+fn count(t: Table, v: Int) -> Int {
+    if !hasKey(t,digits(v)) { return 0; }
+    return number(lookup(t,digits(v)));
+}
+fn edge(v: Int, i: Int) -> Str { return concat(concat(digits(v),":"),digits(i)); }
+fn neighbor(g: Table, v: Int, i: Int) -> Int { return number(lookup(g,edge(v,i))); }
+fn add_edge(g: Table, a: Int, b: Int, weight: Int) -> Result<Bool,String> {
+    if !valid(g,a) || !valid(g,b) { return Err("invalid vertex"); }
+    if weight < 0 { return Err("negative edge weight"); }
+    let n = count(g,a);
+    put(g,edge(a,n),digits(b));
+    put(g,concat("w",edge(a,n)),digits(weight));
+    put(g,digits(a),digits(n+1));
+    return Ok(true);
+}
+fn bfs(g: Table, start: Int) -> Result<List<Int>,String> {
+    if !valid(g,start) { return Err("invalid vertex"); }
+    let seen = dictionary();
+    var order = [start];
+    put(seen,digits(start),"1");
+    var i = 0;
+    while i < len(order) {
+        let v = order[i];
+        var j = 0;
+        while j < count(g,v) {
+            let w = neighbor(g,v,j);
+            if !hasKey(seen,digits(w)) {
+                put(seen,digits(w),"1");
+                order = append(order,w);
+            }
+            j += 1;
+        }
+        i += 1;
+    }
+    return Ok(order);
+}
+fn dfs(g: Table, start: Int) -> Result<List<Int>,String> {
+    if !valid(g,start) { return Err("invalid vertex"); }
+    let next = dictionary();
+    let stack = dictionary();
+    var depth = 1;
+    var order = [start];
+    put(stack,"1",digits(start));
+    put(next,digits(start),"0");
+    while depth > 0 {
+        let v = count(stack,depth);
+        let i = count(next,v);
+        if i == count(g,v) { depth -= 1; }
+        else {
+            put(next,digits(v),digits(i+1));
+            let w = neighbor(g,v,i);
+            if !hasKey(next,digits(w)) {
+                depth += 1;
+                put(stack,digits(depth),digits(w));
+                put(next,digits(w),"0");
+                order = append(order,w);
+            }
+        }
+    }
+    return Ok(order);
+}
+fn topological_sort(g: Table) -> Result<List<Int>,String> {
+    let degree = dictionary();
+    let n = number(lookup(g,"vertices"));
+    var order = [];
+    var i = 0;
+    while i < n {
+        var j = 0;
+        while j < count(g,i) {
+            let w = neighbor(g,i,j);
+            put(degree,digits(w),digits(count(degree,w)+1));
+            j += 1;
+        }
+        i += 1;
+    }
+    i = 0;
+    while i < n {
+        if count(degree,i) == 0 { order = append(order,i); }
+        i += 1;
+    }
+    i = 0;
+    while i < len(order) {
+        let v = order[i];
+        var j = 0;
+        while j < count(g,v) {
+            let w = neighbor(g,v,j);
+            let d = count(degree,w)-1;
+            put(degree,digits(w),digits(d));
+            if d == 0 { order = append(order,w); }
+            j += 1;
+        }
+        i += 1;
+    }
+    if len(order) != n { return Err("cycle"); }
+    return Ok(order);
+}
+// Dijkstra with a linear minimum scan. Only finite, representable distances
+// enter the frontier. Record the route as a string vector plus a cost.
+fn shortest_path(g: Table, start: Int, end: Int) -> Result<Table,String> {
+    if !valid(g,start) || !valid(g,end) { return Err("invalid vertex"); }
+    let n = number(lookup(g,"vertices"));
+    let dist = dictionary();
+    let done = dictionary();
+    let prev = dictionary();
+    put(dist,digits(start),"0");
+    while !hasKey(done,digits(end)) {
+        var i = 0;
+        var v = -1;
+        while i < n {
+            if !hasKey(done,digits(i)) && hasKey(dist,digits(i)) && (v < 0 || count(dist,i) < count(dist,v)) { v = i; }
+            i += 1;
+        }
+        if v < 0 { return Err("no path within Int range"); }
+        put(done,digits(v),"1");
+        var j = 0;
+        while j < count(g,v) {
+            let w = neighbor(g,v,j);
+            let weight = number(lookup(g,concat("w",edge(v,j))));
+            if count(dist,v) <= 9223372036854775807-weight {
+                let d = count(dist,v)+weight;
+                if !hasKey(dist,digits(w)) || d < count(dist,w) {
+                    put(dist,digits(w),digits(d));
+                    put(prev,digits(w),digits(v));
+                }
+            }
+            j += 1;
+        }
+    }
+    let result = dictionary();
+    put(result,"cost",lookup(dist,digits(end)));
+    var route = [end];
+    var v = end;
+    while v != start { v = count(prev,v); route = append(route,v); }
+    var i = len(route);
+    while i > 0 { i -= 1; strings::push(result,digits(route[i])); }
+    return Ok(result);
+}

@@ -23,6 +23,9 @@ jobs:
           node tests/portable.cjs
           target/portable/gran build --web examples/relay/main.gran --css examples/relay/style.css -o target/relay.html
           target/portable/gran build --web examples/core_daymark.gran --css examples/core_daymark.css -o target/daymark.html
+          target/portable/gran build --web examples/portable_web.gran -o target/data.html
+      - name: Test the portable library and local HTTP exchanges
+        run: node tests/standard.cjs
       - name: Check native memory budgets and sanitizer builds
         run: node tests/memory.cjs --sanitize
       - name: Exercise the apps built by the native GRAN compiler
@@ -31,7 +34,7 @@ jobs:
           export NODE_PATH="$PWD/target/browser-test/node_modules"
           export CHROME="$(command -v google-chrome)"
           node tests/relay.cjs target/relay.html
-          node tests/browser.cjs target/daymark.html
+          node tests/browser.cjs target/daymark.html target/data.html
 
   release-check:
     runs-on: ubuntu-latest

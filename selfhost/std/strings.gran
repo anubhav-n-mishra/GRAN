@@ -1,0 +1,193 @@
+// Offsets in the public API count Unicode scalars. Internal cursors use bytes.
+fn next(s: Str, i: Int) -> Int {
+    let b = byteAt(s,i);
+    if b < 128 { return i+1; }
+    if b < 224 { return i+2; }
+    if b < 240 { return i+3; }
+    return i+4;
+}
+fn length(s: Str) -> Int {
+    var i = 0;
+    var n = 0;
+    while i < bytes(s) { i = next(s,i); n += 1; }
+    return n;
+}
+fn slice(s: Str, start: Int, end: Int) -> Result<Str,String> {
+    if start < 0 || end < start { return Err("invalid scalar range"); }
+    var i = 0;
+    var n = 0;
+    var first = 0;
+    while n < end {
+        if i >= bytes(s) { return Err("invalid scalar range"); }
+        i = next(s,i);
+        n += 1;
+        if n == start { first = i; }
+    }
+    return Ok(cut(s,first,i));
+}
+fn at(s: Str, i: Int) -> Result<Str,String> {
+    if i < 0 || i >= bytes(s) { return Err("invalid scalar index"); }
+    return slice(s,i,i+1);
+}
+fn reverse(s: Str) -> Str {
+    let out = dictionary();
+    var end = bytes(s);
+    while end > 0 {
+        var i = end-1;
+        while i > 0 && byteAt(s,i) >= 128 && byteAt(s,i) < 192 { i -= 1; }
+        pushText(out,cut(s,i,end));
+        end = i;
+    }
+    return finish(out);
+}
+fn whitespace(s: Str, i: Int) -> Bool {
+    let b = byteAt(s,i);
+    if b < 128 { return b == 32 || (b >= 9 && b <= 13); }
+    let c = byteAt(s,i+1);
+    let d = byteAt(s,i+2);
+    return (b == 194 && (c == 133 || c == 160)) ||
+        (b == 225 && c == 154 && d == 128) ||
+        (b == 226 && c == 128 && ((d >= 128 && d <= 138) || d == 168 || d == 169 || d == 175)) ||
+        (b == 226 && c == 129 && d == 159) || (b == 227 && c == 128 && d == 128);
+}
+fn trim(s: Str) -> Str {
+    var start = 0;
+    while start < bytes(s) && whitespace(s,start) { start = next(s,start); }
+    var i = start;
+    var end = start;
+    while i < bytes(s) {
+        let j = next(s,i);
+        if !whitespace(s,i) { end = j; }
+        i = j;
+    }
+    return cut(s,start,end);
+}
+fn blank(s: Str) -> Bool { return trim(s) == ""; }
+fn padding(s: Str, width: Int, fill: Str) -> Str {
+    let out = dictionary();
+    var n = length(s);
+    while n < width { pushText(out,fill); n += 1; }
+    return finish(out);
+}
+fn pad_left(s: Str, width: Int, fill: Str) -> Str { return concat(padding(s,width,fill),s); }
+fn pad_right(s: Str, width: Int, fill: Str) -> Str { return concat(s,padding(s,width,fill)); }
+fn matches(s: Str, i: Int, target: Str) -> Bool {
+    if i < 0 || i > bytes(s)-bytes(target) { return false; }
+    var j = 0;
+    while j < bytes(target) {
+        if byteAt(s,i+j) != byteAt(target,j) { return false; }
+        j += 1;
+    }
+    return true;
+}
+fn find(s: Str, target: Str) -> Int {
+    var i = 0;
+    while i <= bytes(s) {
+        if matches(s,i,target) { return i; }
+        i = next(s,i);
+    }
+    return -1;
+}
+fn before(s: Str, target: Str) -> Result<Str,String> {
+    let i = find(s,target);
+    if i < 0 { return Err("delimiter not found"); }
+    return Ok(cut(s,0,i));
+}
+fn after(s: Str, target: Str) -> Result<Str,String> {
+    let i = find(s,target);
+    if i < 0 { return Err("delimiter not found"); }
+    return Ok(cut(s,i+bytes(target),bytes(s)));
+}
+// Text vectors store decimal indices and a length, including empty items.
+fn size(t: Table) -> Int {
+    if !hasKey(t,"length") { return 0; }
+    return number(lookup(t,"length"));
+}
+fn push(t: Table, value: Str) {
+    let n = size(t);
+    put(t,digits(n),value);
+    put(t,"length",digits(n+1));
+}
+fn get(t: Table, i: Int) -> Str { return lookup(t,digits(i)); }
+fn split(s: Str, separator: Str) -> Table {
+    let t = dictionary();
+    var i = 0;
+    var start = 0;
+    while i < bytes(s) {
+        if separator == "" {
+            let j = next(s,i);
+            push(t,cut(s,i,j));
+            i = j;
+        } else if matches(s,i,separator) {
+            push(t,cut(s,start,i));
+            i += bytes(separator);
+            start = i;
+        } else { i = next(s,i); }
+    }
+    if separator != "" { push(t,cut(s,start,i)); }
+    return t;
+}
+fn words(s: Str) -> Table {
+    let t = dictionary();
+    var i = 0;
+    while i < bytes(s) {
+        if whitespace(s,i) { i = next(s,i); }
+        else {
+            let start = i;
+            while i < bytes(s) && !whitespace(s,i) { i = next(s,i); }
+            push(t,cut(s,start,i));
+        }
+    }
+    return t;
+}
+fn lines(s: Str) -> Table {
+    let t = dictionary();
+    var start = 0;
+    var i = 0;
+    while i < bytes(s) {
+        if byteAt(s,i) == 10 {
+            var end = i;
+            if i > start && byteAt(s,i-1) == 13 { end -= 1; }
+            push(t,cut(s,start,end));
+            start = i+1;
+        }
+        i += 1;
+    }
+    if start < i { push(t,cut(s,start,i)); }
+    return t;
+}
+fn join(t: Table, separator: Str) -> Str {
+    let out = dictionary();
+    var i = 0;
+    while i < size(t) {
+        if i > 0 { pushText(out,separator); }
+        pushText(out,get(t,i));
+        i += 1;
+    }
+    return finish(out);
+}
+fn replace(s: Str, target: Str, replacement: Str) -> Str {
+    let text = join(split(s,target),replacement);
+    if target != "" { return text; }
+    if s == "" { return replacement; }
+    return concat(concat(replacement,text),replacement);
+}
+fn count(s: Str, target: Str) -> Int {
+    if target == "" { return length(s)+1; }
+    return size(split(s,target))-1;
+}
+fn asciiCase(s: Str, upperCase: Bool) -> Str {
+    let out = dictionary();
+    var i = 0;
+    while i < bytes(s) {
+        let b = byteAt(s,i);
+        let j = next(s,i);
+        if upperCase && b >= 97 && b <= 122 { pushText(out,scalarText(b-32)); }
+        else if !upperCase && b >= 65 && b <= 90 { pushText(out,scalarText(b+32)); }
+        else { pushText(out,cut(s,i,j)); }
+        i = j;
+    }
+    return finish(out);
+}
+fn upper(s: Str) -> Str { return asciiCase(s,true); }
+fn lower(s: Str) -> Str { return asciiCase(s,false); }

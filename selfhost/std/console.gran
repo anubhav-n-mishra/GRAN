@@ -1,0 +1,38 @@
+fn arguments() -> Table {
+    let t = dictionary();
+    var i = 1;
+    while i < hostArgc() { strings::push(t,argument(i)); i += 1; }
+    return t;
+}
+fn has(args: Table, name: Str) -> Bool {
+    var i = 0;
+    while i < strings::size(args) {
+        let arg = strings::get(args,i);
+        if arg == "--" { return false; }
+        if arg == name { return true; }
+        i += 1;
+    }
+    return false;
+}
+fn option(args: Table, name: Str) -> Result<Str,String> {
+    let prefix = concat(name,"=");
+    var i = 0;
+    while i < strings::size(args) {
+        let arg = strings::get(args,i);
+        if arg == "--" { return Err("missing option"); }
+        if strings::matches(arg,0,prefix) { return Ok(cut(arg,bytes(prefix),bytes(arg))); }
+        if arg == name && i+1 < strings::size(args) {
+            let val = strings::get(args,i+1);
+            if !strings::matches(val,0,"--") { return Ok(val); }
+        }
+        i += 1;
+    }
+    return Err("missing option");
+}
+fn stdin_text() -> Result<Str,String> {
+    let status = dictionary();
+    let text = hostRead(status,"",true);
+    if hasKey(status,"error") { return Err(lookup(status,"error")); }
+    return Ok(text);
+}
+fn error(message: Str) { hostError(message); }

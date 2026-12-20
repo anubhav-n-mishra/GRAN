@@ -1,0 +1,13 @@
+// Pass a UTF-8 CSV file to the built program. No files are changed.
+fn inspect(path: Str) -> Result<Int,String> {
+    let source = files::read(path)?;
+    let data = csv::parse(source)?;
+    return Ok(csv::rows(data));
+}
+fn main() {
+    if argument(1) == "" { print("Pass a CSV path to count records"); return; }
+    match inspect(argument(1)) {
+        Ok(count) => { print(count); },
+        Err(message) => { fail(message); }
+    }
+}

@@ -1,0 +1,118 @@
+fn rows(t: Table) -> Int {
+    if !hasKey(t,"rows") { return 0; }
+    return number(lookup(t,"rows"));
+}
+fn columns(t: Table, row: Int) -> Int {
+    if row < 0 || row >= rows(t) { return 0; }
+    return number(lookup(t,digits(row)));
+}
+fn cell(row: Int, col: Int) -> Str { return concat(concat(digits(row),":"),digits(col)); }
+fn get(t: Table, row: Int, col: Int) -> Str { return lookup(t,cell(row,col)); }
+fn set(t: Table, row: Int, col: Int, text: Str) -> Bool {
+    if row < 0 || row > rows(t) || col < 0 || col > columns(t,row) { return false; }
+    let width = columns(t,row);
+    if row == rows(t) { put(t,"rows",digits(row+1)); }
+    if col == width { put(t,digits(row),digits(col+1)); }
+    put(t,cell(row,col),text);
+    return true;
+}
+fn problem(s: Str, end: Int, message: Str) -> Str {
+    var line = 1;
+    var col = 1;
+    var j = 0;
+    while j < end {
+        let b = byteAt(s,j);
+        if b == 13 || b == 10 {
+            if b != 10 || byteAt(s,j-1) != 13 { line += 1; }
+            col = 1;
+        } else { col += 1; }
+        j += 1;
+    }
+    return concat(concat("CSV ",digits(line)),concat(concat(":",digits(col)),concat(": ",message)));
+}
+fn separator(b: Int) -> Bool { return b == 44 || b == 13 || b == 10 || b == -1; }
+fn parse(s: Str) -> Result<Table,String> {
+    let t = dictionary();
+    var row = 0;
+    var i = 0;
+    while i < bytes(s) {
+        var col = 0;
+        var more = true;
+        while more {
+            var text = "";
+            if byteAt(s,i) == 34 {
+                let out = dictionary();
+                i += 1;
+                var run = i;
+                var open = true;
+                while open {
+                    if i == bytes(s) { return Err(problem(s,i,"unterminated quoted field")); }
+                    if byteAt(s,i) == 34 {
+                        pushText(out,cut(s,run,i));
+                        i += 1;
+                        if byteAt(s,i) == 34 {
+                            pushText(out,"\"");
+                            i += 1;
+                            run = i;
+                        } else { open = false; }
+                    } else { i += 1; }
+                }
+                if !separator(byteAt(s,i)) { return Err(problem(s,i,"expected comma or line ending after closing quote")); }
+                text = finish(out);
+            } else {
+                let start = i;
+                while !separator(byteAt(s,i)) {
+                    if byteAt(s,i) == 34 { return Err(problem(s,i,"quote inside unquoted field")); }
+                    i += 1;
+                }
+                text = cut(s,start,i);
+            }
+            set(t,row,col,text);
+            col += 1;
+            more = byteAt(s,i) == 44;
+            if more { i += 1; }
+        }
+        if byteAt(s,i) == 13 { i += 1; }
+        if byteAt(s,i) == 10 { i += 1; }
+        row += 1;
+    }
+    return Ok(t);
+}
+fn field(out: Table, s: Str) {
+    var i = 0;
+    var quoted = s == "";
+    while i < bytes(s) {
+        if separator(byteAt(s,i)) || byteAt(s,i) == 34 { quoted = true; }
+        i += 1;
+    }
+    if !quoted { pushText(out,s); return; }
+    pushText(out,"\"");
+    i = 0;
+    var run = 0;
+    while i < bytes(s) {
+        if byteAt(s,i) == 34 {
+            pushText(out,cut(s,run,i+1));
+            pushText(out,"\"");
+            run = i+1;
+        }
+        i += 1;
+    }
+    pushText(out,cut(s,run,i));
+    pushText(out,"\"");
+}
+fn stringify(t: Table) -> Result<Str,String> {
+    let out = dictionary();
+    var row = 0;
+    while row < rows(t) {
+        if columns(t,row) == 0 { return Err("CSV row has zero fields"); }
+        if row > 0 { pushText(out,"\r\n"); }
+        var col = 0;
+        while col < columns(t,row) {
+            if col > 0 { pushText(out,","); }
+            field(out,get(t,row,col));
+            col += 1;
+        }
+        row += 1;
+    }
+    return Ok(finish(out));
+}

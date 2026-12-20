@@ -1,0 +1,27 @@
+// Keep the original numeric token when moving JSON into a CSV report.
+fn report(source: Str) -> Result<Str,String> {
+    let doc = json::parse(source)?;
+    let rows = dictionary();
+    csv::set(rows,0,0,"item");
+    csv::set(rows,0,1,"price");
+    var i = 0;
+    while i < json::size(doc,0) {
+        let item = json::at(doc,0,i);
+        let name = json::get(doc,item,"name");
+        let price = json::get(doc,item,"price");
+        if json::kind(doc,name) != "string" || json::kind(doc,price) != "number" {
+            return Err("expected a name and a numeric price");
+        }
+        csv::set(rows,i+1,0,json::value(doc,name));
+        csv::set(rows,i+1,1,json::value(doc,price));
+        i += 1;
+    }
+    return csv::stringify(rows);
+}
+fn main() {
+    let source = "[{\"name\":\"tea, green\",\"price\":2.50},{\"name\":\"coffee\",\"price\":3}]";
+    match report(source) {
+        Ok(text) => { print(text); },
+        Err(message) => { fail(message); }
+    }
+}
