@@ -17,8 +17,8 @@ The 0.4.1 preview already ships Rust-backed builds, a self-build check, contract
 | 6 Full stack | Package a client and server sharing validation. Reject server imports in client builds and test wire compatibility. |
 | 7 Desktop | Launch a packaged window, use dialogs and persist files on supported hosts. |
 | 8 Tooling | Have a fresh user install, create, edit with live diagnostics, lint, document, debug, test and build. |
-| 9 AVIRITI | Exercise opt-in permissions and denial in isolation, repeat compatibility suite in stock browsers. |
-| 10 Portfolio | With authorization deploy the GRAN portfolio with reproducible source, versions, measurements, limitations and case study. |
-| 11 Stability | Require external trials, compatibility guarantees, conformance, security and docs audits, performance baselines and release rollback exercises before 1.0. |
+| 9 AVIRITI | Deferred. Exercise opt-in permissions and denial in isolation, repeat compatibility suite in stock browsers. |
+| 10 Portfolio | [Local portfolio](docs/portfolio.md) with reproducible source, versions, measurements, limitations and case study. Deployment remains pending approval. |
+| 11 Stability | [Release checks](docs/stability.md) cover compatibility, conformance, review, benchmarks and rollback. Independent trials and stable release approval remain open. |
 
 Keep one Cargo package with stage modules until independent consumers justify more crates. Expand tests alongside each phase. Add fuzzing, resource regression and target benchmarks before broadening trust. Consult [status](docs/status.md) for evidence.

@@ -1,5 +1,17 @@
 # GRAN verification record
 
+## Stabilization checks on the 0.4.1 preview
+
+Linux x86-64 under WSL, Rust 1.100.1, Node 26.15.1. A self-build matched 15 modules and ran three embedded tests. The stage-two compiler passed 52 repository tests for native and 52 for WASI, including [signed arithmetic and failed output handling](../tests/conformance.rs). The [performance table](../benchmarks/README.md) records both release workloads. The temporary Linux install switched from 46221ac to c4c2692 and back, matching binary contents and printing 42 on reference and native paths at each step.
+
+Windows checks included formatting, Clippy, the GNU target build, the editor tests and a local Cargo package build. Application Control prevented direct compiler execution on this host. Repository integration tests run from the checkout, outside the compiler archive.
+
+### Focused security and documentation review
+
+- Reviewed the generated directory and file checks in [project output](../compiler/project.gran) and the private [scratch directory](../compiler/temp.gran). Existing redirected-directory tests and the new invalid-output checks passed. Work in private trusted directories. Checking a path cannot protect against all concurrent filesystem changes.
+- Checked [workspace trust](../editors/vscode/extension.cjs), direct compiler process invocation and [WASI capabilities](../granlang/runner.mjs). A console program inherits the environment and current directory. The captured request mode supplies neither. Run builds without secrets. Cargo build scripts and macros run with the caller's permissions.
+- Reviewed installation, current target boundaries and release instructions. The local link check complements executable documentation tests. The [trial](trial.md) still needs independent developers. This scoped review does not cover all dependencies, multi-tenant isolation or production deployment.
+
 ## 0.4.1
 
 The [CI workflow](https://github.com/anubhav-n-mishra/GRAN/actions/workflows/ci.yml) runs the compiler suite on Windows, Linux and macOS with native and WASI application targets. The [original run](https://github.com/anubhav-n-mishra/GRAN/actions/runs/50454978918) caught an uncommented usage line in the inventory script and a greeting that differed from the expected text. The [corrected examples](https://github.com/anubhav-n-mishra/GRAN/actions/runs/50455719622) passed all six jobs.

@@ -4,6 +4,25 @@ permissions:
   contents: read
 
 jobs:
+  release-check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "24"
+      - run: node scripts/audit-docs.mjs
+      - run: cargo package --locked
+      - name: Rehearse upgrade and restore
+        run: |
+          git archive 46221ac010aa560104500c903240893399cd729b -o "$RUNNER_TEMP/previous.tar"
+          git archive HEAD -o "$RUNNER_TEMP/candidate.tar"
+          sh scripts/rollback.sh "$RUNNER_TEMP/previous.tar" "$RUNNER_TEMP/candidate.tar"
+
   editor:
     runs-on: ubuntu-latest
     timeout-minutes: 10

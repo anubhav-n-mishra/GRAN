@@ -6,7 +6,7 @@ rust-version = "1.89"
 description = "GRAN native compiler and project tools"
 repository = "https://github.com/anubhav-n-mishra/GRAN"
 license = "Apache-2.0"
-include = ["/compiler/**", "/granlang/**", "/LICENSE", "/NOTICE", "/README.md", "/ROADMAP.md", "/examples/core*.gran", "/examples/core*.css", "/Cargo.lock", "/LANGUAGE_SYNTAX.md", "/docs/**"]
+include = ["/compiler/**", "/granlang/**", "/LICENSE", "/NOTICE", "/README.md", "/ROADMAP.md", "/examples/core*.gran", "/examples/core*.css", "/Cargo.lock", "/LANGUAGE_SYNTAX.md", "/docs/**", "/SECURITY.md", "/CONTRIBUTING.md", "/CHANGELOG.md", "/assets/gran-wordmark.png"]
 
 [[bin]]
 name = "gran"
