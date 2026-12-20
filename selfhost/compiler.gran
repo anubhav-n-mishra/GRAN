@@ -116,6 +116,7 @@ fn lex(t: Table, file: Str, source: Str) {
             if token == "::" && n > initial {
                 put(t, key("uses", lookup(t, digits(n - 1))), "yes");
             }
+            if lookup(t,"debugFile") == file { put(t,key("line",digits(n)),digits(line)); }
             put(t, digits(n), token);
             put(t, concat("@", digits(n)), pos);
             n += 1;
@@ -722,6 +723,10 @@ fn bind(t: Table, name: Str, k: Str, code: Str, mutable: Bool) {
     if lookup(t, id) != "" { error(t, concat("duplicate binding ", name)); }
     if k == "Unit" { error(t, "cannot bind a void call"); }
     put(t, id, code);
+    if lookup(t,"debugFile") != "" {
+        let scope = key("visible",lookup(t,"scope"));
+        put(t,scope,cat(lookup(t,scope),cat("[\"",name,"\"]:"),concat(code,",")));
+    }
     put(t, key("kind", code), k);
     if mutable { put(t, key("mut", code), "yes"); }
 }
@@ -1374,7 +1379,20 @@ fn returnValue(t: Table, value: Str) {
         else { emit(t,cat("return ",value,";")); }
     }
 }
+fn debugPoint(t: Table) {
+    let line = lookup(t,key("line",lookup(t,"pos")));
+    if line == "" || parsingTemplate(t) { return; }
+    var scope = lookup(t,"scope");
+    var vars = "";
+    while scope != "" {
+        vars = concat(lookup(t,key("visible",scope)),vars);
+        scope = lookup(t,key("parent",scope));
+    }
+    let head = cat("rt_debug(\"",lookup(t,"debugFn"),"\",");
+    emit(t,cat(cat(head,line,",{"),vars,"});"));
+}
 fn statement(t: Table) -> Bool {
+    if lookup(t,"debugFile") != "" { debugPoint(t); }
     var mark = "";
     if peek(t) != "return" { mark = saveRoots(t); }
     if accept(t, "match") {
@@ -1501,6 +1519,7 @@ fn taskConstructor(t: Table, name: Str, frameType: Str, step: Str) {
     emit(t,"return task; }");
 }
 fn body(t: Table, name: Str) {
+    put(t,"debugFn",name);
     put(t, "pos", lookup(t, key("body", name)));
     put(t, "currentSpace", lookup(t, key("space", name)));
     let param = lookup(t, key("generic", name));
@@ -1569,8 +1588,9 @@ fn extensions(t: Table, suffix: Str) -> Str {
     let workers = concat(extension(t,"parallel",suffix),extension(t,"redis",suffix));
     return cat(cat(io,workers,extension(t,"download",suffix)),service,extension(t,"scheduler",suffix));
 }
-fn compile(file: Str, mode: Str, css: Str) -> Str {
+fn compile(file: Str, mode: Str, css: Str, source: Str, debug: Bool) -> Str {
     let t = dictionary();
+    if debug { put(t,"debugFile",file); }
     put(t, "counter", "0");
     let web = mode == "--web";
     let c = mode == "--c" || mode == "--native";
@@ -1579,7 +1599,7 @@ fn compile(file: Str, mode: Str, css: Str) -> Str {
     // Reserve five token slots for the optional script entry. Original
     // tokens retain their byte positions, including on the first line.
     put(t, "nextToken", "5");
-    lex(t, file, readText(file));
+    lex(t, file, source);
     let head = peek(t);
     if head != "" && head != "enum" && head != "async" && head != "fn" && head != "mod" && head != "struct" && head != "interface" && head != "impl" {
         put(t, "0", "fn");
@@ -1631,6 +1651,7 @@ fn compile(file: Str, mode: Str, css: Str) -> Str {
     }
     emit(t, concat("reset(); ",run));
     var node = resource("selfhost/node.js");
+    if debug { node = cat(node,"\n",resource("selfhost/debug.js")); }
     if lookup(t,"io") == "yes" { node = cat(node,"\n",resource("selfhost/io.js")); }
     return cat(cat("\"use strict\";\n", shared, "\n"), concat(node,extensions(t,".js")), concat("\n", finish(t)));
 }
@@ -1646,18 +1667,21 @@ fn main() {
         print("gran build [--js|--web|--c|--native] FILE.gran -o OUTPUT [--css FILE]");
         return;
     }
-    if command != "build" && command != "check" && command != "run" {
+    if command != "build" && command != "check" && command != "run" && command != "debug" {
         fail("expected build, check or run (use --help)");
     }
     var mode = "--js";
     var file = "";
     var dest = "";
     var css = "";
+    var stdin = false;
     var i = 2;
     while argument(i) != "" {
         let flag = argument(i);
         if flag == "--web" || flag == "--js" || flag == "--native" || flag == "--c" {
             mode = flag;
+        } else if flag == "--stdin" {
+            stdin = true;
         } else if flag == "-o" {
             i += 1;
             dest = argument(i);
@@ -1678,8 +1702,16 @@ fn main() {
     if command == "build" && dest == "" { fail("build requires -o OUTPUT"); }
     if command != "build" && dest != "" { fail("-o requires build"); }
     if command == "run" && mode != "--js" { fail("run uses JS, use build for other targets"); }
-    let output = compile(file, mode, css);
+    if command == "debug" && mode != "--js" { fail("debug uses JS"); }
+    var source = "";
+    if stdin {
+        if command != "check" { fail("--stdin requires check"); }
+        let state = dictionary();
+        source = hostRead(state,"",true);
+        if hasKey(state,"error") { fail(lookup(state,"error")); }
+    } else { source = readText(file); }
+    let output = compile(file, mode, css,source,command == "debug");
     if command == "check" { return; }
-    if command == "run" { executeJS(output); return; }
+    if command == "run" || command == "debug" { executeJS(output); return; }
     if mode == "--native" { linkNative(dest, output); } else { saveText(dest, output); }
 }
