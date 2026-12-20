@@ -23,5 +23,6 @@ The 0.4.1 preview already ships Rust-backed builds, a self-build check, contract
 | 12 Correctness | [Eight audit regressions](docs/selfhost.md#phase-12-correctness-checks) covered by portable compiler and multi-tab browser tests. Compare both compiler outputs and preserve rejected programs as negative tests. |
 | 13 Memory | [Native memory management](docs/selfhost.md#phase-13-native-memory-management) preserves aliases under forced collection and tests peak memory for fixed and growing workloads on Linux. |
 | 14 Library | [Portable modules](docs/portable-library.md) cover collections and algorithms, files, console, JSON, CSV and HTTP. Compare JS and native output, test I/O against local fixtures and verify browser restrictions. |
+| 15 Portable services | [Run the tasks API](docs/portable-services.md) on native and Node targets. Verify partial requests, overlapping HTTP jobs, cancellation, database rollback and persistence, bounded file copies and browser diagnostics. |
 
 Keep one Cargo package with stage modules until independent consumers justify more crates. Expand tests alongside each phase. Add fuzzing, resource regression and target benchmarks before broadening trust. Consult [status](docs/status.md) for evidence.

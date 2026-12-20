@@ -1,5 +1,14 @@
 # GRAN verification record
 
+## Phase 15 local service checks
+
+Windows with MinGW-w64 and Linux x86-64 under WSL passed the compiler bootstrap, portable tests, standard library and [service suite](../tests/services.cjs). See the [service guide](portable-services.md) for prerequisites and commands. The new suite runs JavaScript and native programs with ephemeral loopback ports and temporary files.
+
+- The HTTP peer waits for both requests before replying to either. Tests cover polling, timeouts, cancellation, consumed IDs, invalid schemes, a partial connection alongside eight health requests and rejection of malformed framing and NUL.
+- The task example validates inputs, persists an apostrophe and Unicode through a process restart, updates and deletes a row, and appends to a log. In-memory SQLite tests cover commit, rollback, constraint errors, exact 64-bit integers, nulls, parameter counts, duplicate columns, blobs and closed connections.
+- File tests copy 1 MiB plus 17 bytes in 32 KiB chunks, compare every byte and check line boundaries, CRLF, invalid sizes, invalid bytes and stale handles. Both compiler drivers reject the new modules on the web target.
+- Linux passed the memory budget checks and sanitizer suite. The service suite also passed with AddressSanitizer, UndefinedBehaviorSanitizer and forced garbage collection in generated native programs. The preview passed 52 native and 52 WASI tests. Chrome and Edge passed Relay, Daymark, the JSON/CSV page and Pressroom. Windows passed Rust formatting, Clippy and editor tests.
+
 ## Phase 14 local library checks
 
 The [portable library suite](../tests/standard.cjs) builds the same [GRAN application](../tests/standard.gran) with both compiler drivers. Generated C and JS matched between drivers on each host. Windows with MinGW-w64 and Linux under WSL passed bootstrap and portable tests. The tests use temporary files and a local HTTP server. Read the [library guide](portable-library.md) for commands and limitations.

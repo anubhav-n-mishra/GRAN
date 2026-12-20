@@ -1,0 +1,29 @@
+// One loopback listener per process. An empty poll result is a timeout.
+fn listen(port: Int) -> Result<Int,String> {
+    let r = hostListen(port);
+    if hasKey(r,"error") { return Err(lookup(r,"error")); }
+    return Ok(number(lookup(r,"port")));
+}
+fn poll(ms: Int) -> Result<Table,String> {
+    let r = hostPoll(ms);
+    if hasKey(r,"error") { return Err(lookup(r,"error")); }
+    return Ok(r);
+}
+fn ready(req: Table) -> Bool { return hasKey(req,"id"); }
+fn method(req: Table) -> Str { return lookup(req,"method"); }
+fn path(req: Table) -> Str { return lookup(req,"path"); }
+fn body(req: Table) -> Str { return lookup(req,"body"); }
+fn content_type(req: Table) -> Str { return lookup(req,"type"); }
+fn reply(req: Table, status: Int, mime: Str, body: Str) -> Result<Bool,String> {
+    if !ready(req) { return Err("missing request"); }
+    let err = hostReply(number(lookup(req,"id")),status,mime,body);
+    if err != "" { return Err(err); }
+    return Ok(true);
+}
+fn json(req: Table, status: Int, body: Str) -> Result<Bool,String> {
+    return reply(req,status,"application/json",body);
+}
+fn text(req: Table, status: Int, body: Str) -> Result<Bool,String> {
+    return reply(req,status,"text/plain; charset=utf-8",body);
+}
+fn stop() { hostStop(); }

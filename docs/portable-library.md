@@ -2,6 +2,8 @@
 
 Use these modules with the [self-hosted compiler](selfhost.md). A qualified call such as `json::parse(text)` loads the bundled GRAN source automatically. No package install, explicit import or Rust toolchain is needed. Both the native and JavaScript compilers check the module and include it in the generated program. A local module or record with the same name takes precedence. Avoid shadowing a dependency such as `strings` when using other bundled modules.
 
+For file streams, SQLite, HTTP servers and concurrent clients, see [portable services](portable-services.md). These four additional modules require a native or Node target.
+
 ## First run
 
 Run these from the checkout or the unpacked portable kit. Use a fresh name for each compiler output.
@@ -96,7 +98,7 @@ node client.cjs http://127.0.0.1:8080/
 
 - `http::get(url)`, `post(url,body)`, `put_json(url,body)` and `delete(url)` use 15 seconds. `request(method,url,body,seconds)` also accepts PATCH and timeouts from 1 to 120 seconds. GET and DELETE require an empty body. POST, PUT and PATCH send text as application/json.
 - A completed exchange returns a table. Use `http::status(response)` and `http::body(response)`. A 404 or 500 is a completed response. Connection errors, invalid schemes, timeouts, missing curl, invalid UTF-8, NUL and responses over 8 MiB return errors.
-- The native adapter uses temporary streams for the request and response. The size limit applies to returned text. Older curl versions may buffer a larger unknown-length transfer before the runtime rejects it. This is a blocking client. Server routing, raw sockets, streaming and custom headers are outside this port. Browser applications cannot call these host modules.
+- The native adapter uses temporary streams for the request and response. The size limit applies to returned text. Older curl versions may buffer a larger unknown-length transfer before the runtime rejects it. Use `network::start` for concurrent requests and `server::listen` for a local listener. Raw sockets and custom HTTP headers remain outside the public API.
 
 ## Text, numbers and collections
 

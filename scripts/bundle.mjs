@@ -12,7 +12,11 @@ const files = [
     "LICENSE","NOTICE","gran.sh","gran.cmd","docs/selfhost.md","docs/portable-library.md",
     "selfhost/compiler.gran","selfhost/seed.cjs","selfhost/runtime.c",
     "selfhost/values.js","selfhost/node.js","selfhost/io.js","selfhost/io.c",
-    ...["strings","numbers","lists","algorithms","structures","graphs","files","console","json","csv","http"]
+    "docs/portable-services.md","tests/services.gran","tests/services.cjs",
+    "examples/portable_tasks.gran","examples/portable_parallel.gran",
+    ...["server","network","sqlite","streams"].flatMap(name=>["selfhost/"+name+".js","selfhost/"+name+".c"]),
+    ...["strings","numbers","lists","algorithms","structures","graphs","files","console","json","csv","http",
+        "server","network","sqlite","streams"]
         .map(name=>"selfhost/std/"+name+".gran"),
     "granlang/core.js","granlang/browser.js",
     "tests/standard.gran","tests/standard.cjs",

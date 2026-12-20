@@ -1,0 +1,26 @@
+// Start requests before waiting. Poll consumes a completed result exactly once.
+fn start(method: Str, url: Str, body: Str, seconds: Int) -> Result<Int,String> {
+    if (method == "GET" || method == "DELETE") && body != "" { return Err("unexpected HTTP body"); }
+    let r = hostLaunch(method,url,body,seconds);
+    if hasKey(r,"error") { return Err(lookup(r,"error")); }
+    return Ok(number(lookup(r,"id")));
+}
+fn get(url: Str) -> Result<Int,String> { return start("GET",url,"",15); }
+fn post(url: Str, body: Str) -> Result<Int,String> { return start("POST",url,body,15); }
+fn poll(id: Int) -> Result<Table,String> {
+    let r = hostJob(id,0);
+    if hasKey(r,"error") { return Err(lookup(r,"error")); }
+    return Ok(r);
+}
+fn ready(response: Table) -> Bool { return hasKey(response,"status"); }
+fn wait(id: Int) -> Result<Table,String> {
+    let r = hostJob(id,1);
+    if hasKey(r,"error") { return Err(lookup(r,"error")); }
+    return Ok(r);
+}
+fn cancel(id: Int) -> Result<Bool,String> {
+    let r = hostJob(id,2);
+    if hasKey(r,"error") { return Err(lookup(r,"error")); }
+    return Ok(true);
+}
+fn sleep(ms: Int) { if ms > 0 && ms <= 60000 { hostSleep(ms); } }
