@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- [Phase 16](docs/portable-async.md) adds async functions, typed tasks, a cooperative scheduler, streaming HTTP GETs and replies, and WebSocket text servers to self-hosted GRAN. The portable kit includes a live dashboard and integration tests.
+
 - [Phase 15](docs/portable-services.md) adds loopback HTTP servers, pollable HTTP jobs, SQLite with positional parameters and transactions, and binary and line-oriented file streams to the native and Node targets. The portable kit includes a persistent tasks API, a parallel client and loopback integration tests.
 
 - [Phase 14](docs/portable-library.md) adds eleven bundled GRAN modules, recoverable text and binary file operations, JSON and CSV codecs, console input and a synchronous curl-backed HTTP client. The self-hosted compiler includes referenced modules in its output. Browser builds reject host-only APIs.

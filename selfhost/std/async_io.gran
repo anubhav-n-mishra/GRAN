@@ -1,0 +1,21 @@
+// Yield between nonblocking polls. Existing handles are consumed on completion.
+async fn response(job: Int) -> Result<Table,String> {
+    while true {
+        let item = network::poll(job)?;
+        if network::ready(item) { return Ok(item); }
+        await tasks::sleep(2);
+    }
+    return Err("missing response");
+}
+async fn get(url: Str) -> Result<Table,String> {
+    let id = network::get(url)?;
+    return await response(id);
+}
+async fn next_request() -> Result<Table,String> {
+    while true {
+        let req = server::poll(0)?;
+        if server::ready(req) { return Ok(req); }
+        await tasks::sleep(2);
+    }
+    return Err("missing request");
+}

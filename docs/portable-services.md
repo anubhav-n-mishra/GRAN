@@ -84,13 +84,13 @@ Host operations return `Result` values with string errors. Use `?` to propagate 
 - `server::poll(ms)` waits up to 0–60000 milliseconds for one complete request. Check `server::ready(req)` before dispatch. A timeout returns an empty table. Poll again to advance pending reads and writes. Native builds use nonblocking sockets. Node runs the listener in a worker.
 - Read `server::method(req)`, `path(req)`, `content_type(req)` and `body(req)`. The request target includes any query string. Routing and decoding belong to the application.
 - Answer once using `server::json(req,status,text)`, `text(req,status,text)` or `reply(req,status,mime,text)`. Serialize JSON yourself. Status must be 200–599. Supply an empty body for 204 or 304. A successful reply means the response was accepted for writing. Keep polling to drain queued output.
-- Plan for up to 32 connections, 8 KiB of headers, 64 KiB of request body and 1 MiB of reply body. Use HTTP/1.x with Host and Content-Length for bodies. Text must be UTF-8 without NUL. Use one request per connection. Chunked requests, upgrades, TLS termination and arbitrary headers are outside this API. Socket progress can overlap while GRAN handlers run sequentially. A slow database call or a blocking wait still delays other handlers.
+- Plan for up to 32 connections, 8 KiB of headers, 64 KiB of request body and 1 MiB per buffered reply. Use HTTP/1.x with Host and Content-Length for bodies. Text must be UTF-8 without NUL. Use one request per connection. For WebSocket upgrades and chunked replies, see [async programs](portable-async.md). Chunked uploads, TLS termination and arbitrary headers remain unsupported. A slow database call or a blocking wait delays other handlers.
 
 ### Concurrent HTTP client
 
 Start work with [network::get(url)](../selfhost/std/network.gran) or `network::post(url,body)` for a 15-second deadline. Use `network::start(method,url,body,seconds)` for GET, DELETE, POST, PUT or PATCH with 1–120 seconds. GET and DELETE require empty bodies. Other methods send application/json. Use an HTTP or HTTPS URL from a trusted source.
 
-- Start up to 16 jobs. Each uses a curl child and temporary streams on native targets or a Node worker. There is no language-level async/await scheduler.
+- Start up to 16 jobs. Each uses a curl child and temporary streams on native targets or a Node worker. Inside an async function use `await async_io::response(id)` to yield until a job completes.
 - `network::poll(id)` returns immediately. If `network::ready(response)` is false, retain the ID and poll later. Use `network::sleep(ms)` for a short pause of 1–60000 ms outside a server loop.
 - `network::wait(id)` blocks for completion. Check `http::status(response)` and `http::body(response)`. HTTP error statuses are completed responses. Transport failures, timeouts and invalid text return errors. Responses are buffered up to 8 MiB. Redirects are not followed.
 - A completed poll, wait or `network::cancel(id)` consumes the job. Reusing its ID returns an error. Cancellation cannot undo a request already processed by the peer.
@@ -117,7 +117,7 @@ fn find(db: Int, id: Int) -> Result<Table,String> {
 
 - `streams::read(handle,limit)` returns up to 1–65536 bytes as a list of integers. An empty list means EOF. Pass the list to `streams::write(handle,bytes)` to copy one chunk. All values must be 0–255.
 - `streams::line(handle)` returns one UTF-8 line including its LF or CRLF. An empty string means EOF. The final line may lack a terminator. NUL, invalid encoding and lines longer than 65536 bytes including terminators return errors. An error can advance the stream.
-- `streams::write_text(handle,text)` adds no newline. Use `streams::flush(handle)` to make buffered output visible and `streams::close(handle)` to release the handle. Flushing does not guarantee crash durability. Streaming here applies to files. HTTP messages and SQL results are buffered.
+- `streams::write_text(handle,text)` adds no newline. Use `streams::flush(handle)` to make buffered output visible and `streams::close(handle)` to release the handle. Flushing does not guarantee crash durability. Use [http_stream](portable-async.md#stream-a-download) for incremental downloads. SQL results remain buffered.
 
 ## Verify locally
 

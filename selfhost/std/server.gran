@@ -27,3 +27,20 @@ fn text(req: Table, status: Int, body: Str) -> Result<Bool,String> {
     return reply(req,status,"text/plain; charset=utf-8",body);
 }
 fn stop() { hostStop(); }
+
+// A successful write queues one HTTP/1.1 chunk. Poll to drain pending output.
+fn channel(req: Table, op: Str, status: Int, data: Str) -> Result<Bool,String> {
+    if !ready(req) { return Err("missing request"); }
+    let error = hostChannel(op,number(lookup(req,"id")),status,data);
+    if error != "" { return Err(error); }
+    return Ok(true);
+}
+fn begin_stream(req: Table, status: Int, mime: Str) -> Result<Bool,String> {
+    return channel(req,"begin",status,mime);
+}
+fn chunk(req: Table, data: Str) -> Result<Bool,String> {
+    return channel(req,"chunk",0,data);
+}
+fn end_stream(req: Table) -> Result<Bool,String> {
+    return channel(req,"end",0,"");
+}

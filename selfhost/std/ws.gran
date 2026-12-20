@@ -1,0 +1,13 @@
+// WebSocket events share the listener and request IDs with HTTP.
+fn requested(req: Table) -> Bool { return lookup(req,"event") == "upgrade"; }
+fn message(req: Table) -> Bool { return lookup(req,"event") == "text"; }
+fn closed(req: Table) -> Bool { return lookup(req,"event") == "close"; }
+fn accept(req: Table) -> Result<Bool,String> {
+    return server::channel(req,"accept",0,"");
+}
+fn send(req: Table, data: Str) -> Result<Bool,String> {
+    return server::channel(req,"send",0,data);
+}
+fn close(req: Table) -> Result<Bool,String> {
+    return server::channel(req,"close",0,"");
+}

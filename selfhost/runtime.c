@@ -188,7 +188,9 @@ static void rt_root(void *slot, void (*trace)(void *)) {
     }
     rt_roots[rt_depth++] = (Root){slot,trace};
 }
+static void (*rt_trace_tasks)(void);
 static void rt_sweep(void) {
+    if (rt_trace_tasks) rt_trace_tasks();
     rt_cached = NULL; // A recycled address must never hit the byte-length cache.
     for (size_t i=0; i<rt_depth; i++) rt_roots[i].trace(rt_roots[i].slot);
     for (size_t i=0; i<rt_slots; i++) {

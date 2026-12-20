@@ -4,6 +4,7 @@ Two compiler paths coexist. The [portable compiler](selfhost.md) now rebuilds it
 
 | State | Evidence or boundary |
 |---|---|
+| [Phase 16](portable-async.md) | Native and Node builds run async functions with typed tasks. A loopback dashboard serves concurrent WebSocket echoes and HTTP events. Tests cover incremental downloads, suspension, garbage collection and protocol handling. |
 | [Phase 15](portable-services.md) | Native and Node programs can serve loopback HTTP, overlap outgoing requests, use SQLite and stream files. Local tests cover concurrent clients, cancellation, rollback and persistence across restarts. |
 | [Phase 14](portable-library.md) | The portable library supports in-memory data and algorithm modules on every portable target. Files, console and HTTP require Node or a native executable. The synchronous client uses curl. |
 | [Phase 13](selfhost.md#phase-13-native-memory-management) | The self-hosted native runtime reclaims unreachable values. [Linux memory checks](verification.md) cover overwrites, bounded lists and growing lists. |
@@ -16,7 +17,7 @@ Two compiler paths coexist. The [portable compiler](selfhost.md) now rebuilds it
 | Desktop | [Notebook](desktop.md) passed native and WASI package tests on Linux and a WASI smoke test on Windows. Both require Tk. |
 | Full stack | [Pressroom](fullstack.md) passed native and WASI HTTP tests under WSL and Chrome and Edge interactions against WASI. Route strings remain dynamic. |
 | Experimental | [Core 3](specification/core3.md) is opt-in. The reference ISA and dumps may change. Preview projects still use Rust and Cargo. |
-| Implemented but unverified here | Portable compiler execution on macOS, hosted CI for Phase 15 and package distribution. |
+| Implemented but unverified here | Portable compiler execution on macOS, hosted CI for Phase 16 and package distribution. |
 | In progress | Conformance coverage for the overlap between the two language paths. Tests compare arithmetic, generics, records, imported functions, pattern matching, error paths and recursion. The broader Phase 3 roadmap still includes optional types and formatting. |
 | Planned | Additional native architectures, generic records, nested imports, richer patterns, editor partial trees, warning levels, interpolation, broader fuzzing, browser and application gates. |
 | Windows | The GNU preview executable reported version 0.4.1. The self-hosted compiler ran with MinGW-w64. MSVC was not tested. |

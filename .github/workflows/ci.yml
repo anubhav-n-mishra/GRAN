@@ -28,6 +28,7 @@ jobs:
         run: |
           node tests/standard.cjs
           node tests/services.cjs
+          node tests/async.cjs
       - name: Check native memory budgets and sanitizer builds
         run: node tests/memory.cjs --sanitize
       - name: Exercise the apps built by the native GRAN compiler
@@ -37,6 +38,7 @@ jobs:
           export CHROME="$(command -v google-chrome)"
           node tests/relay.cjs target/relay.html
           node tests/browser.cjs target/daymark.html target/data.html
+          node tests/async.cjs --browser
 
   release-check:
     runs-on: ubuntu-latest

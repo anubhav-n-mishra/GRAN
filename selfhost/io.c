@@ -211,22 +211,28 @@ static int rt_endTransfer(Transfer job, int mode) {
 #endif
 typedef struct { Int id; FILE *in, *out; Transfer job; } HttpJob;
 static const char *transferError="HTTP transfer failed (check curl, URL, timeout and size)";
+static Bool rt_httpUrl(Str url, Int seconds) {
+    if (seconds<1 || seconds>120 || (strncmp(url,"http://",7) && strncmp(url,"https://",8))) return false;
+    for (Str s=url; *s; s++) if ((unsigned char)*s<=32 || *s==127 || *s=='"' || *s=='\\') return false;
+    return true;
+}
+static Str rt_curl(void) {
+#ifdef _WIN32
+    char path[MAX_PATH+1];
+    UINT n=GetSystemDirectoryA(path,MAX_PATH);
+    if (!n || n>MAX_PATH-10) return NULL;
+    return rt_concat(path,"\\curl.exe");
+#else
+    return "curl";
+#endif
+}
 static Table rt_startHttp(HttpJob *j, Str method, Str url, Str body, Int seconds) {
     Table result = rt_dictionary();
     Bool payload = rt_eq(method,"POST") || rt_eq(method,"PUT") || rt_eq(method,"PATCH");
-    Bool valid = (payload || rt_eq(method,"GET") || rt_eq(method,"DELETE")) &&
-        seconds>=1 && seconds<=120 && (!strncmp(url,"http://",7) || !strncmp(url,"https://",8));
-    for (Str s=url; *s; s++) if ((unsigned char)*s<=32 || *s==127 || *s=='"' || *s=='\\') valid=false;
+    Bool valid = (payload || rt_eq(method,"GET") || rt_eq(method,"DELETE")) && rt_httpUrl(url,seconds);
     if (!valid) { rt_put(result,"error","invalid HTTP request"); return result; }
-#ifdef _WIN32
-    // Resolve the system client explicitly. Never search the project folder.
-    char curl[MAX_PATH+1];
-    UINT nsys = GetSystemDirectoryA(curl,MAX_PATH);
-    if (!nsys || nsys > MAX_PATH-10) { rt_put(result,"error","cannot locate curl"); return result; }
-    strcat(curl,"\\curl.exe");
-#else
-    char *curl = "curl";
-#endif
+    char *curl=(char *)rt_curl();
+    if (!curl) { rt_put(result,"error","cannot locate curl"); return result; }
     char *args[24] = {curl,"-q","--silent","--globoff","--proto","=http,https","--max-time",
         (char *)rt_digits(seconds),"--max-filesize","8388608","--write-out","%{http_code}",
         "--request",(char *)method};
