@@ -25,10 +25,16 @@ function run([cmd, ...args], expectedError) {
 let next = 0;
 function check(source, output, trap) {
     writeFileSync(program, source);
+    // Cross each compiler driver with each supported output. A checked
+    // program can still be invalid C even when its JS version runs correctly.
     for (const driver of drivers) {
-        const binary = driver === js ? join(dir, ++next+".cjs") : join(dir, ++next+ext);
-        run([...driver,"build",driver === js ? "--js" : "--native",program,"-o",binary]);
-        assert.equal(run(driver === js ? [process.execPath,binary] : [binary],trap),output);
+        run([...driver,"check",program]);
+        for (const target of drivers.length === 1 ? ["--js"] : ["--js","--native"]) {
+            const isJS = target === "--js";
+            const binary = join(dir, ++next+(isJS?".cjs":ext));
+            run([...driver,"build",target,program,"-o",binary]);
+            assert.equal(run(isJS ? [process.execPath,binary] : [binary],trap),output);
+        }
     }
 }
 
@@ -48,6 +54,28 @@ try {
     check('fn main(){print(false && 1/0==0); print(true || 1/0==0); print("??/"); print(cut("☕!",0,3));}',"false\ntrue\n??/\n☕\n");
     check('fn step(t:Table,n:Str)->Str{pushText(t,n);return finish(t);} fn main(){let t=dictionary(); print(concat(step(t,"a"),step(t,"b")));}',"aab\n");
     check('fn main(){match "red" {"green"=>{print(1);}, _=>{print(2);}}}',"2\n");
+    check('struct Box {item:Result<Int,String>} fn make()->Result<Int,String>{return Ok(7);} fn main(){let b=Box(make());match b.item{Ok(n)=>{print(n);},Err(e)=>{print(e);}}}',"7\n");
+    check('struct Item {n:Int} struct Packet {x:Result<Item,String>, y:Result<Item,String>} '+
+        'fn wrap(x:Int)->Result<Item,String>{return Ok(Item(x));} '+
+        'fn main(){let p=Packet(wrap(8),wrap(9));match p.y{Ok(v)=>{print(v.n);},Err(e)=>{print(e);}}}',"9\n");
+    check('interface Copyable {fn copy(self:Self)->Self;} struct X {i:Int} '+
+        'impl Copyable for X {fn copy(self:X)->X{return self;}} fn main(){print(X(3).copy().i);}',"3\n");
+    check('interface Pair {fn join(self:Self,other:Self)->Self;fn value(self:Self)->Int;} '+
+        'struct N {v:Int} impl Pair for N {fn value(self:N)->Int{return self.v;} '+
+        'fn join(self:N,other:N)->N{return N(self.v+other.v);}} '+
+        'fn main(){print(N(3).join(N(4)).value());}',"7\n");
+    check('fn result()->Result<Int,String>{return Ok(1);} fn main(){let xs:List<Int>=[1,2]; '+
+        'let r:Result<Int,String>=result();print(len(xs));print(xs[1]>=xs[0]);}',"2\ntrue\n");
+    check('fn first<T>(v:T)->T {let n:List<Int>=[1];let x:T=v;return x;} '+
+        'fn main(){print(first(5));print(first("two"));}',"5\ntwo\n");
+    check('fn unused<T>(v:T)->T{return v.someMethod();} fn main(){print(1);}',"1\n");
+    check('fn neg<T>(v:T)->F64{return -v;} fn main(){print(neg(2.5));}',"-2.5\n");
+    check('fn main(){print(3.4028234663852886e38f32);print(1.7976931348623157e308);'+
+        'print(1.401298464324817e-45f32);print(5e-324);print(1.0/0.0);}',
+        "3.40282347e38\n1.7976931348623157e308\n1.40129846e-45\n4.9406564584124654e-324\ninf\n");
+    check("print(-0.0);print(-0.0f32);print(-1e-500);print(-1e-60f32);","-0\n-0\n-0\n-0\n");
+    check('fn result()->Result<Int,String>{return Err("bad");} fn main(){let xs:List<Int> = [1]; '+
+        'let r:Result<Int,String> = result();match r{Ok(n)=>{print(n);},Err(e)=>{print(e);}}}',"bad\n");
     check("print(255u8+1u8);","",/unsigned overflow/);
     check("print(9223372036854775807+1);","",/Int overflow/);
     check("print(1/0);","",/division by zero/);
@@ -56,7 +84,39 @@ try {
         const dest = join(dir, "last-good.cjs");
         writeFileSync(dest,"previous");
         for (const [source,err] of [
-            ["fn main(){\nprint(missing);}", /case.gran:2:\d+: unknown variable/],
+            ["fn main(){\nprint(missing);}", /case.gran:2:7: unknown variable/],
+            ["print(missing);", /case.gran:1:7: unknown variable/],
+            ["fn main(){print(missing);}", /case.gran:1:17: unknown variable/],
+            ['print("é"); print(missing);', /case.gran:1:20: unknown variable/],
+            ['fn f(x:Int){} fn main(){f("hi");}', /case.gran:1:25: expected \(Int\), got \(Str\)/],
+            ['fn main(){print(1e400);}', /case.gran:1:17: overflowing F64/],
+            ['print(1.7976931348623159e308);', /overflowing F64/],
+            ['print(3.4028236e38f32);', /overflowing F32/],
+            ['print(1e40f32);', /overflowing F32/],
+            ['fn main(){match 1.25 {1.25=>{},_=>{}}}', /floating-point patterns/],
+            ['fn bad<T>(x:T)->T { let = ; } fn main(){print(42);}', /expected identifier/],
+            ['fn bad<T>(x:T)->T {let n:Bool=1;return x;} fn main(){}', /expected Bool, got Int/],
+            ['fn bad<T>(x:T)->T {let n=1+false;return x;} fn main(){}', /expected Int, got Bool/],
+            ['fn bad<T>(x:T)->T {return x+1;} fn main(){print(bad(1));print(bad(false));}', /expected Bool, got Int/],
+            ['interface A {fn f(self:Self)->Int;} struct X {i:Int} '+
+                'impl A for X {} fn main(){}', /wrong method count/],
+            ['interface A {fn f(self:Self)->Int;} struct X {i:Int} '+
+                'impl A for X {fn f(self:X)->Int{return 1;} fn extra(self:X){}} fn main(){}', /wrong method count/],
+            ['interface A {fn f(self:Self)->Int;} struct X {i:Int} '+
+                'impl A for X {fn f(self:X)->Int{return 1;} fn f(self:X)->Int{return 2;}} fn main(){}', /duplicate function/],
+            ['interface A {fn f(self:Self)->Int;} struct X {i:Int} '+
+                'impl A for X {fn f(self:X,n:Int)->Int{return n;}} fn main(){}', /wrong parameter count/],
+            ['interface A {fn f(self:Self)->Int;} struct X {i:Int} '+
+                'impl A for X {fn f(self:X)->Int{return 0;}} impl A for X {} fn main(){}', /duplicate interface implementation/],
+            ['fn bad<T>(x:T)->T {return x + ;} fn main(){}', /expected identifier/],
+            ['fn bad<T>(x:T)->T {return x.bad(;} fn main(){}', /expected identifier/],
+            ['interface A { fn foo(self:Self)->Int; } struct X {i:Int} '+
+                'mod X {fn foo(self:X)->Int{return 1;}} impl A for X {fn wrong(self:X)->Int{return 2;}} fn main(){}',
+                /missing interface method X::foo/],
+            ['interface A {fn copy(self:Self)->Self;} struct X {i:Int} struct Y {i:Int} '+
+                'impl A for X {fn copy(self:X)->Y{return Y(0);}} fn main(){}', /expected X, got Y/],
+            ['interface A {fn add(self:Self,n:Self)->Int;} struct X {i:Int} '+
+                'impl A for X {fn add(self:X,n:Int)->Int{return n;}} fn main(){}', /expected X, got Int/],
             ["fn main(){let n=1; n=2;}", /immutable/],
             ["fn main(){let n:Bool=1;}", /expected Bool/],
             ["fn main(){print(1 + true);}", /expected Int/],
@@ -72,9 +132,13 @@ try {
             ["fn main(){print(1);", /end of file/],
         ]) {
             writeFileSync(program,source);
+            run([...driver,"check",program],err);
             run([...driver,"build",program,"-o",dest],err);
             assert.equal(readFileSync(dest,"utf8"),"previous");
         }
+        writeFileSync(join(dir,"broken.gran"),"fn go(){\n  print(missing);\n}");
+        writeFileSync(program,"mod broken;fn main(){broken::go();}");
+        run([...driver,"check",program],/broken.gran:2:9: unknown variable/);
         writeFileSync(program,"fn main(){}");
         run([...driver,"build",program,"-o",dest],/exists|cannot create/i);
         assert.equal(readFileSync(dest,"utf8"),"previous");

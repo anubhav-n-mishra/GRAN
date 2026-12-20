@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- [Phase 12](docs/selfhost.md#phase-12-correctness-checks) fixes native result declaration order, checks interface membership and `Self` signatures, rejects overflowing floats, parses compact type annotations and unused generic bodies, and preserves script diagnostic positions.
+- Relay now coordinates writes across tabs where Web Locks are available, warns on stale actions and reports memory-only changes. The preview test harness waits for a complete server address before connecting.
+
 - Added an experimental [self-hosted compiler](docs/selfhost.md) with native C, JavaScript and web output. The checkout's Windows launcher now selects it. Existing preview users should invoke the installed 0.4.1 compiler for Cargo-based workflows. The installed command is unchanged.
 - Added [Relay](examples/relay/main.gran), an offline project board with priority filtering, archive, restore and single-step undo.
 

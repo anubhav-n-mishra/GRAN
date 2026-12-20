@@ -57,6 +57,23 @@ Once built, the native compiler can compile itself and produce C, executables an
 
 After a deliberate compiler or host change use `node scripts/bootstrap.mjs --refresh` to replace the seed after convergence. Re-run without --refresh and review the diff. Make language changes in compatible steps so the previous seed can parse the new compiler. The JS-only option omits native verification.
 
+## Phase 12 correctness checks
+
+The portable compilers now agree on these cases. Rebuild existing HTML files to pick up the browser change. Saved boards keep their existing storage keys and format.
+
+| Case | Expected behavior |
+|---|---|
+| Relay in two tabs | New cards use the latest stored board. A stale button press, including Undo, refreshes the view and asks you to review the change. |
+| Records containing results | A field such as `answer: Result<Point, String>` works in native builds. Declare `Point` first. The compiler emits the payload record, its result wrapper and the enclosing record in that order. |
+| Interface membership | Every required method must occur inside the matching `impl`. A same-named function from a module cannot satisfy the contract. Duplicate implementations and incorrect parameter counts fail. |
+| Floating-point literals | A literal must round to a finite value at its declared width. Both `1e400` and `1e40f32` fail during checking. Subnormals remain valid. Arithmetic can still produce infinity. Float patterns are unsupported. |
+| Compact declarations | `let xs:List<Int>=[1,2];` and `let r:Result<Int,String>=read();` parse without a space. In expressions, `>=` remains a comparison. |
+| Interface types | Direct uses of `Self` in the receiver, other parameters and return type resolve to the implementing record. Each position must match. |
+| Unused generics | Even an uncalled function needs a well-formed body. Checks that depend on a concrete argument, including method resolution, run for each inferred specialization. |
+| Script positions | `print(missing);` reports the name at line 1, byte column 7. The implicit entry function adds no offset. A multibyte character occupies multiple columns. |
+
+Run [the portable tests](../tests/portable.cjs) after bootstrapping. The full suite checks both drivers against both JS and native output, and checks that failed builds preserve previous output. The JS-only run skips the native combinations. [The browser tests](../tests/relay.cjs) use a local file and a temporary loopback server to exercise concurrent edits, stale actions, drafts and storage failures.
+
 ## Language and host boundary
 
 - Typed functions, local let and var bindings, recursion, short-circuit booleans, if, while, literal match and return. Top-level scripts can contain statements. Programs with declarations need a zero-argument main.
@@ -72,4 +89,4 @@ Use trusted programs and stylesheets. This is a local tool, not an isolation bou
 
 The self-hosted compiler is independent of Rust and Cargo. The older preview compiler still uses them. Existing Rust interop, Cargo projects, service and SQLite adapters, full-stack builds, WASI, Tk packaging, reference debugging and the VS Code diagnostic protocol have not been ported. Keep those projects on the preview compiler. The local Windows launcher now selects the portable compiler. An existing installed gran command or editor configuration may still select the preview.
 
-Local verification covered the JS compiler on Windows, native self-compilation on Linux x86-64 under WSL, all runnable Core example programs, Daymark and Relay in Chrome and Edge. The Linux bootstrap ran with only node, gcc, as and ld on PATH. The Windows executable compiled, but local Application Control blocked execution. This is not a stable release.
+Phase 12 verification covered JS and native self-compilation on Windows with MinGW-w64 and on Linux x86-64 under WSL. The Linux bootstrap and portable suite ran with only node, gcc, as and ld on PATH. Daymark and Relay ran in Chrome and Edge. The compiler remains experimental.

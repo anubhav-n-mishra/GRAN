@@ -7,6 +7,11 @@ const rt_printInt = n => console.log(String(n));
 const rt_printStr = rt_printInt, rt_printBool = rt_printInt;
 const rt_printUInt = rt_printInt;
 const rt_f32 = Math.fround;
+// Use the same decimal conversion and width as the generated expression.
+function rt_finiteLiteral(s, single) {
+    const value = Number(s);
+    return Number.isFinite(single ? Math.fround(value) : value);
+}
 const rt_printF32 = n => console.log(decimal(n,9));
 const rt_printF64 = n => console.log(decimal(n,17));
 const rt_len = xs => BigInt(xs.length);

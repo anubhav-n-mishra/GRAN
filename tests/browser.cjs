@@ -35,7 +35,10 @@ async function test() {
         await page.waitForFunction(() => document.querySelectorAll("label").length === 3);
         await page.setViewportSize({width:320,height:680});
         assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+        // Removal commits asynchronously under a Web Lock. Wait for the
+        // rendered change before navigating away, then verify persistence.
         await page.getByRole("button", {name:"Remove"}).last().click();
+        await page.waitForFunction(() => document.querySelectorAll("label").length === 2);
         await page.reload();
         assert.equal(await boxes.count(), 2);
         assert.deepEqual(errors, []);

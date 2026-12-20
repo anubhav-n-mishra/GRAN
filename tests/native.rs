@@ -430,9 +430,12 @@ fn start_server(bin: &Path, database: Option<&Path>) -> Server {
         .unwrap();
     let mut server = Server(child, 0, tmp);
     for _ in 0..200 {
-        for line in fs::read_to_string(&log).unwrap().lines() {
-            if line.starts_with("Listening on ") {
-                server.1 = line.rsplit(':').next().unwrap().parse().unwrap();
+        // The server may still be writing the address (even part of the port).
+        // Only accept a complete readiness line from either runtime.
+        let output = fs::read_to_string(&log).unwrap();
+        for line in output.split_inclusive('\n') {
+            if line.ends_with('\n') && line.starts_with("Listening on ") {
+                server.1 = line.trim_end().rsplit(':').next().unwrap().parse().unwrap();
                 return server;
             }
         }
