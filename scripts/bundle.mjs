@@ -1,0 +1,33 @@
+// Build an isolated, source-only compiler kit and precompile the demo.
+import {execFileSync} from "node:child_process";
+import {copyFileSync, mkdirSync} from "node:fs";
+import {dirname, join, resolve} from "node:path";
+import {fileURLToPath} from "node:url";
+
+const root = fileURLToPath(new URL("../",import.meta.url));
+const dir = resolve(process.argv[2] ?? "dist/GRAN-portable");
+mkdirSync(dirname(dir), {recursive:true});
+mkdirSync(dir);
+const files = [
+    "LICENSE","NOTICE","gran.sh","gran.cmd","docs/selfhost.md",
+    "selfhost/compiler.gran","selfhost/seed.cjs","selfhost/runtime.c",
+    "selfhost/values.js","selfhost/node.js","granlang/core.js","granlang/browser.js",
+    "scripts/bootstrap.mjs","tests/portable.cjs","tests/relay.cjs",
+    "examples/core.gran","examples/core_native.gran","examples/core_trace.gran",
+    "examples/core_shapes.gran","examples/core_rates.gran","examples/core_results.gran",
+    "examples/core_daymark.gran","examples/core_daymark.css","examples/hello_world.gran",
+    "examples/relay/main.gran","examples/relay/style.css"
+];
+for (const file of files) {
+    const path = join(dir,file);
+    mkdirSync(dirname(path),{recursive:true});
+    copyFileSync(join(root,file),path);
+}
+const run = (...args) => execFileSync(process.execPath,args,{
+    cwd:dir,env:{...process.env,GRAN_HOME:dir},stdio:"inherit"
+});
+run("scripts/bootstrap.mjs","--js-only");
+run("tests/portable.cjs","--js-only");
+run("target/portable/gran.cjs","build","--web","examples/relay/main.gran",
+    "--css","examples/relay/style.css","-o","Relay.html");
+console.log("Ready:",dir);

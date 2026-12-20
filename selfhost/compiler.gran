@@ -1,0 +1,1044 @@
+// GRAN's portable compiler. All syntax, binding, type checks and emission live here.
+// Tables are shared handles. Tokens are indexed by their decimal offset.
+struct Expr { kind: Str, code: Str }
+
+fn cat(a: Str, b: Str, c: Str) -> Str { return concat(concat(a, b), c); }
+fn key(a: Str, b: Str) -> Str { return cat(a, ":", b); }
+fn digit(b: Int) -> Bool { return b >= 48 && b <= 57; }
+fn letter(b: Int) -> Bool {
+    return b == 95 || (b >= 65 && b <= 90) || (b >= 97 && b <= 122);
+}
+
+fn withinLimit(s: Str, limit: Str) -> Bool {
+    if bytes(s) > 1 && byteAt(s, 0) == 48 { return false; }
+    if bytes(s) != bytes(limit) { return bytes(s) < bytes(limit); }
+    var i = 0;
+    while i < bytes(s) {
+        if byteAt(s, i) != byteAt(limit, i) { return byteAt(s, i) < byteAt(limit, i); }
+        i += 1;
+    }
+    return true;
+}
+fn location(file: Str, line: Int, col: Int) -> Str {
+    return key(key(file, digits(line)), digits(col));
+}
+
+fn lex(t: Table, file: Str, source: Str) {
+    var n = 0;
+    if lookup(t, "nextToken") != "" { n = number(lookup(t, "nextToken")); }
+    let initial = n;
+    var line = 1;
+    var start = 0;
+    var i = 0;
+    let size = bytes(source);
+    while i < size {
+        let b = byteAt(source, i);
+        let first = i;
+        i += 1;
+        if b == 10 {
+            line += 1;
+            start = i;
+        } else if b == 47 && byteAt(source, i) == 47 {
+            while i < size && byteAt(source, i) != 10 { i += 1; }
+        } else if b != 32 && b != 13 && b != 9 {
+            let pos = location(file, line, first - start + 1);
+            if letter(b) {
+                while letter(byteAt(source, i)) || digit(byteAt(source, i)) { i += 1; }
+            } else if digit(b) {
+                while digit(byteAt(source, i)) { i += 1; }
+                let literal = cut(source, first, i);
+                let marker = byteAt(source, i);
+                if marker == 46 || marker == 101 || marker == 69 || marker == 102 {
+                    if bytes(literal) > 1 && b == 48 { fail(concat(pos, ": leading zero")); }
+                    if marker == 46 {
+                        i += 1;
+                        if !digit(byteAt(source, i)) { fail(concat(pos, ": expected decimal digits")); }
+                        while digit(byteAt(source, i)) { i += 1; }
+                    }
+                    if byteAt(source, i) == 101 || byteAt(source, i) == 69 {
+                        i += 1;
+                        if byteAt(source, i) == 43 || byteAt(source, i) == 45 { i += 1; }
+                        if !digit(byteAt(source, i)) { fail(concat(pos, ": expected exponent digits")); }
+                        while digit(byteAt(source, i)) { i += 1; }
+                    }
+                    var raw = cut(source, first, i);
+                    if marker == 102 { raw = concat(raw, ".0"); }
+                    var k = "F64";
+                    if byteAt(source, i) == 102 {
+                        if i + 3 > size { fail(concat(pos, ": invalid float width")); }
+                        let suffix = cut(source, i, i + 3);
+                        if suffix == "f32" { k = "F32"; }
+                        else if suffix != "f64" { fail(concat(pos, ": invalid float width")); }
+                        i += 3;
+                    }
+                    let token = cut(source, first, i);
+                    put(t, key("floatKind", token), k);
+                    put(t, key("floatValue", token), raw);
+                } else if marker == 117 {
+                    i += 1;
+                    if byteAt(source, i) == 56 {
+                        i += 1;
+                        if !withinLimit(literal, "255") { fail(concat(pos, ": invalid Byte literal")); }
+                    } else if !withinLimit(literal, "18446744073709551615") {
+                        fail(concat(pos, ": invalid UInt literal"));
+                    }
+                } else if !integerLiteral(literal) {
+                    fail(concat(pos, ": invalid or out-of-range Int literal"));
+                }
+            } else if b == 34 {
+                while i < size && byteAt(source, i) != 34 {
+                    let ch = byteAt(source, i);
+                    if ch < 32 { fail(concat(pos, ": control character or newline in string")); }
+                    if ch == 92 {
+                        i += 1;
+                        let esc = byteAt(source, i);
+                        if esc != 92 && esc != 34 && esc != 110 && esc != 114 && esc != 116 {
+                            fail(concat(pos, ": unsupported escape"));
+                        }
+                    }
+                    i += 1;
+                }
+                if i == size { fail(concat(pos, ": unterminated string")); }
+                i += 1;
+            } else {
+                if b > 127 || b == 0 { fail(concat(pos, ": invalid character outside string")); }
+                if i < size && byteAt(source, i) < 128 {
+                    let pair = cut(source, first, i + 1);
+                    if pair == "==" || pair == "!=" || pair == "<=" || pair == ">=" ||
+                       pair == "->" || pair == "=>" || pair == "::" || pair == "+=" || pair == "-=" ||
+                       pair == "*=" || pair == "&&" || pair == "||" { i += 1; }
+                }
+            }
+            put(t, digits(n), cut(source, first, i));
+            put(t, concat("@", digits(n)), pos);
+            n += 1;
+        }
+    }
+    put(t, concat("@", digits(n)), location(file, line, i - start + 1));
+    put(t, "pos", digits(initial));
+    put(t, "nextToken", digits(n + 1));
+}
+
+fn peek(t: Table) -> Str { return lookup(t, lookup(t, "pos")); }
+fn error(t: Table, message: Str) {
+    let whereAt = lookup(t, concat("@", lookup(t, "pos")));
+    var found = peek(t);
+    if found == "" { found = "end of file"; }
+    fail(cat(cat(whereAt, ": ", message), ", found ", found));
+}
+fn take(t: Table) -> Str {
+    let v = peek(t);
+    if v == "" { error(t, "unexpected end of file"); }
+    put(t, "pos", digits(number(lookup(t, "pos")) + 1));
+    return v;
+}
+fn accept(t: Table, word: Str) -> Bool {
+    if peek(t) == word { take(t); return true; }
+    return false;
+}
+fn requireToken(t: Table, word: Str) {
+    if !accept(t, word) { error(t, concat("expected ", word)); }
+}
+fn identifier(t: Table) -> Str {
+    let v = peek(t);
+    if !letter(byteAt(v, 0)) || v == "true" || v == "false" || v == "if" ||
+        v == "while" || v == "else" || v == "let" || v == "var" || v == "return" ||
+        v == "struct" || v == "fn" || v == "match" {
+        error(t, "expected identifier");
+    }
+    return take(t);
+}
+fn scalarInt(k: Str) -> Bool { return k == "Int" || k == "UInt" || k == "Byte"; }
+fn floating(k: Str) -> Bool { return k == "F32" || k == "F64"; }
+fn kindOf(t: Table) -> Str {
+    let k = identifier(t);
+    if k == lookup(t, "typeVar") { return lookup(t, "concrete"); }
+    if k == "String" || k == "Text" { return "Str"; }
+    if k == "Float" { return "F64"; }
+    if floating(k) { return k; }
+    if k == "Result" {
+        requireToken(t, "<");
+        let payload = kindOf(t);
+        if payload == "Generic" || lookup(t, key("payload", payload)) != "" { error(t, "nested or generic Result"); }
+        requireToken(t, ",");
+        same(t, "Str", kindOf(t));
+        requireToken(t, ">");
+        let id = concat("Res_", payload);
+        if lookup(t, key("payload", id)) == "" {
+            put(t, key("payload", id), payload);
+            if native(t) {
+                let fields = cat("typedef struct { Bool ok; ", typename(payload), " val; Str err; } ");
+                put(t, "results", cat(lookup(t, "results"), fields, concat(typename(id), ";\n")));
+            }
+        }
+        return id;
+    }
+    if k == "List" {
+        requireToken(t, "<");
+        requireToken(t, "Int");
+        requireToken(t, ">");
+        return "Ints";
+    }
+    if !scalarInt(k) && k != "Bool" && k != "Str" && k != "Table" &&
+       lookup(t, key("struct", k)) == "" { error(t, concat("unknown type ", k)); }
+    return k;
+}
+fn same(t: Table, expected: Str, actual: Str) {
+    if expected != actual { error(t, cat(concat("expected ", expected), ", got ", actual)); }
+}
+fn native(t: Table) -> Bool { return lookup(t, "native") == "yes"; }
+fn typename(k: Str) -> Str {
+    if k == "Unit" { return "void"; }
+    if scalarInt(k) || floating(k) || k == "Ints" || k == "Bool" || k == "Str" || k == "Table" { return k; }
+    return concat("R_", k);
+}
+fn declaration(t: Table, k: Str, id: Str) -> Str {
+    if native(t) { return cat(typename(k), " ", id); }
+    return concat("let ", id);
+}
+fn emit(t: Table, line: Str) { pushText(t, concat(line, "\n")); }
+
+fn registerFn(t: Table, name: Str, result: Str, params: Str) {
+    if lookup(t, key("fn", name)) != "" { error(t, concat("duplicate function ", name)); }
+    put(t, key("fn", name), result);
+    put(t, key("params", name), params);
+}
+fn builtin(t: Table, name: Str, result: Str, params: Str) {
+    registerFn(t, name, result, params);
+    put(t, key("builtin", name), "yes");
+}
+fn library(t: Table) {
+    builtin(t, "concat", "Str", "Str:Str:");
+    builtin(t, "digits", "Str", "Int:");
+    builtin(t, "number", "Int", "Str:");
+    builtin(t, "integerLiteral", "Bool", "Str:");
+    builtin(t, "bytes", "Int", "Str:");
+    builtin(t, "byteAt", "Int", "Str:Int:");
+    builtin(t, "cut", "Str", "Str:Int:Int:");
+    builtin(t, "len", "Int", "Ints:");
+    builtin(t, "append", "Ints", "Ints:Int:");
+    builtin(t, "index", "Int", "Ints:Int:");
+    builtin(t, "dictionary", "Table", "");
+    builtin(t, "lookup", "Str", "Table:Str:");
+    builtin(t, "put", "Unit", "Table:Str:Str:");
+    builtin(t, "pushText", "Unit", "Table:Str:");
+    builtin(t, "finish", "Str", "Table:");
+    builtin(t, "fail", "Unit", "Str:");
+    if lookup(t, "web") == "yes" {
+        builtin(t, "ui::title", "Unit", "Str:");
+        builtin(t, "ui::group", "Unit", "Str:");
+        builtin(t, "ui::heading", "Unit", "Str:");
+        builtin(t, "ui::text", "Unit", "Str:");
+        builtin(t, "ui::end", "Unit", "");
+        builtin(t, "ui::str", "Str", "Int:");
+        builtin(t, "ui::trim", "Str", "Str:");
+        builtin(t, "ui::join", "Str", "Str:Str:");
+        builtin(t, "ui::button", "Unit", "Str:Str:");
+        builtin(t, "ui::link", "Unit", "Str:Str:");
+        builtin(t, "ui::check", "Unit", "Str:Str:Bool:");
+        builtin(t, "ui::form", "Unit", "Str:Str:Str:");
+        builtin(t, "ui::get", "Str", "Str:Str:");
+        builtin(t, "ui::set", "Unit", "Str:Str:");
+        builtin(t, "ui::put", "Unit", "Str:Int:");
+        builtin(t, "ui::number", "Int", "Str:Int:");
+        builtin(t, "ui::path", "Str", "");
+        builtin(t, "ui::navigate", "Unit", "Str:");
+    } else {
+        builtin(t, "readText", "Str", "Str:");
+        builtin(t, "saveText", "Unit", "Str:Str:");
+        builtin(t, "argument", "Str", "Int:");
+        builtin(t, "resource", "Str", "Str:");
+        builtin(t, "linkNative", "Unit", "Str:Str:");
+        builtin(t, "executeJS", "Unit", "Str:");
+    }
+}
+
+fn record(t: Table) {
+    let name = identifier(t);
+    if name == "Generic" || name == "Result" || name == "Ok" || name == "Err" ||
+       (bytes(name) >= 4 && cut(name, 0, 4) == "Res_") ||
+       floating(name) || name == "Float" || scalarInt(name) || name == "Ints" || name == "List" || name == "Str" || name == "Bool" || name == "Table" ||
+       name == "Text" || name == "String" || name == "Unit" { error(t, "reserved type name"); }
+    requireToken(t, "{");
+    var signature = "";
+    var fields = "";
+    var names = "";
+    var more = true;
+    while more && peek(t) != "}" {
+        let label = identifier(t);
+        requireToken(t, ":");
+        let k = kindOf(t);
+        let id = key(key("field", name), label);
+        if lookup(t, id) != "" { error(t, "duplicate field"); }
+        put(t, id, k);
+        signature = cat(signature, k, ":");
+        fields = cat(fields, declaration(t, k, concat("m_", label)), "; ");
+        if names != "" { names = concat(names, ","); }
+        names = cat(names, "m_", label);
+        more = accept(t, ",");
+    }
+    requireToken(t, "}");
+    if signature == "" { error(t, "record requires fields"); }
+    registerFn(t, name, name, signature);
+    put(t, key("struct", name), "yes");
+    if native(t) {
+        emit(t, cat(cat("typedef struct { ", fields, "} R_"), name, ";"));
+    } else {
+        emit(t, cat(cat("function g_", name, "("), names, cat("){return {", names, "};}")));
+    }
+}
+
+fn signature(t: Table, name: Str) -> Str {
+    requireToken(t, "(");
+    var params = "";
+    var argNames = "";
+    var count = 0;
+    if !accept(t, ")") {
+        var more = true;
+        while more {
+            let a = identifier(t);
+            let id = key(key("parameter", name), a);
+            if lookup(t, id) != "" { error(t, "duplicate parameter"); }
+            requireToken(t, ":");
+            let k = kindOf(t);
+            put(t, id, k);
+            put(t, key(key("param", name), digits(count)), a);
+            count += 1;
+            params = cat(params, k, ":");
+            if argNames != "" { argNames = concat(argNames, ", "); }
+            if native(t) { argNames = cat(argNames, typename(k), " "); }
+            argNames = cat(argNames, "p_", a);
+            more = accept(t, ",");
+        }
+        requireToken(t, ")");
+    }
+    var result = "Unit";
+    if accept(t, "->") { result = kindOf(t); }
+    registerFn(t, name, result, params);
+    var prefix = "function";
+    if native(t) {
+        prefix = typename(result);
+        if argNames == "" { argNames = "void"; }
+    }
+    return cat(cat(prefix, " ", lookup(t, key("symbol", name))), "(", concat(argNames, ")"));
+}
+
+// Collect declarations first so recursion and calls to later functions work.
+fn sibling(file: Str, name: Str) -> Str {
+    var i = bytes(file);
+    while i > 0 && byteAt(file, i - 1) != 47 && byteAt(file, i - 1) != 92 { i -= 1; }
+    return cat(cut(file, 0, i), name, ".gran");
+}
+fn interfaceDecl(t: Table) {
+    let name = identifier(t);
+    let id = key("interface", name);
+    if lookup(t, id) != "" { error(t, "duplicate interface"); }
+    requireToken(t, "{");
+    var count = 0;
+    put(t, "typeVar", "Self");
+    put(t, "concrete", "Generic");
+    while !accept(t, "}") {
+        requireToken(t, "fn");
+        let method = identifier(t);
+        let unique = key(id, method);
+        signature(t, unique);
+        if lookup(t, key(key("param", unique), "0")) != "self" ||
+            lookup(t, key(key("parameter", unique), "self")) != "Generic" {
+            error(t, "first interface parameter must be self: Self");
+        }
+        put(t, key(id, digits(count)), method);
+        count += 1;
+        requireToken(t, ";");
+    }
+    put(t, "typeVar", "");
+    if count == 0 { error(t, "empty interface"); }
+    put(t, id, digits(count));
+}
+
+fn implementation(t: Table, file: Str, index: Int) -> Int {
+    let contract = identifier(t);
+    let id = key("interface", contract);
+    if lookup(t, id) == "" { error(t, "unknown interface"); }
+    requireToken(t, "for");
+    let owner = identifier(t);
+    if lookup(t, key("struct", owner)) == "" { error(t, "impl requires a record"); }
+    let prefix = concat(owner, "::");
+    requireToken(t, "{");
+    let n = scan(t, file, prefix, index, true);
+    requireToken(t, "}");
+    let count = number(lookup(t, id));
+    if n - index != count { error(t, "wrong method count"); }
+    var i = 0;
+    while i < count {
+        let method = lookup(t, key(id, digits(i)));
+        let spec = key(id, method);
+        let actual = concat(prefix, method);
+        let expected = lookup(t, key("params", spec));
+        let args = concat(owner, cut(expected, 7, bytes(expected)));
+        same(t, args, lookup(t, key("params", actual)));
+        same(t, lookup(t, key("fn", spec)), lookup(t, key("fn", actual)));
+        i += 1;
+    }
+    put(t, key(key("impl", contract), owner), "yes");
+    return n;
+}
+fn scan(t: Table, file: Str, space: Str, index: Int, inlineBody: Bool) -> Int {
+    var n = index;
+    while peek(t) != "" && !(inlineBody && peek(t) == "}") {
+        if space == "" && accept(t, "interface") {
+            interfaceDecl(t);
+        } else if space == "" && accept(t, "impl") {
+            n = implementation(t, file, n);
+        } else if accept(t, "mod") {
+            if space != "" { error(t, "nested module"); }
+            let label = identifier(t);
+            if lookup(t, key("module", label)) != "" { error(t, "duplicate module"); }
+            put(t, key("module", label), "yes");
+            let prefix = concat(label, "::");
+            if accept(t, ";") {
+                let save = lookup(t, "pos");
+                let path = sibling(file, label);
+                if file == path { error(t, "cannot import current file"); }
+                lex(t, path, readText(path));
+                n = scan(t, path, prefix, n, false);
+                put(t, "pos", save);
+            } else {
+                requireToken(t, "{");
+                n = scan(t, file, prefix, n, true);
+                requireToken(t, "}");
+            }
+        } else if accept(t, "struct") {
+            if space != "" { error(t, "declare records in the entry file"); }
+            record(t);
+        } else {
+            requireToken(t, "fn");
+            let name = concat(space, identifier(t));
+            if name == "print" || name == "Ok" || name == "Err" { error(t, "reserved function name"); }
+            var symbol = concat("module_fn_", digits(n));
+            if space == "" { symbol = concat("g_", name); }
+            put(t, key("symbol", name), symbol);
+            put(t, key("space", name), space);
+            let generic = accept(t, "<");
+            if generic {
+                let param = identifier(t);
+                put(t, "typeVar", param);
+                put(t, "concrete", "Generic");
+                put(t, key("generic", name), param);
+                if accept(t, ":") {
+                    let constraint = identifier(t);
+                    if lookup(t, key("interface", constraint)) == "" { error(t, "unknown interface bound"); }
+                    put(t, key("constraint", name), constraint);
+                }
+                requireToken(t, ">");
+                put(t, key("template", name), lookup(t, "pos"));
+            }
+            let header = signature(t, name);
+            put(t, "typeVar", "");
+            if generic {
+                let first = lookup(t, key(key("param", name), "0"));
+                if lookup(t, key(key("parameter", name), first)) != "Generic" {
+                    error(t, "generic function must take its type parameter first");
+                }
+            }
+            put(t, key("function", digits(n)), name);
+            put(t, key("header", name), header);
+            put(t, key("body", name), lookup(t, "pos"));
+            if native(t) && !generic { put(t, "prototypes", cat(lookup(t, "prototypes"), header, ";\n")); }
+            n += 1;
+            requireToken(t, "{");
+            var depth = 1;
+            while depth > 0 {
+                let word = take(t);
+                if word == "{" { depth += 1; }
+                if word == "}" { depth -= 1; }
+            }
+        }
+    }
+    return n;
+}
+
+fn fresh(t: Table) -> Str {
+    let id = digits(number(lookup(t, "counter")) + 1);
+    put(t, "counter", id);
+    return concat("v", id);
+}
+fn bind(t: Table, name: Str, k: Str, code: Str, mutable: Bool) {
+    let id = key(lookup(t, "scope"), name);
+    if lookup(t, id) != "" { error(t, concat("duplicate binding ", name)); }
+    if k == "Unit" { error(t, "cannot bind a void call"); }
+    put(t, id, code);
+    put(t, key("kind", code), k);
+    if mutable { put(t, key("mut", code), "yes"); }
+}
+fn variable(t: Table, name: Str) -> Expr {
+    var scope = lookup(t, "scope");
+    while scope != "" {
+        let code = lookup(t, key(scope, name));
+        if code != "" { return Expr(lookup(t, key("kind", code)), code); }
+        scope = lookup(t, key("parent", scope));
+    }
+    error(t, concat("unknown variable ", name));
+    return Expr("Unit", "");
+}
+
+// Evaluate effectful expressions once, left to right, even with a C backend.
+fn storeTemp(t: Table, k: Str, code: Str) -> Expr {
+    if k == "Unit" {
+        emit(t, concat(code, ";"));
+        return Expr("Unit", "");
+    }
+    let id = fresh(t);
+    emit(t, cat(declaration(t, k, id), " = ", concat(code, ";")));
+    return Expr(k, id);
+}
+
+fn variant(t: Table, k: Str, ok: Bool, value: Str) -> Str {
+    if native(t) {
+        let head = cat("(", typename(k), "){");
+        if ok { return cat(concat(head, ".ok=true,.val="), value, "}"); }
+        return cat(concat(head, ".ok=false,.err="), value, "}");
+    }
+    if ok { return cat("({ok:true,val:", value, "})"); }
+    return cat("({ok:false,err:", value, "})");
+}
+// Instantiate each inferred type once. The body queue also handles recursion.
+fn specialize(t: Table, name: Str, k: Str) -> Str {
+    let param = lookup(t, key("generic", name));
+    if param == "" { return name; }
+    if k == "" { error(t, "missing type argument"); }
+    let bound = lookup(t, key("constraint", name));
+    if bound != "" && lookup(t, key(key("impl", bound), k)) == "" {
+        error(t, cat(k, " does not implement ", bound));
+    }
+    let concrete = key(name, k);
+    if lookup(t, key("fn", concrete)) != "" { return concrete; }
+    let next = lookup(t, "count");
+    let save = lookup(t, "pos");
+    let original = lookup(t, "typeVar");
+    let originalType = lookup(t, "concrete");
+    put(t, "typeVar", param);
+    put(t, "concrete", k);
+    put(t, "pos", lookup(t, key("template", name)));
+    put(t, key("symbol", concrete), concat("instance_", next));
+    let header = signature(t, concrete);
+    put(t, key("function", next), concrete);
+    put(t, key("header", concrete), header);
+    put(t, key("body", concrete), lookup(t, "pos"));
+    put(t, key("space", concrete), lookup(t, key("space", name)));
+    put(t, key("substitution", concrete), param);
+    put(t, key("actual", concrete), k);
+    put(t, "count", digits(number(next) + 1));
+    if native(t) { put(t, "prototypes", cat(lookup(t, "prototypes"), header, ";\n")); }
+    put(t, "typeVar", original);
+    put(t, "concrete", originalType);
+    put(t, "pos", save);
+    return concrete;
+}
+fn call(t: Table, original: Str, receiver: Expr) -> Expr {
+    var params = "";
+    var values = "";
+    var first = receiver.kind;
+    if first != "" {
+        params = concat(first, ":");
+        values = receiver.code;
+    }
+    if !accept(t, ")") {
+        var more = true;
+        while more {
+            let arg = expression(t, 1);
+            if arg.kind == "Unit" { error(t, "cannot pass a void call"); }
+            if first == "" { first = arg.kind; }
+            if values != "" { values = concat(values, ", "); }
+            values = concat(values, arg.code);
+            params = cat(params, arg.kind, ":");
+            more = accept(t, ",");
+        }
+        requireToken(t, ")");
+    }
+    let name = specialize(t, original, first);
+    if name == "Ok" || name == "Err" {
+        let result = lookup(t, "return");
+        let payload = lookup(t, key("payload", result));
+        if payload == "" { error(t, "Result constructor requires Result return type"); }
+        if name == "Ok" { same(t, concat(payload, ":"), params); }
+        else { same(t, "Str:", params); }
+        return storeTemp(t, result, variant(t, result, name == "Ok", values));
+    }
+    if name == "print" {
+        if params != "F32:" && params != "F64:" && params != "Int:" && params != "UInt:" && params != "Byte:" && params != "Str:" && params != "Bool:" {
+            error(t, "print expects one scalar");
+        }
+        var printer = "rt_printStr";
+        if params == "Int:" { printer = "rt_printInt"; }
+        if params == "UInt:" || params == "Byte:" { printer = "rt_printUInt"; }
+        if params == "Bool:" { printer = "rt_printBool"; }
+        if params == "F32:" { printer = "rt_printF32"; }
+        if params == "F64:" { printer = "rt_printF64"; }
+        return storeTemp(t, "Unit", cat(printer, "(", concat(values, ")")));
+    }
+    let k = lookup(t, key("fn", name));
+    if k == "" { error(t, concat("unknown function ", name)); }
+    same(t, lookup(t, key("params", name)), params);
+    var callee = lookup(t, key("symbol", name));
+    if callee == "" { callee = concat("g_", name); }
+    if lookup(t, key("builtin", name)) != "" {
+        callee = concat("rt_", name);
+        if bytes(name) > 4 && cut(name, 0, 4) == "ui::" {
+            callee = concat("ui.", cut(name, 4, bytes(name)));
+        }
+    }
+    if native(t) && lookup(t, key("struct", name)) != "" {
+        return storeTemp(t, k, cat(cat("(R_", name, "){"), values, "}"));
+    }
+    return storeTemp(t, k, cat(callee, "(", concat(values, ")")));
+}
+
+fn listLiteral(t: Table) -> Expr {
+    var items = "";
+    var size = 0;
+    var more = true;
+    while more && peek(t) != "]" {
+        let v = expression(t, 1);
+        same(t, "Int", v.kind);
+        if size > 0 { items = concat(items, ", "); }
+        items = concat(items, v.code);
+        size += 1;
+        more = accept(t, ",");
+    }
+    requireToken(t, "]");
+    if !native(t) { return storeTemp(t, "Ints", cat("[", items, "]")); }
+    if size == 0 { return storeTemp(t, "Ints", "rt_list(NULL, 0)"); }
+    let data = cat("rt_list((Int[]){", items, "}, ");
+    return storeTemp(t, "Ints", cat(data, digits(size), ")"));
+}
+// Keep C trigraphs and HTML parser state out of quoted application data.
+fn quoteToken(t: Table, word: Str) -> Str {
+    let c = native(t);
+    let html = lookup(t, "web") == "yes";
+    if !c && !html { return word; }
+    let out = dictionary();
+    var start = 0;
+    var i = 0;
+    while i < bytes(word) {
+        let ch = byteAt(word, i);
+        if (c && ch == 63) || (html && ch == 60) {
+            pushText(out, cut(word, start, i));
+            if c { pushText(out, "\\?"); } else { pushText(out, "\\x3c"); }
+            start = i + 1;
+        }
+        i += 1;
+    }
+    pushText(out, cut(word, start, i));
+    return finish(out);
+}
+fn atom(t: Table) -> Expr {
+    if accept(t, "[") { return listLiteral(t); }
+    if accept(t, "(") {
+        let v = expression(t, 1);
+        requireToken(t, ")");
+        return v;
+    }
+    if accept(t, "!") {
+        let v = expression(t, 7);
+        same(t, "Bool", v.kind);
+        return Expr("Bool", cat("(!", v.code, ")"));
+    }
+    if accept(t, "-") {
+        let v = expression(t, 7);
+        if floating(v.kind) { return Expr(v.kind, cat("(-", v.code, ")")); }
+        same(t, "Int", v.kind);
+        return storeTemp(t, "Int", cat("rt_neg(", v.code, ")"));
+    }
+    let word = peek(t);
+    if word == "true" || word == "false" { return Expr("Bool", take(t)); }
+    if digit(byteAt(word, 0)) {
+        take(t);
+        let precision = lookup(t, key("floatKind", word));
+        if precision != "" {
+            let raw = lookup(t, key("floatValue", word));
+            if precision == "F32" { return Expr(precision, cat("rt_f32(", raw, ")")); }
+            return Expr(precision, raw);
+        }
+        var k = "Int";
+        var literal = word;
+        let n = bytes(word);
+        if byteAt(word, n - 1) == 117 {
+            k = "UInt";
+            literal = cut(word, 0, n - 1);
+        } else if byteAt(word, n - 2) == 117 {
+            k = "Byte";
+            literal = cut(word, 0, n - 2);
+        }
+        if !native(t) { return Expr(k, concat(literal, "n")); }
+        if k == "Int" { return Expr(k, cat("INT64_C(", literal, ")")); }
+        return Expr(k, cat("UINT64_C(", literal, ")"));
+    }
+    if byteAt(word, 0) == 34 { return Expr("Str", quoteToken(t, take(t))); }
+    var name = identifier(t);
+    if accept(t, "::") { name = cat(name, "::", identifier(t)); }
+    if accept(t, "(") {
+        let local = concat(lookup(t, "currentSpace"), name);
+        if lookup(t, key("fn", local)) != "" { name = local; }
+        return call(t, name, Expr("", ""));
+    }
+    return variable(t, name);
+}
+fn precedence(op: Str) -> Int {
+    if op == "||" { return 1; }
+    if op == "&&" { return 2; }
+    if op == "==" || op == "!=" { return 3; }
+    if op == "<" || op == ">" || op == "<=" || op == ">=" { return 4; }
+    if op == "+" || op == "-" { return 5; }
+    if op == "*" || op == "/" || op == "%" { return 6; }
+    return 0;
+}
+fn combine(t: Table, op: Str, a: Expr, b: Expr) -> Expr {
+    same(t, a.kind, b.kind);
+    if floating(a.kind) {
+        if op == "%" { error(t, "no floating remainder"); }
+        var expr = cat("(", cat(a.code, op, b.code), ")");
+        if precedence(op) <= 4 { return Expr("Bool", expr); }
+        if a.kind == "F32" { expr = cat("rt_f32(", expr, ")"); }
+        return storeTemp(t, a.kind, expr);
+    }
+    if op == "==" || op == "!=" {
+        if a.kind == "Str" {
+            var cmp = "rt_eq(";
+            if op == "!=" { cmp = "!rt_eq("; }
+            return Expr("Bool", cat(cmp, cat(a.code, ", ", b.code), ")"));
+        }
+        if !scalarInt(a.kind) && a.kind != "Bool" { error(t, "expected comparable scalars"); }
+    } else {
+        if !scalarInt(a.kind) { error(t, "expected integer operands"); }
+    }
+    if precedence(op) <= 4 {
+        return Expr("Bool", cat("(", cat(a.code, op, b.code), ")"));
+    }
+    var symbol = "add";
+    if op == "-" { symbol = "sub"; }
+    if op == "*" { symbol = "mul"; }
+    if op == "/" { symbol = "div"; }
+    if op == "%" { symbol = "rem"; }
+    if a.kind != "Int" { symbol = cat(a.kind, "_", symbol); }
+    return storeTemp(t, a.kind, cat(cat("rt_", symbol, "("), cat(a.code, ", ", b.code), ")"));
+}
+fn expression(t: Table, minRank: Int) -> Expr {
+    var a = atom(t);
+    while peek(t) == "." || peek(t) == "[" {
+        if accept(t, "[") {
+            same(t, "Ints", a.kind);
+            let i = expression(t, 1);
+            same(t, "Int", i.kind);
+            requireToken(t, "]");
+            a = storeTemp(t, "Int", cat("rt_index(", cat(a.code, ", ", i.code), ")"));
+        } else {
+            requireToken(t, ".");
+            let label = identifier(t);
+            if accept(t, "(") {
+                a = call(t, cat(a.kind, "::", label), a);
+            } else {
+                let k = lookup(t, key(key("field", a.kind), label));
+                if k == "" { error(t, concat("unknown field ", label)); }
+                a = Expr(k, cat(a.code, ".m_", label));
+            }
+        }
+    }
+    while precedence(peek(t)) >= minRank {
+        let op = take(t);
+        let rank = precedence(op);
+        if rank <= 2 {
+            same(t, "Bool", a.kind);
+            let tmp = storeTemp(t, "Bool", a.code);
+            var guard = tmp.code;
+            if op == "||" { guard = concat("!", guard); }
+            emit(t, cat("if (", guard, ") {"));
+            let b = expression(t, rank + 1);
+            same(t, "Bool", b.kind);
+            emit(t, cat(tmp.code, " = ", concat(b.code, "; }")));
+            a = tmp;
+        } else {
+            let b = expression(t, rank + 1);
+            a = combine(t, op, a, b);
+        }
+    }
+    return a;
+}
+
+fn conditional(t: Table) -> Bool {
+    let guard = expression(t, 1);
+    same(t, "Bool", guard.kind);
+    emit(t, cat("if (", guard.code, ") {"));
+    let yes = block(t);
+    emit(t, "}");
+    if !accept(t, "else") { return false; }
+    emit(t, "else {");
+    var no = false;
+    if accept(t, "if") { no = conditional(t); } else { no = block(t); }
+    emit(t, "}");
+    return yes && no;
+}
+
+fn matchArms(t: Table) -> Bool {
+    let value = expression(t, 1);
+    let subject = storeTemp(t, value.kind, value.code);
+    requireToken(t, "{");
+    let seen = dictionary();
+    var first = true;
+    var done = false;
+    var returns = true;
+    while peek(t) != "}" {
+        if done { error(t, "unreachable match arm"); }
+        var prefix = "";
+        if !first { prefix = "else "; }
+        let outer = lookup(t, "scope");
+        let payload = lookup(t, key("payload", subject.kind));
+        if accept(t, "_") {
+            done = true;
+            emit(t, concat(prefix, "{"));
+        } else if payload != "" {
+            let tag = take(t);
+            if tag != "Ok" && tag != "Err" { error(t, "expected Ok or Err"); }
+            if lookup(seen, tag) != "" { error(t, "duplicate Result arm"); }
+            put(seen, tag, "yes");
+            requireToken(t, "(");
+            let binding = identifier(t);
+            requireToken(t, ")");
+            let scope = fresh(t);
+            put(t, key("parent", scope), outer);
+            put(t, "scope", scope);
+            var guard = concat(subject.code, ".ok");
+            if tag == "Err" { guard = concat("!", guard); }
+            if first { emit(t, cat("if (", guard, ") {")); }
+            else { emit(t, "else {"); done = true; }
+            if tag == "Ok" { bind(t, binding, payload, concat(subject.code, ".val"), false); }
+            else { bind(t, binding, "Str", concat(subject.code, ".err"), false); }
+        } else {
+            let negative = accept(t, "-");
+            let word = peek(t);
+            if !digit(byteAt(word, 0)) && byteAt(word, 0) != 34 && word != "true" && word != "false" {
+                error(t, "expected literal or _");
+            }
+            var pattern = atom(t);
+            var label = word;
+            if negative {
+                same(t, "Int", pattern.kind);
+                pattern = Expr("Int", concat("-", pattern.code));
+                if word != "0" { label = concat("-", word); }
+            }
+            if lookup(seen, label) != "" { error(t, "duplicate pattern"); }
+            put(seen, label, "yes");
+            let testValue = combine(t, "==", subject, pattern);
+            if lookup(seen, "true") != "" && lookup(seen, "false") != "" {
+                done = true;
+                emit(t, "else {");
+            } else {
+                emit(t, cat(concat(prefix, "if ("), testValue.code, ") {"));
+            }
+        }
+        requireToken(t, "=>");
+        if !block(t) { returns = false; }
+        put(t, "scope", outer);
+        emit(t, "}");
+        first = false;
+        if peek(t) != "}" { requireToken(t, ","); }
+    }
+    if !done { error(t, "non-exhaustive match, add _"); }
+    take(t);
+    return returns;
+}
+fn statement(t: Table) -> Bool {
+    if accept(t, "match") { return matchArms(t); }
+    if accept(t, "if") { return conditional(t); }
+    if accept(t, "while") {
+        emit(t, "while (true) {");
+        let guard = expression(t, 1);
+        same(t, "Bool", guard.kind);
+        emit(t, cat("if (!(", guard.code, ")) break;"));
+        block(t);
+        emit(t, "}");
+        return false;
+    }
+    if accept(t, "return") {
+        let k = lookup(t, "return");
+        if peek(t) == ";" {
+            same(t, k, "Unit");
+            emit(t, "return;");
+        } else {
+            let v = expression(t, 1);
+            if v.kind == "Unit" { error(t, "cannot return a void expression"); }
+            same(t, k, v.kind);
+            emit(t, cat("return ", v.code, ";"));
+        }
+        requireToken(t, ";");
+        return true;
+    }
+    if peek(t) == "var" || peek(t) == "let" {
+        let mutable = take(t) == "var";
+        let name = identifier(t);
+        var expected = "";
+        if accept(t, ":") { expected = kindOf(t); }
+        requireToken(t, "=");
+        var value = expression(t, 1);
+        if accept(t, "?") {
+            let result = lookup(t, "return");
+            let payload = lookup(t, key("payload", value.kind));
+            if payload == "" || lookup(t, key("payload", result)) == "" { error(t, "? needs a Result value and return type"); }
+            let failure = variant(t, result, false, concat(value.code, ".err"));
+            emit(t, cat(cat("if (!", value.code, ".ok) return "), failure, ";"));
+            value = Expr(payload, concat(value.code, ".val"));
+        }
+        if expected != "" { same(t, expected, value.kind); }
+        let id = fresh(t);
+        bind(t, name, value.kind, id, mutable);
+        emit(t, cat(declaration(t, value.kind, id), " = ", concat(value.code, ";")));
+    } else {
+        let next = lookup(t, digits(number(lookup(t, "pos")) + 1));
+        if next == "=" || next == "+=" || next == "-=" || next == "*=" {
+            let dest = variable(t, identifier(t));
+            if lookup(t, key("mut", dest.code)) == "" { error(t, "cannot assign to immutable binding"); }
+            let op = take(t);
+            var value = expression(t, 1);
+            same(t, dest.kind, value.kind);
+            if op != "=" { value = combine(t, cut(op, 0, 1), dest, value); }
+            emit(t, cat(dest.code, " = ", concat(value.code, ";")));
+        } else {
+            expression(t, 1);
+        }
+    }
+    requireToken(t, ";");
+    return false;
+}
+
+fn block(t: Table) -> Bool {
+    requireToken(t, "{");
+    let parent = lookup(t, "scope");
+    let id = fresh(t);
+    put(t, key("parent", id), parent);
+    put(t, "scope", id);
+    var returned = false;
+    while peek(t) != "}" {
+        if returned { error(t, "unreachable statement"); }
+        returned = statement(t);
+    }
+    take(t);
+    put(t, "scope", parent);
+    return returned;
+}
+
+fn body(t: Table, name: Str) {
+    put(t, "pos", lookup(t, key("body", name)));
+    put(t, "currentSpace", lookup(t, key("space", name)));
+    put(t, "typeVar", lookup(t, key("substitution", name)));
+    put(t, "concrete", lookup(t, key("actual", name)));
+    let k = lookup(t, key("fn", name));
+    put(t, "return", k);
+    put(t, "scope", fresh(t));
+    var i = 0;
+    let prefix = key("param", name);
+    while lookup(t, key(prefix, digits(i))) != "" {
+        let a = lookup(t, key(prefix, digits(i)));
+        bind(t, a, lookup(t, key(key("parameter", name), a)), concat("p_", a), false);
+        i += 1;
+    }
+    emit(t, concat(lookup(t, key("header", name)), " {"));
+    let returned = block(t);
+    if k != "Unit" && !returned { error(t, concat("missing return in ", name)); }
+    emit(t, "}");
+}
+
+fn compile(file: Str, mode: Str, css: Str) -> Str {
+    let t = dictionary();
+    put(t, "counter", "0");
+    let web = mode == "--web";
+    let c = mode == "--c" || mode == "--native";
+    if c { put(t, "native", "yes"); }
+    if web { put(t, "web", "yes"); }
+    let source = readText(file);
+    lex(t, file, source);
+    let head = peek(t);
+    if head != "" && head != "fn" && head != "mod" && head != "struct" && head != "interface" && head != "impl" {
+        lex(t, file, cat("fn main() { ", source, "\n}"));
+    }
+    library(t);
+    let n = scan(t, file, "", 0, false);
+    if lookup(t, "fn:main") != "Unit" || lookup(t, "params:main") != "" {
+        error(t, "expected fn main()");
+    }
+    let declarations = finish(t);
+    var i = 0;
+    put(t, "count", digits(n));
+    while i < number(lookup(t, "count")) {
+        let name = lookup(t, key("function", digits(i)));
+        if lookup(t, key("generic", name)) == "" { body(t, name); }
+        i += 1;
+    }
+    if c {
+        emit(t, "int main(int argc, char **argv) { rt_init(argc, argv); g_main(); return 0; }");
+        let all = finish(t);
+        let headers = cat(declarations, lookup(t, "results"), lookup(t, "prototypes"));
+        return cat(resource("selfhost/runtime.c"), "\n", concat(headers, cut(all, bytes(declarations), bytes(all))));
+    }
+    let shared = cat(resource("granlang/core.js"), "\n", resource("selfhost/values.js"));
+    if web {
+        var style = "";
+        if css != "" { style = readText(css); }
+        if lookup(t, "fn:update") != "Unit" || lookup(t, "params:update") != "Str:Str:" {
+            error(t, "web target requires fn update(action: String, value: String)");
+        }
+        let page = "<!doctype html>\n<html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><title>GRAN</title><style>";
+        let start = cat(page, style, "</style></head><body><script>\n\"use strict\";\nlet ui;\n");
+        let host = cat(shared, "\n", resource("granlang/browser.js"));
+        return cat(cat(start, host, "\n"), finish(t), "\nmount(g_main, g_update);\n</script></body></html>\n");
+    }
+    emit(t, "reset(); g_main();");
+    return cat(cat("\"use strict\";\n", shared, "\n"), resource("selfhost/node.js"), concat("\n", finish(t)));
+}
+
+fn main() {
+    let command = argument(1);
+    if command == "--version" {
+        print("GRAN self-hosted 0.1 experimental");
+        return;
+    }
+    if command == "--help" || command == "" {
+        print("gran check|run FILE.gran");
+        print("gran build [--js|--web|--c|--native] FILE.gran -o OUTPUT [--css FILE]");
+        return;
+    }
+    if command != "build" && command != "check" && command != "run" {
+        fail("expected build, check or run (use --help)");
+    }
+    var mode = "--js";
+    var file = "";
+    var dest = "";
+    var css = "";
+    var i = 2;
+    while argument(i) != "" {
+        let flag = argument(i);
+        if flag == "--web" || flag == "--js" || flag == "--native" || flag == "--c" {
+            mode = flag;
+        } else if flag == "-o" {
+            i += 1;
+            dest = argument(i);
+            if dest == "" { fail("missing output path"); }
+        } else if flag == "--css" {
+            i += 1;
+            css = argument(i);
+            if css == "" { fail("missing stylesheet path"); }
+        } else if file == "" && byteAt(flag, 0) != 45 {
+            file = flag;
+        } else {
+            fail(concat("unexpected argument ", flag));
+        }
+        i += 1;
+    }
+    if file == "" { fail("missing source path"); }
+    if css != "" && mode != "--web" { fail("--css needs --web"); }
+    if command == "build" && dest == "" { fail("build requires -o OUTPUT"); }
+    if command != "build" && dest != "" { fail("-o requires build"); }
+    if command == "run" && mode != "--js" { fail("run uses JS, use build for other targets"); }
+    let output = compile(file, mode, css);
+    if command == "check" { return; }
+    if command == "run" { executeJS(output); return; }
+    if mode == "--native" { linkNative(dest, output); } else { saveText(dest, output); }
+}

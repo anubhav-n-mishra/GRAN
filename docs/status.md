@@ -1,9 +1,10 @@
 # GRAN project status
 
-Local working tree on the 0.4.1 preview line. [Milestone gates](../ROADMAP.md) are separate from release versions.
+Two compiler paths coexist. The [portable compiler](selfhost.md) now rebuilds itself from GRAN source without Rust or Cargo. The 0.4.1 preview retains its Rust backend and wider library coverage. [Milestone gates](../ROADMAP.md) are separate from release versions.
 
 | State | Evidence or boundary |
 |---|---|
+| Self-hosted compiler | JS and native compilers reproduced the same seed and native C source on Linux x86-64. The Web target generated Relay and Daymark. Windows JS checks passed. Native execution there is still blocked locally. |
 | Implemented and verified locally | Core 3 source through reference execution and Linux x86-64 native binaries, six inspection commands, schema 1 checks and diagnostics. Private Cargo install on Linux x64 under WSL. Fifteen generated modules matched across compiler generations. |
 | Portfolio | [Phase 10](portfolio.md) is built and tested locally in a separate checkout. Deployment is pending. |
 | Stability | [Phase 11](stability.md) adds local evidence and release checks. External trials and final review are outstanding. |

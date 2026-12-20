@@ -1,10 +1,5 @@
 @echo off
 setlocal
-if exist "%USERPROFILE%\.cargo\bin\gran.exe" (
-    "%USERPROFILE%\.cargo\bin\gran.exe" %*
-) else if exist "%USERPROFILE%\.cargo\bin\gran.cmd" (
-    call "%USERPROFILE%\.cargo\bin\gran.cmd" %*
-) else (
-    cargo run --quiet --locked --release --manifest-path "%~dp0Cargo.toml" -- %*
-)
+set "GRAN_HOME=%~dp0"
+node "%~dp0selfhost\seed.cjs" %*
 exit /b %errorlevel%
