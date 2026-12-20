@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Added cross-target conformance cases, a Markdown link check, repeatable native and WASI measurements, package verification and a Linux upgrade and rollback drill. See [compatibility and release checks](docs/stability.md). The compiler version stays at 0.4.1 preview.
+
 - VS Code 0.2.0 adds live buffer diagnostics, completion, formatting, lint warnings and Core debugging. The compiler exposes `check --stdin` and `debug --reference`. See the [editor guide](editors/vscode/README.md).
 
 - Added desktop release folders for native and WASI, multiline editing, file dialogs and discard confirmation. [Notebook](docs/desktop.md) demonstrates saving and reopening UTF-8 documents.

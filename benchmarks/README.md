@@ -1,4 +1,17 @@
-# Native performance measurements · GRAN 0.4
+# GRAN performance measurements
+
+## Stabilization baseline · 0.4.1 preview
+
+Run `node scripts/measure.mjs /absolute/path/to/gran` at the repository root with Node, Rust and the wasm32-wasip1 target. The [driver](../scripts/measure.mjs) checks target labels and sample counts. The [workload](workload.gran) asserts that each 10,000-iteration split and count loop finds 30,000 occurrences of tea.
+
+| Target | Loop median | Loop p95 | Process median | Process p95 | Bytes |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Native | 11.784 ms | 11.987 ms | 243.94 ms | 274.18 ms | 466,704 |
+| WASI | 10.731 ms | 11.113 ms | 314.13 ms | 339.12 ms | 103,393 |
+
+Compiler snapshot c4c2692, Alpine x86-64 under WSL, Rust 1.100.1, Node 26.15.1. Loop statistics discard the first sample and use the next 20. Process statistics use 10 timed runs after one warmup. Each process runs all 21 loops. The process p95 is the slowest observation in this small sample. WASI had a lower inner-loop median and a higher total process median here. The latter includes Node and module initialization. Neither includes compilation. Rerun on the intended host before evaluating a regression.
+
+## Native performance measurements · GRAN 0.4
 
 From an installed native checkout run `gran run benchmarks/measure.gran --release`. The [GRAN benchmark](measure.gran) invokes `gran` on PATH. To supply an absolute compiler path instead, append `-- /path/to/gran`. The command replaces [results.json](results.json) after validating the workload and HTTP results.
 

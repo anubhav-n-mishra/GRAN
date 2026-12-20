@@ -1,0 +1,41 @@
+# GRAN compatibility and release checks
+
+GRAN 0.4.1 is a preview. The release candidate identifier is the full commit plus toolchain and target. The version string alone cannot distinguish the Phase 7 and Phase 8 builds. Phase numbers do not set package versions.
+
+## Compatibility policy
+
+| Surface | Contract |
+| --- | --- |
+| Preview projects | Keep existing commands, argument meaning, default native target and documented program behavior across patch releases. Report rejected programs, changed output and new platform prerequisites in the changelog. Provide a migration example for intentional changes in a minor preview. |
+| Machine output | Keep required field names, types and meanings for schema 1. Consumers should ignore extra fields. Changing a required field needs a new schema. Prefer diagnostic codes and spans over exact wording. |
+| Experimental Core 3 | Opt in explicitly. The [Core specification](specification/core3.md) defines the tested subset. IR, dumps, debug protocol, JS output and native ABI are experimental. Preserve prior file interpretation or require explicit migration. |
+| 1.x proposal | Freeze the documented language edition and supported CLI contracts at 1.0. Additive changes can ship in minor releases. Deprecate publicly for a minor release before removal in a major release. Document urgent security restrictions and their migration steps separately. |
+
+These are maintenance rules. The preview offers no LTS branch, binary compatibility promise or guaranteed interoperability with every Rust or Node release. [Security reports](../SECURITY.md) go directly to the maintainer.
+
+## Candidate checks
+
+Work in a clean checkout without credentials, on a trusted, reviewed commit. Record the exact revision, tool versions, OS, architecture and test logs. Run the commands in [status](status.md) and the editor suite. Review the CI matrix on Linux, macOS and Windows. A failed or missing required job blocks promotion.
+
+- Compare reference execution, JavaScript, the selected native or WASI preview and, on supported x86-64 hosts, independent Core native code. [Conformance tests](../tests/conformance.rs) compare 42 signed operand pairs against independent values for division, remainder, precedence and branching. Invalid builds must preserve an existing JavaScript artifact. Broader syntax, browser behavior and API tests remain separate.
+- Run `node scripts/audit-docs.mjs` from the repository root. It checks inline local Markdown paths against repository names including case. It cannot verify remote destinations, anchors, claims or completeness. Run executable examples and review the manual against the release diff.
+- Run `node scripts/measure.mjs /absolute/path/to/gran` with Node and the wasm32-wasip1 target installed. Compare against [the baseline](../benchmarks/README.md) on the same idle machine. Repeat unexpected slowdowns three times with the same compiler flags. Investigate reproducible regressions and record any accepted tradeoff.
+- Review dependency and permission changes, compiler outputs, host access, editor workspace trust and handling of invalid input. Record unresolved risks and mitigations. Obtain independent review for runtime or dependency changes before release.
+- Run `cargo package --locked` and verify the archive builds. Run repository integration tests separately. The package omits the repository test harness. Rehearse upgrade and restore using trusted Git archives.
+
+### Linux rollback rehearsal
+
+```sh
+mkdir -p target
+git archive 46221ac010aa560104500c903240893399cd729b -o target/previous.tar
+git archive HEAD -o target/candidate.tar
+sh scripts/rollback.sh target/previous.tar target/candidate.tar
+```
+
+The [drill](../scripts/rollback.sh) builds separate locked binaries, switches one private command using an atomic rename, verifies its bytes and checks the same program in reference and native execution at each step. It refuses identical compiler binaries. The historic baseline exercises two distinct builds. For a real rollout also rehearse against the last distributed artifact. Keep that artifact and its verified digest until the candidate passes smoke tests. If rollout fails, stop distribution, restore the previous known-good executable, repeat the checks and publish an incident note through the approved release process. Never assume restoring the compiler will undo user data migrations.
+
+## Independent trial required
+
+Give an external developer [the trial sheet](trial.md) and a clean machine. Record redacted results against the exact candidate. Repeat after blocking fixes. Maintainer runs and automated tests cannot substitute for independent reports.
+
+Before 1.0, require successful independent trials, reviewed stable semantics and support matrix, documented compatibility and migration evidence, reviewed security and performance findings, green candidate checks and a successful restore of the distributed artifacts. This document and CI do not authorize publishing or tagging a release.

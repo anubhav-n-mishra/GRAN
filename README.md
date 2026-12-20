@@ -1,5 +1,7 @@
 # GRAN 0.4.1
 
+[Compatibility and release checks](docs/stability.md) · [Portfolio case study](docs/portfolio.md) · [Developer trial](docs/trial.md)
+
 <img src="assets/gran-wordmark.png" alt="GRAN" width="420">
 
 [![Compiler and editor checks](https://github.com/anubhav-n-mishra/GRAN/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/anubhav-n-mishra/GRAN/actions/workflows/ci.yml)
