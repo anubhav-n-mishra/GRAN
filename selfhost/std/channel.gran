@@ -1,0 +1,32 @@
+// Cooperative FIFO. A full queue suspends the sender until space is available.
+fn open(capacity: Int) -> Table {
+    if capacity < 1 || capacity > 65536 { fail("capacity must be 1..65536"); }
+    let q = dictionary();
+    put(q,"capacity",digits(capacity));
+    put(q,"count","0");
+    put(q,"read","0");
+    put(q,"write","0");
+    return q;
+}
+fn close(q: Table) { put(q,"closed","1"); }
+fn size(q: Table) -> Int { return number(lookup(q,"count")); }
+async fn send(q: Table, text: Str) -> Result<Bool,String> {
+    let cap = number(lookup(q,"capacity"));
+    while size(q) == cap && !hasKey(q,"closed") { await tasks::sleep(1); }
+    if hasKey(q,"closed") { return Err("closed channel"); }
+    let pos = number(lookup(q,"write"));
+    put(q,digits(pos),text);
+    put(q,"write",digits((pos+1)%cap));
+    put(q,"count",digits(size(q)+1));
+    return Ok(true);
+}
+async fn receive(q: Table) -> Result<Str,String> {
+    while size(q) == 0 && !hasKey(q,"closed") { await tasks::sleep(1); }
+    if size(q) == 0 { return Err("closed channel"); }
+    let pos = number(lookup(q,"read"));
+    let text = lookup(q,digits(pos));
+    put(q,digits(pos),"");
+    put(q,"read",digits((pos+1)%number(lookup(q,"capacity"))));
+    put(q,"count",digits(size(q)-1));
+    return Ok(text);
+}

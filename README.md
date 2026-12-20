@@ -13,6 +13,17 @@ node selfhost/seed.cjs build --web examples/relay/main.gran --css examples/relay
 
 Open Relay.html to try a local project board. To verify native self-compilation, run both scripts again without `--js-only`. Run `node scripts/bundle.mjs` to assemble a portable kit in a new `dist/GRAN-portable` directory. The [self-hosting guide](docs/selfhost.md) explains the bootstrap, language subset, runtime requirements and migration limits.
 
+[Phases 17–24](docs/portable-development.md) add typed lists and options, local packages, desktop controls, workers, HTTPS, Redis, editor services, a direct Linux x64 target and migration checks. Try the [article example](examples/portable_language.gran) and a new project with the local launcher. On Windows use `.\gran.cmd` in place of `sh gran.sh`.
+
+~~~sh
+sh gran.sh run examples/portable_language.gran
+sh gran.sh init demo
+sh gran.sh test demo
+sh gran.sh run demo
+~~~
+
+Use `node scripts/verify-kit.mjs dist/GRAN-portable` to check the assembled kit. The portable profile is experimental. Keep the preview for Cargo interop and WASI.
+
 The checkout's `gran.cmd` and `gran.sh` select this compiler. For existing Cargo projects, WASI, Tokio services, Tk and editor diagnostics use the installed 0.4.1 preview below. There is no automatic fallback.
 
 [Phase 12](docs/selfhost.md#phase-12-correctness-checks) covers eight audit regressions, including native records with result fields, interface checking, generics, float literals and Relay saves across tabs. Rebuild existing HTML apps to use the updated runtime.

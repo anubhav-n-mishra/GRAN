@@ -2,6 +2,10 @@
 
 Open a `.gran` file to activate GRAN highlighting. The grammar covers classes, contracts, tests, types, raw strings, interpolation, nested comments and legacy syntax. The extension also configures bracket pairs, comment shortcuts and indentation. Try **Insert Snippet** with `fn`, `class`, `test`, `print` or `for`.
 
+## Using the self-hosted compiler
+
+Set `gran.profile` to `portable`, `gran.compilerPath` to `node` and `gran.compilerArgs` to an array containing the absolute path to `selfhost/cli.cjs`. This checks the open buffer as a standalone portable program. For a browser entry select `web`. Use `gran debug FILE.gran` in a terminal for portable breakpoints. The extension's built-in debug adapter targets the preview compiler. For other editors, `gran lsp` speaks LSP over standard input and output.
+
 ## Install
 
 Download the **gran-vscode** artifact from a successful [GRAN workflow](https://github.com/anubhav-n-mishra/GRAN/actions/workflows/ci.yml), extract the ZIP, then choose **Extensions → … → Install from VSIX** and select `gran-language.vsix`. Alternatively, run the command below in the extracted folder.

@@ -1,0 +1,5 @@
+// Independent arithmetic jobs. No GRAN heap operations run in worker threads.
+fn map(xs: List<Int>, transform: IntFn, workers: Int) -> List<Int> {
+    if workers < 1 || workers > 32 { fail("workers must be 1..32"); }
+    return hostParallel(xs,transform,workers);
+}

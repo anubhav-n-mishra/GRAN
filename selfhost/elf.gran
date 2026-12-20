@@ -1,0 +1,179 @@
+// Direct Linux x86-64 target. Run the ordinary type checker before entering
+// this backend. All instruction addresses here are relative to the entry.
+fn pc(t: Table) -> Int { return number(lookup(t,"pc")); }
+fn byteCode(t: Table, b: Int) {
+    put(t,key("code",lookup(t,"pc")),digits(b));
+    put(t,"pc",digits(pc(t)+1));
+}
+fn little(t: Table, value: Int, width: Int) {
+    var n = value;
+    var i = 0;
+    while i < width {
+        let b = (n % 256 + 256) % 256;
+        byteCode(t,b);
+        n = (n-b)/256;
+        i += 1;
+    }
+}
+fn nibble(b: Int) -> Int {
+    if digit(b) { return b-48; }
+    if b >= 97 && b <= 102 { return b-87; }
+    fail("internal x64 encoding error");
+    return 0;
+}
+fn hex(t: Table, s: Str) {
+    var i = 0;
+    while i < bytes(s) {
+        byteCode(t,nibble(byteAt(s,i))*16+nibble(byteAt(s,i+1)));
+        i += 2;
+    }
+}
+fn rel(t: Table, target: Int) { little(t,target-pc(t)-4,4); }
+fn patch(t: Table, at: Int) {
+    let end = pc(t);
+    put(t,"pc",digits(at));
+    rel(t,end);
+    put(t,"pc",digits(end));
+}
+fn operation(t: Table, op: Str) {
+    if op == "+" || op == "-" || op == "*" {
+        if op == "+" { hex(t,"4801c8"); }
+        if op == "-" { hex(t,"4829c8"); }
+        if op == "*" { hex(t,"480fafc1"); }
+        hex(t,"0f80"); // jo overflow
+        rel(t,5);
+    } else {
+        hex(t,"4839c8"); // cmp rax,rcx
+        if op == "==" { hex(t,"0f94"); }
+        else if op == "!=" { hex(t,"0f95"); }
+        else if op == "<" { hex(t,"0f9c"); }
+        else if op == "<=" { hex(t,"0f9e"); }
+        else if op == ">" { hex(t,"0f9f"); }
+        else if op == ">=" { hex(t,"0f9d"); }
+        else { error(t,concat("unsupported x64 operator ",op)); }
+        hex(t,"c0480fb6c0"); // setcc al, movzx rax,al
+    }
+}
+fn slot(t: Table, name: Str) {
+    let k = key("slot",name);
+    if lookup(t,k)=="" { error(t,concat("unsupported x64 operand ",name)); }
+    little(t,0-number(lookup(t,k)),4);
+}
+fn expr(t: Table, minRank: Int) -> Str {
+    var kind = "Int";
+    if accept(t,"(") {
+        kind = expr(t,1);
+        requireToken(t,")");
+    } else if accept(t,"-") {
+        kind = expr(t,7);
+        hex(t,"48f7d80f80");
+        rel(t,5);
+    } else if digit(byteAt(peek(t),0)) {
+        let n = number(take(t));
+        // A 32-bit write zero-extends, saving five bytes for small constants.
+        if n == 0 { hex(t,"31c0"); }
+        else if n <= 4294967295 { hex(t,"b8"); little(t,n,4); }
+        else { hex(t,"48b8"); little(t,n,8); }
+    } else {
+        let name = identifier(t);
+        hex(t,"488b85");
+        slot(t,name);
+        kind = lookup(t,key("xkind",name));
+    }
+    while precedence(peek(t)) >= minRank {
+        let op = take(t);
+        hex(t,"50"); // save left operand
+        let rhs = expr(t,precedence(op)+1);
+        hex(t,"4889c158"); // rcx = right, pop rax
+        operation(t,op);
+        if precedence(op) < 5 { kind = "Bool"; }
+    }
+    return kind;
+}
+fn block(t: Table) {
+    requireToken(t,"{");
+    while !accept(t,"}") {
+        if peek(t)=="while" || peek(t)=="if" {
+            let looped = take(t)=="while";
+            let top = pc(t);
+            expr(t,1);
+            hex(t,"4885c00f84");
+            let branch = pc(t);
+            little(t,0,4);
+            block(t);
+            if looped { hex(t,"e9"); rel(t,top); }
+            if !looped && accept(t,"else") {
+                hex(t,"e9");
+                let skip = pc(t);
+                little(t,0,4);
+                patch(t,branch);
+                block(t);
+                patch(t,skip);
+            } else { patch(t,branch); }
+        } else if accept(t,"print") {
+            requireToken(t,"(");
+            if expr(t,1)!="Int" { error(t,"x64 print requires Int"); }
+            requireToken(t,")");
+            requireToken(t,";");
+            hex(t,"e8");
+            rel(t,number(lookup(t,"printer")));
+        } else {
+            let decl = accept(t,"let") || accept(t,"var");
+            let name = identifier(t);
+            if decl && accept(t,":") { requireToken(t,"Int"); }
+            let op = take(t);
+            if op!="=" {
+                if op!="+=" && op!="-=" && op!="*=" { error(t,"unsupported x64 statement"); }
+                hex(t,"488b85"); slot(t,name); hex(t,"50");
+            }
+            let kind = expr(t,1);
+            requireToken(t,";");
+            if op!="=" { hex(t,"4889c158"); operation(t,cut(op,0,1)); }
+            if decl {
+                let k = key("slot",name);
+                if lookup(t,k)!="" { error(t,"x64 requires unique local names"); }
+                let offset = number(lookup(t,"frame"))+8;
+                if offset>4096 { error(t,"x64 frame exceeds 512 locals"); }
+                put(t,"frame",digits(offset));
+                put(t,k,digits(offset));
+                put(t,key("xkind",name),kind);
+            }
+            hex(t,"488985"); slot(t,name);
+        }
+    }
+}
+fn generate(file: Str, source: Str, dest: Str) {
+    let t = dictionary();
+    lex(t,file,source);
+    requireToken(t,"fn"); requireToken(t,"main");
+    requireToken(t,"("); requireToken(t,")");
+    put(t,"pc","0"); put(t,"frame","0");
+    hex(t,"e900000000"); // jmp main
+    hex(t,"bf01000000b83c0000000f05"); // exit(1) on overflow
+    put(t,"printer",digits(pc(t)));
+    // Leaf routine uses the SysV red zone, appends LF, divides the unsigned
+    // magnitude by ten (including INT64_MIN), prefixes '-' and calls write.
+    hex(t,"4989c0488d7424ffc6060ab90a0000004885c0790348f7d8");
+    hex(t,"31d248f7f180c23048ffce88164885c075ee");
+    hex(t,"4d85c0790648ffcec6062d4889e24829f2bf01000000b8010000000f05c3");
+    patch(t,1);
+    hex(t,"554889e54881ec00100000");
+    block(t);
+    if peek(t)!="" { error(t,"x64 expects only fn main()"); }
+    hex(t,"31ffb83c0000000f05"); // exit(0)
+    if dest=="" { return; }
+    let size = pc(t)+120;
+    // ELF64 little-endian ET_EXEC. One read/execute PT_LOAD, no interpreter.
+    let h = dictionary(); put(h,"pc","0");
+    hex(h,"7f454c4602010100000000000000000002003e0001000000");
+    little(h,4194424,8); little(h,64,8); little(h,0,8);
+    hex(h,"000000004000380001000000000000000100000005000000");
+    little(h,0,8); little(h,4194304,8); little(h,4194304,8);
+    little(h,size,8); little(h,size,8); little(h,4096,8);
+    var data = [];
+    var i = 0;
+    while i < 120 { data=append(data,number(lookup(h,key("code",digits(i))))); i+=1; }
+    i=0;
+    while i < pc(t) { data=append(data,number(lookup(t,key("code",digits(i))))); i+=1; }
+    saveBinary(dest,data);
+}

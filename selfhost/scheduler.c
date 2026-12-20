@@ -9,7 +9,7 @@ struct GranTask {
     Future wait;
     Int wake;
     unsigned pc;
-    Bool done;
+    Bool done,cancelled;
 };
 enum { TASK_LIMIT=1024 };
 static Future scheduled[TASK_LIMIT];
@@ -61,6 +61,13 @@ static void rt_complete(Future task) {
     task->frame=NULL;
     task->wait=NULL;
 }
+static Bool rt_taskCancel(Future task) {
+    if (task->done) return false;
+    task->cancelled=true;
+    rt_complete(task);
+    return true;
+}
+static Bool rt_taskCancelled(Future task) { return task->cancelled; }
 static void rt_dispatch(void) {
     while (activeTasks) {
         Int now=taskClock(), delay=86400001;
@@ -68,6 +75,7 @@ static void rt_dispatch(void) {
         size_t count=activeTasks;
         for (size_t i=0;i<count;i++) {
             Future task=scheduled[i];
+            if (task->done) { ran=true; continue; }
             if (task->wait && !task->wait->done) continue;
             if (task->wake>now) {
                 if (task->wake-now<delay) delay=task->wake-now;

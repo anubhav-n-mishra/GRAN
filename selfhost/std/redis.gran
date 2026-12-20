@@ -1,0 +1,18 @@
+// One loopback RESP2 request per call. An absent key is distinct from "".
+fn get(port: Int, key: Str) -> Result<Option<Str>,String> {
+    let reply = hostRedis(port,"GET",key,"");
+    if hasKey(reply,"error") { return Err(lookup(reply,"error")); }
+    let missing: Option<Str> = None;
+    if hasKey(reply,"nil") { return Ok(missing); }
+    return Ok(Some(lookup(reply,"value")));
+}
+fn set(port: Int, key: Str, value: Str) -> Result<Bool,String> {
+    let reply = hostRedis(port,"SET",key,value);
+    if hasKey(reply,"error") { return Err(lookup(reply,"error")); }
+    return Ok(true);
+}
+fn delete(port: Int, key: Str) -> Result<Bool,String> {
+    let reply = hostRedis(port,"DEL",key,"");
+    if hasKey(reply,"error") { return Err(lookup(reply,"error")); }
+    return Ok(lookup(reply,"value") == "1");
+}

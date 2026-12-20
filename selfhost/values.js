@@ -17,6 +17,7 @@ function rt_finiteLiteral(s, single) {
 }
 const rt_printF32 = n => console.log(decimal(n,9));
 const rt_printF64 = n => console.log(decimal(n,17));
+const rt_apply = (fn,x) => fn(x);
 const rt_len = xs => BigInt(xs.length);
 const rt_index = index;
 const rt_append = (xs, n) => [...xs, n];

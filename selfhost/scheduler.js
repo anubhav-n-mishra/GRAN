@@ -13,6 +13,13 @@ function rt_taskSleep(ms) {
 }
 function rt_taskYield() { return rt_taskSleep(0n); }
 function rt_taskReady(task) { return task.done; }
+function rt_taskCancel(task) {
+    if (task.done) return false;
+    task.cancelled=task.done=true;
+    task.iterator=task.wait=null;
+    return true;
+}
+function rt_taskCancelled(task) { return !!task.cancelled; }
 function rt_dispatch() {
     // Periodically return control to Node to drain stdout and worker exits.
     for (let turn=0;scheduled.length;turn++) {
@@ -21,6 +28,7 @@ function rt_dispatch() {
         let delay=Infinity, ran=false;
         for (let i=0;i<count;i++) {
             const task=scheduled[i];
+            if (task.done) { ran=true; continue; }
             if (task.wait && !task.wait.done) continue;
             if (task.wake>now) { delay=Math.min(delay,task.wake-now); continue; }
             ran=true;

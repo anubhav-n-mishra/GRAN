@@ -1,6 +1,16 @@
 // Synchronous CLI host. No file or network operation runs during checking.
 const rt_hostArgc = () => BigInt(process.argv.length - 1);
 const rt_hostError = text => console.error(text);
+function rt_hostExchange(frame) {
+    if (/[\n\r]/.test(frame)) rt_fail("invalid desktop frame");
+    fs.writeFileSync(1,frame+"\n");
+    const buf=Buffer.allocUnsafe(1048577);
+    for (let i=0;i<buf.length;i++) {
+        if (!fs.readSync(0,buf,i,1,null)) return "";
+        if (buf[i]===10) return hostText(buf.subarray(0,i)).replace(/\r$/,"");
+    }
+    rt_fail("invalid desktop event");
+}
 function hostText(data) {
     if (data.includes(0)) throw Error("NUL in text");
     return decoder.decode(data);

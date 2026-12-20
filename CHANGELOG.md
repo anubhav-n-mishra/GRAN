@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- [Phases 17–24](docs/portable-development.md) extend portable GRAN with enums, optional values, typed lists, captured integer arithmetic, interpolation, local project locks and tests, Tk windows, ordered worker maps, task cancellation, HTTPS and Redis adapters, LSP and terminal debugging. The direct ELF target covers Linux x64 integer programs. The experimental kit now includes migration checks and a file manifest. Preview commands and release versions are unchanged.
+
 - [Phase 16](docs/portable-async.md) adds async functions, typed tasks, a cooperative scheduler, streaming HTTP GETs and replies, and WebSocket text servers to self-hosted GRAN. The portable kit includes a live dashboard and integration tests.
 
 - [Phase 15](docs/portable-services.md) adds loopback HTTP servers, pollable HTTP jobs, SQLite with positional parameters and transactions, and binary and line-oriented file streams to the native and Node targets. The portable kit includes a persistent tasks API, a parallel client and loopback integration tests.

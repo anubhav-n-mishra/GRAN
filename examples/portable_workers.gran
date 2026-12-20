@@ -1,0 +1,27 @@
+async fn produce(q: Table) -> Result<Bool,String> {
+    let bias = 1;
+    let values = parallel::map([2,4,6,8], |n: Int| n*n+bias, 3);
+    var i = 0;
+    while i < len(values) {
+        let sent = await channel::send(q,digits(values[i]))?;
+        i += 1;
+    }
+    channel::close(q);
+    return Ok(true);
+}
+async fn unused() { fail("cancelled task ran"); }
+async fn main() {
+    let job = unused();
+    if !tasks::cancel(job) || !tasks::cancelled(job) || tasks::cancel(job) { fail("cancellation"); }
+    await job;
+    let q = channel::open(1);
+    let sender = produce(q);
+    var more = true;
+    while more {
+        match await channel::receive(q) {
+            Ok(text)=>{ print(text); },
+            Err(reason)=>{ more=false; }
+        }
+    }
+    match await sender { Ok(done)=>{}, Err(reason)=>{fail(reason);} }
+}

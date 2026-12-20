@@ -1,0 +1,24 @@
+fn main() {
+    var title = "First draft";
+    var done = false;
+    var message = "Choose Save to keep this note locally.";
+    match files::read("note.txt") { Ok(s)=>{title=s;}, Err(e)=>{} }
+    while true {
+        let w = desktop::window("GRAN Notes");
+        desktop::input(w,"Note",title);
+        desktop::check(w,"Complete",done);
+        desktop::button(w,"save","Save");
+        desktop::label(w,message);
+        let event = desktop::show(w);
+        if desktop::action(event) == "" { return; }
+        title = desktop::value(event,0);
+        done = desktop::value(event,1) == "true";
+        match files::write("note.txt",title) {
+            Ok(ok) => {
+                message = f"Saved {title}";
+                if done { message = f"Completed {title}"; }
+            },
+            Err(err) => { message = err; }
+        }
+    }
+}

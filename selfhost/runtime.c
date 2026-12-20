@@ -22,6 +22,7 @@
 #else
 #include <unistd.h>
 #include <sys/wait.h>
+#include <sys/stat.h>
 #endif
 
 typedef double F64;
@@ -82,7 +83,14 @@ static void rt_printInt(Int x) { printf("%" PRId64 "\n", x); }
 static void rt_printUInt(UInt x) { printf("%" PRIu64 "\n", x); }
 static void rt_printStr(Str s) { puts(s); }
 static void rt_printBool(Bool x) { puts(x ? "true" : "false"); }
-static _Noreturn void rt_fail(Str s) { fprintf(stderr, "%s\n", s); exit(1); }
+static _Thread_local Bool rt_in_worker;
+static _Noreturn void rt_fail(Str s) {
+    fprintf(stderr,"%s\n",s);
+    // Running the main thread's atexit collectors from a failed worker would
+    // free buffers still in use by peers.
+    if (rt_in_worker) { fflush(stderr); _Exit(1); }
+    exit(1);
+}
 // Every root is an address of a live, typed C local. Only generated code
 // collects, never an allocator or a host primitive holding unrooted values.
 // The index distinguishes managed buffers from literals and argv strings.
@@ -241,6 +249,43 @@ static Ints rt_list(const Int *values, Int n) {
     buf->used = n;
     return (Ints){buf,n};
 }
+// Non-integer lists share a descriptor. Elements are copied by value and
+// the compiler supplies their tracer, including records with managed fields.
+typedef struct {
+    void *data;
+    Int size;
+    size_t width;
+    void (*trace)(void *);
+} Vector;
+static void rt_trace_Vector(void *slot) {
+    Vector *v=slot;
+    if (!rt_mark(v->data) || !v->trace) return;
+    for (Int i=0;i<v->size;i++) v->trace((char *)v->data+i*v->width);
+}
+static Vector rt_vector(const void *data,Int n,size_t width,void (*trace)(void *)) {
+    if (n<0 || (UInt)n>SIZE_MAX/width) rt_fail("list too large");
+    Vector v={n ? rt_alloc(n*width) : NULL,n,width,trace};
+    if (data && n) memcpy(v.data,data,n*width);
+    return v;
+}
+static void *rt_element(Vector v,Int i) {
+    if (i<0 || i>=v.size) rt_fail("index out of bounds");
+    return (char *)v.data+i*v.width;
+}
+static Vector rt_extend(Vector v,const void *item) {
+    Vector next=rt_vector(NULL,v.size+1,v.width,v.trace);
+    if (v.size) memcpy(next.data,v.data,v.size*v.width);
+    memcpy(rt_element(next,v.size),item,v.width);
+    return next;
+}
+typedef struct { Int (*call)(Int,const Int *); Int *env; } IntFn;
+static void rt_trace_IntFn(void *slot) { rt_mark(((IntFn *)slot)->env); }
+static IntFn rt_closure(Int (*call)(Int,const Int *),const Int *captures,size_t size) {
+    Int *env=rt_alloc(size);
+    memcpy(env,captures,size);
+    return (IntFn){call,env};
+}
+static Int rt_apply(IntFn f,Int x) { return f.call(x,f.env); }
 static Int rt_len(Ints xs) { return xs.size; }
 static Int rt_index(Ints xs, Int i) {
     if (i<0 || i>=xs.size) rt_fail("index out of bounds");
@@ -445,6 +490,19 @@ static Str rt_resource(Str file) {
     char *out = rt_alloc(strlen(s)+1), *p = out;
     for (; *s; s++) if (*s != '\r' || s[1] != '\n') *p++ = *s;
     return out;
+}
+static void rt_saveBinary(Str file, Ints data) {
+    FILE *f = fopen(file,"wbx");
+    if (!f) rt_fail(rt_concat("cannot create new output ",file));
+    bool ok = true;
+    for (Int i=0; i<data.size && ok; ++i) {
+        Int b=rt_index(data,i);
+        ok = b>=0 && b<=255 && fputc((unsigned char)b,f)!=EOF;
+    }
+#ifndef _WIN32
+    if (ok && fchmod(fileno(f),0700)) ok=false;
+#endif
+    if (fclose(f) || !ok) { remove(file); rt_fail("binary write failed"); }
 }
 static void rt_saveText(Str file, Str text) {
     FILE *f = fopen(file,"wbx");

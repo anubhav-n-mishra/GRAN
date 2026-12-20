@@ -1,0 +1,25 @@
+enum Stage { Draft, Published }
+struct Article { name: Str, state: Stage }
+fn title(article: Article) -> Option<Str> {
+    match article.state {
+        Stage::Draft => { return None; },
+        Stage::Published => { return Some(article.name); }
+    }
+}
+fn plus(offset: Int) -> IntFn { return |n: Int| n + offset; }
+fn main() {
+    let add = plus(2);
+    let articles: List<Article> = [Article("News",Stage::Draft), Article("GRAN",Stage::Published)];
+    var titles: List<Str> = [];
+    var i = 0;
+    while i < len(articles) {
+        match title(articles[i]) {
+            Some(text) => { titles = append(titles,text); },
+            None => {}
+        }
+        i += 1;
+    }
+    let name = titles[0];
+    let issue = add(40);
+    print(f"{name} #{issue}");
+}

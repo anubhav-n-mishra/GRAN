@@ -12,6 +12,14 @@ function rt_readText(file) {
     return text;
 }
 function rt_saveText(file, text) { fs.writeFileSync(file, text, {flag:"wx"}); }
+function rt_saveBinary(file, data) {
+    const bytes = Buffer.from(Array.from({length:data.length},(_,i)=>{
+        const byte=rt_index(data,BigInt(i));
+        if (byte<0n || byte>255n) rt_fail("invalid binary byte");
+        return Number(byte);
+    }));
+    fs.writeFileSync(file,bytes,{flag:"wx",mode:0o700});
+}
 function rt_resource(file) {
     const root = process.env.GRAN_HOME || process.cwd();
     return rt_readText(path.join(root, file)).replaceAll("\r\n", "\n");
