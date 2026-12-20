@@ -340,7 +340,9 @@ fn standard(t: Table, name: Str, n: Int, host: Bool) -> Int {
     return scan(t, path, concat(name, "::"), n, false);
 }
 fn standardLibrary(t: Table, start: Int) -> Int {
-    var n = standard(t, "desktop", start, true);
+    var n = standard(t, "channel", start, true);
+    n = standard(t, "parallel", n, true);
+    n = standard(t, "desktop", n, true);
     n = standard(t, "async_io", n, true);
     n = standard(t, "ws", n, true);
     n = standard(t, "http_stream", n, true);
@@ -404,6 +406,7 @@ fn library(t: Table) {
         builtin(t, "ui::path", "Str", "");
         builtin(t, "ui::navigate", "Unit", "Str:");
     } else {
+        builtin(t, "hostParallel", "Ints", "Ints:IntFn:Int:");
         builtin(t, "hostExchange", "Str", "Str:");
         builtin(t, "hostListen", "Table", "Int:");
         builtin(t, "hostPoll", "Table", "Int:");
@@ -895,6 +898,11 @@ fn call(t: Table, original: Str, receiver: Expr, token: Str) -> Expr {
             } else { same(t,"",params); }
             return storeTemp(t,taskKind(t,"Unit"),cat(timer,"(",concat(values,")")));
         }
+        if name == "tasks::cancel" || name == "tasks::cancelled" {
+            same(t,"Task_Unit:",params);
+            if name == "tasks::cancel" { return storeTemp(t,"Bool",cat("rt_taskCancel(",values,")")); }
+            return storeTemp(t,"Bool",cat("rt_taskCancelled(",values,")"));
+        }
         if name == "tasks::ready" {
             if !isTask(first) || params != concat(first,":") { errorAt(t,token,"ready expects one Task"); }
             return storeTemp(t,"Bool",cat("rt_taskReady(",values,")"));
@@ -914,6 +922,7 @@ fn call(t: Table, original: Str, receiver: Expr, token: Str) -> Expr {
             put(t,"io","yes");
             if name == "hostListen" || name == "hostPoll" || name == "hostReply" || name == "hostStop" || name == "hostChannel" { put(t,"serverHost","yes"); }
             if name == "hostLaunch" || name == "hostJob" || name == "hostSleep" { put(t,"networkHost","yes"); }
+            if name == "hostParallel" { put(t,"parallelHost","yes"); }
             if name == "hostDownload" || name == "hostReceive" { put(t,"downloadHost","yes"); }
             if name == "hostDatabase" { put(t,"sqliteHost","yes"); }
             if name == "hostStream" || name == "hostChunk" || name == "hostSend" { put(t,"streamsHost","yes"); }
@@ -1554,7 +1563,8 @@ fn extensions(t: Table, suffix: Str) -> Str {
     let io = cat(extension(t,"streams",suffix),extension(t,"sqlite",suffix),extension(t,"network",suffix));
     var service = extension(t,"server",suffix);
     if service != "" { service = cat(service,"\n",resource(concat("selfhost/channels",suffix))); }
-    return cat(concat(io,extension(t,"download",suffix)),service,extension(t,"scheduler",suffix));
+    let workers = extension(t,"parallel",suffix);
+    return cat(cat(io,workers,extension(t,"download",suffix)),service,extension(t,"scheduler",suffix));
 }
 fn compile(file: Str, mode: Str, css: Str) -> Str {
     let t = dictionary();

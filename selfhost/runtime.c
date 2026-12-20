@@ -82,7 +82,14 @@ static void rt_printInt(Int x) { printf("%" PRId64 "\n", x); }
 static void rt_printUInt(UInt x) { printf("%" PRIu64 "\n", x); }
 static void rt_printStr(Str s) { puts(s); }
 static void rt_printBool(Bool x) { puts(x ? "true" : "false"); }
-static _Noreturn void rt_fail(Str s) { fprintf(stderr, "%s\n", s); exit(1); }
+static _Thread_local Bool rt_in_worker;
+static _Noreturn void rt_fail(Str s) {
+    fprintf(stderr,"%s\n",s);
+    // Running the main thread's atexit collectors from a failed worker would
+    // free buffers still in use by peers.
+    if (rt_in_worker) { fflush(stderr); _Exit(1); }
+    exit(1);
+}
 // Every root is an address of a live, typed C local. Only generated code
 // collects, never an allocator or a host primitive holding unrooted values.
 // The index distinguishes managed buffers from literals and argv strings.
