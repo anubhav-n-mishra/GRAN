@@ -469,6 +469,19 @@ static Str rt_finish(Table t) {
     t->shared = true;
     return t->data ? t->data : "";
 }
+static Bool rt_validText(Str text) {
+    const unsigned char *s = (const unsigned char *)text;
+    while (*s) {
+        unsigned c = *s++;
+        if (c < 128) continue;
+        if (c < 194 || c > 244) return false;
+        if ((c == 224 && *s < 160) || (c == 237 && *s >= 160) ||
+            (c == 240 && *s < 144) || (c == 244 && *s >= 144)) return false;
+        int need = c < 224 ? 1 : c < 240 ? 2 : 3;
+        while (need--) if ((*s++ & 192) != 128) return false;
+    }
+    return true;
+}
 static Str rt_readText(Str file) {
     FILE *f = fopen(file,"rb");
     if (!f) rt_fail(rt_concat("cannot read ",file));
@@ -480,8 +493,11 @@ static Str rt_readText(Str file) {
         buf[n] = 0;
         rt_pushText(t,buf);
     }
-    if (ferror(f) || fclose(f)) rt_fail("read failed");
-    return rt_finish(t);
+    Bool error = ferror(f);
+    if (fclose(f) || error) rt_fail("read failed");
+    Str value = rt_finish(t);
+    if (!rt_validText(value)) rt_fail(rt_concat("invalid UTF-8 in ",file));
+    return value;
 }
 static Str rt_machineTarget(void) {
 #ifdef _WIN32
@@ -501,32 +517,30 @@ static Bool rt_independent(void) {
 }
 static Str rt_resource(Str file) {
     Str root = getenv("GRAN_HOME");
+#if defined(GRAN_STATIC_WINDOWS) || defined(GRAN_STATIC_LINUX)
+    // A detached compiler must never take runtime images from the project.
+    char path[4096];
+    if (!root || !*root) {
 #ifdef GRAN_STATIC_WINDOWS
-    char path[4096];
-    if (!root) {
         DWORD n=GetModuleFileNameA(NULL,path,sizeof(path));
-        if (n && n<sizeof(path)) {
-            char *slash=strrchr(path,'\\');
-            if (slash) {
-                *slash=0;
-                Str probe=rt_concat(path,"/target/portable/windows-x64.grt");
-                if (!_access(probe,4)) root=path;
-            }
-        }
-    }
-#elif defined(GRAN_STATIC_LINUX)
-    char path[4096];
-    if (!root) {
+        if (!n || n>=sizeof(path)) rt_fail("cannot locate compiler, set GRAN_HOME");
+        for (DWORD i=0;i<n;i++) if (path[i]=='\\') path[i]='/';
+#else
         ssize_t n=readlink("/proc/self/exe",path,sizeof(path)-1);
-        if (n>0 && (size_t)n<sizeof(path)-1) {
-            path[n]=0;
-            char *slash=strrchr(path,'/');
-            if (slash) {
-                *slash=0;
-                Str probe=rt_concat(path,"/target/portable/linux-x64.grt");
-                if (!access(probe,R_OK)) root=path;
-            }
-        }
+        if (n<=0 || (size_t)n>=sizeof(path)-1) rt_fail("cannot locate compiler, set GRAN_HOME");
+        path[n]=0;
+#endif
+        char *slash=strrchr(path,'/');
+        if (!slash) rt_fail("cannot locate compiler, set GRAN_HOME");
+        *slash=0;
+        // Developer builds live under target/portable. A kit has its
+        // compiler at its root. Only infer the former for the build name.
+        const char suffix[]="/target/portable";
+        size_t len=strlen(path), tail=sizeof(suffix)-1;
+        if (len>=tail && !strcmp(path+len-tail,suffix) &&
+            (!strcmp(slash+1,"gran-x64") || !strcmp(slash+1,"gran-x64.exe")))
+            path[len-tail]=0;
+        root=path;
     }
 #endif
     Str s = rt_readText(root ? rt_concat(rt_concat(root,"/"),file) : file);
@@ -548,17 +562,31 @@ static void rt_saveBinary(Str file, Ints data) {
 #endif
     if (fclose(f) || !ok) { remove(file); rt_fail("binary write failed"); }
 }
+static unsigned rt_hexDigit(unsigned char ch) {
+    if (ch>='0' && ch<='9') return ch-'0';
+    if (ch>='a' && ch<='f') return ch-'a'+10;
+    return 16;
+}
 static void rt_saveHex(Str file, Str hex) {
-    static const char digits[]="0123456789abcdef";
+    // Validate before creating the destination. Stream the decoded image
+    // instead of allocating a word-sized list for every byte of code.
     size_t len=strlen(hex);
-    if (len%2 || len/2>INT64_MAX) rt_fail("invalid binary image");
-    Ints data={rt_buffer(len/2),(Int)(len/2)};
-    for (size_t i=0; i<len; i+=2) {
-        const char *a=strchr(digits,hex[i]), *b=strchr(digits,hex[i+1]);
-        if (!a || !b) rt_fail("invalid binary image");
-        data.buf->data[i/2]=(a-digits)*16+(b-digits);
+    if (len%2 || strspn(hex,"0123456789abcdef")!=len) rt_fail("invalid binary image");
+    FILE *f=fopen(file,"wbx");
+    if (!f) rt_fail(rt_concat("cannot create new output ",file));
+    unsigned char chunk[8192];
+    Bool ok=true;
+    for (size_t pos=0;pos<len && ok;) {
+        size_t count=(len-pos)/2;
+        if (count>sizeof(chunk)) count=sizeof(chunk);
+        for (size_t i=0;i<count;i++,pos+=2)
+            chunk[i]=(unsigned char)(rt_hexDigit(hex[pos])*16+rt_hexDigit(hex[pos+1]));
+        ok=fwrite(chunk,1,count,f)==count;
     }
-    rt_saveBinary(file,data);
+#ifndef _WIN32
+    if (ok && fchmod(fileno(f),0700)) ok=false;
+#endif
+    if (fclose(f) || !ok) { remove(file); rt_fail("binary write failed"); }
 }
 static void rt_saveText(Str file, Str text) {
     FILE *f = fopen(file,"wbx");

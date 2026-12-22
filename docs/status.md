@@ -15,7 +15,7 @@ Two compiler paths coexist. The [portable compiler](selfhost.md) now rebuilds it
 | Self-hosted compiler | JS and native compilers reproduced the same seed and native C source on Linux x86-64 and Windows with GCC. The web target generated Relay and Daymark. |
 | Implemented and verified locally | Core 3 source through reference execution and Linux x86-64 native binaries, six inspection commands, schema 1 checks and diagnostics. Private Cargo install on Linux x64 under WSL. Fifteen generated modules matched across compiler generations. |
 | Portfolio | [Phase 10](portfolio.md) is built and tested locally in a separate checkout. Deployment is pending. |
-| Stability | [Phase 11](stability.md) adds local evidence and release checks. External trials and final review are outstanding. |
+| Stability | The [local readiness review](verification.md#local-10-readiness-review) records the current engineering evidence. Independent trials, review and the [release checks](stability.md) remain open. |
 | Editor | [Phase 8](../editors/vscode/README.md) includes live compiler diagnostics, lexical suggestions and linting, document formatting and Core reference debugging. The VS Code host test ran on Windows with a WSL compiler. |
 | Desktop | [Notebook](desktop.md) passed native and WASI package tests on Linux and a WASI smoke test on Windows. Both require Tk. |
 | Full stack | [Pressroom](fullstack.md) passed native and WASI HTTP tests under WSL and Chrome and Edge interactions against WASI. Route strings remain dynamic. |
@@ -44,6 +44,6 @@ GRAN_TARGET=native cargo test --release --locked
 GRAN_TARGET=wasm cargo test --release --locked
 ~~~
 
-On x86-64 Linux the suites cover two compiler unit tests, two cross-target tests, five shared front-end tests, twenty application integration tests, three JavaScript tests, eight reference integration tests and twelve Core integration tests. The target variable selects the preview application backend. Reference execution stays on the host. Bootstrap separately runs three embedded tests. Windows checks used Rust 1.100.1. The VS Code grammar, completion and formatting suite runs with npm test in editors/vscode.
+On x86-64 Linux the suites cover two compiler unit tests, two cross-target tests, five shared front-end tests, twenty-one application integration tests, three JavaScript tests, eight reference integration tests and twelve Core integration tests. The target variable selects the preview application backend. Reference execution stays on the host. Bootstrap separately runs three embedded tests. Windows checks used Rust 1.100.1. The VS Code grammar, completion and formatting suite runs with npm test in editors/vscode.
 
 Review [compiler internals](internals/core.md) and [threats](architecture/foundation.md) before extending the implementation. Existing [release evidence](verification.md) describes earlier revisions.

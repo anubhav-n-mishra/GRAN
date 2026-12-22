@@ -9,6 +9,10 @@ try {
     run("init","app");
     assert.throws(()=>run("init","app"),/empty directory/);
     assert.equal(run("run","app").trim(),"42");
+    const entry=fs.readFileSync(path.join(dir,"app/main.gran"));
+    write("app/main.gran",Buffer.concat([entry,Buffer.from([47,47,255])]));
+    assert.throws(()=>run("check","app"),/utf-8/i);
+    write("app/main.gran",entry);
     assert.match(run("test","app"),/PASS/);
     if (!process.argv.includes("--js-only")) assert.match(run("test","app","--native"),/PASS/);
     for (const lib of ["factor","calc"]) fs.mkdirSync(path.join(dir,lib));

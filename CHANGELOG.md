@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Native and project builds now reject malformed UTF-8 consistently. A detached direct compiler requires a trusted `GRAN_HOME` instead of borrowing runtime files from the project. Package caches reject directory links. Native output uses a fixed-size decoding buffer.
+- The [release checks](docs/stability.md) now include detached archive signature verification, complete kit inventory and runtime input checks. Verify a fresh extraction with its matching verifier before adding files. Rebuild existing local runtime descriptors before bundling.
+
 - The [new x64 compiler](docs/independent.md) emits Windows PE and Linux ELF executables, including itself. It uses a prepared runtime and supports direct native builds and runs. Portable projects also gain pinned HTTPS libraries and a full-stack Pressroom build. The existing seed, C and preview paths remain available.
 
 - [Phases 17–24](docs/portable-development.md) extend portable GRAN with enums, optional values, typed lists, captured integer arithmetic, interpolation, local project locks and tests, Tk windows, ordered worker maps, task cancellation, HTTPS and Redis adapters, LSP and terminal debugging. The direct ELF target covers Linux x64 integer programs. The experimental kit now includes migration checks and a file manifest. Preview commands and release versions are unchanged.

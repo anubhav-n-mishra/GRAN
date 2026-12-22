@@ -1,5 +1,28 @@
 # GRAN verification record
 
+## Local 1.0 readiness review
+
+The review started from the tree merged as `7c5b292`. Results here include local runtime, package and verification changes. The previous commit's CI result does not cover those changes. The [release decision](stability.md) remains open.
+
+| Area | Evidence and scope |
+| --- | --- |
+| Compiler | Windows x64 with MSYS2 GCC 16.1.0 and Linux x64 under Alpine WSL with GCC 15.2.0 each generated three identical compiler generations from a fixed runtime. Cross-compiling with the matching runtime reproduced both binaries. The Linux assembly comparison passed. |
+| Input handling | Invalid UTF-8 in comments was accepted by the native reader and replaced in project entry files. The new tests reject malformed sequences and accept a valid scalar split across the read buffer. A detached direct compiler now fails without a kit or explicit home. |
+| Services and tools | Direct, C and Node regression suites covered standard library operations, HTTP, SQLite, streaming, tasks, WebSockets and the local Redis protocol fixture. Linux passed memory thresholds and sanitizer runs. Windows passed package pins, linked-cache rejection, TLS gateway, language service and editor tests. |
+| Applications | Chrome exercised Pressroom, Daymark, JSON and CSV, Relay and the live dashboard. The portable Tk notes test passed on the WSL display. Five example outputs matched the Rust reference on each host using the migration comparison. |
+| Preview | The unmodified preview on Alpine passed three bootstrap tests and 53 tests per target for native and WASI. The locked package built. The previous, candidate and restored preview passed reference and native smoke checks. Rust formatting and Clippy passed on Windows. |
+| Distribution | The verifier checks the file set and hashes before running kit code. Negative tests cover stale source and runtime combinations, changed bytes, omissions, extra files and Linux symlinks. Temporary test keys exercised valid signatures, modified archives, missing signatures and incorrect keys. |
+
+### Performance findings
+
+The [preview workload](../benchmarks/README.md) had variable timings on the shared WSL machine. Three repeat runs gave loop medians of 11.915–18.103 ms native and 11.001–13.800 ms WASI. Rebuilding the historical `c4c2692` baseline and the reviewed preview on the same host produced byte-identical workload executables for each target. The timing spread alone does not establish a change in generated code performance. Repeat on an idle release host before setting budgets.
+
+For the direct compiler, alternate the old and new kit order, time building each kit's compiler source with its own executable, discard the first build per kit and compare every output to its compiler. Five timed Linux runs gave a 692 ms median for the merged kit and 695 ms for the local build. Four batches on Windows gave medians of 605–778 ms and 615–754 ms respectively. This is a local startup and build measurement. It does not measure application throughput.
+
+### Remaining release evidence
+
+Obtain independent developer trials, runtime and dependency review, approval of the supported semantics and targets, and hosted checks on the exact proposed revision. Inspect linked library inputs and notices on each distribution host. The build records list selected inputs and cannot substitute for that review. Establish publisher key ownership and authenticate the final archives separately. The tests above used unsigned local builds.
+
 ## Phase 16 local async checks
 
 The [async suite](../tests/async.cjs) passed on Windows with MinGW-w64 and Linux x86-64 under WSL for native and Node builds. The [guide](portable-async.md) lists commands and runtime dependencies.

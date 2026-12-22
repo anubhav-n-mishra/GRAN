@@ -44,6 +44,7 @@ jobs:
       - run: node tests/async.cjs --direct
       - run: node tests/redis.cjs --direct
       - run: node scripts/bundle.mjs target/candidate --direct
+      - run: node tests/kit.mjs target/candidate
       - name: Verify a clean extraction of the Windows kit
         if: runner.os == 'Windows'
         shell: pwsh
@@ -117,6 +118,7 @@ jobs:
           GRAN_TEST_REDIS_PORT=16379 node tests/redis.cjs
           node scripts/bundle.mjs "$RUNNER_TEMP/GRAN-portable"
           node scripts/verify-kit.mjs "$RUNNER_TEMP/GRAN-portable"
+          node tests/kit.mjs "$RUNNER_TEMP/GRAN-portable"
       - name: Test a self-hosted desktop app
         run: |
           sudo apt-get update
@@ -148,6 +150,7 @@ jobs:
         with:
           node-version: "24"
       - run: node scripts/audit-docs.mjs
+      - run: node tests/archive.mjs
       - run: cargo package --locked
       - name: Rehearse upgrade and restore
         run: |
