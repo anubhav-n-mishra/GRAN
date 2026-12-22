@@ -17,6 +17,32 @@ These are maintenance rules. The preview offers no LTS branch, binary compatibil
 
 Build and verify each [platform kit](independent.md#prepare-a-local-candidate-from-source) separately. Capture the source revision, runtime and compiler digests, toolchain, static library inputs and test results. Verify redistribution notices for every linked runtime and library and authenticate the distributed archives. Exercise a clean extraction and rollback on each supported platform. Include the direct compiler trials alongside the existing compatibility matrix.
 
+## Archive authentication
+
+Use a trusted copy of [the archive verifier](../scripts/verify-archive.mjs) outside the download. The proposed format is a detached binary Ed25519 signature over the exact compressed file. Obtain the maintainer's PEM public key and the intended release identifier through an independent, authenticated channel. Never accept a replacement key from an unverified archive.
+
+~~~sh
+node scripts/verify-archive.mjs GRAN-linux-x64.tar.gz GRAN-linux-x64.tar.gz.sig maintainer.pem
+node scripts/verify-archive.mjs GRAN-windows-x64.zip GRAN-windows-x64.zip.sig maintainer.pem
+~~~
+
+Stop on any error. Compare the printed digest to the intended version's approved digest before extraction. A valid signature with an old digest could identify a previous build. Extract into a new empty directory, verify the complete inventory with the matching trusted checkout, then run the functional checks in the native guide. Verify before adding files or changing the extraction. Record the exact digest for upgrade and rollback trials.
+
+The [signature tests](../tests/archive.mjs) use temporary in-memory keys only. No trusted publisher key has been established by this change. The included manifest, local digests and test signatures cannot authenticate a public release.
+
+## Proposed 1.0 scope for review
+
+The scope below needs maintainer and independent approval. A passing subset cannot establish compatibility for a different target.
+
+| Surface | Proposed commitment | Remaining decision or evidence |
+| --- | --- | --- |
+| Native kits | Windows and Linux x86-64, matching prepared runtime, single-file and module builds, checks and execution | Freeze CLI flags, exit codes, numeric behavior, UTF-8 rules, resource lookup and supported OS versions. Verify the exact distributed hosts and SQLite selection. |
+| Runtime and services | Documented operations covered by the [library](portable-library.md), [services](portable-services.md) and [async](portable-async.md) tests | Review allocator and task lifetimes, C ABI, size limits, required system libraries and loopback-only services. Record direct-target performance separately from the preview. |
+| Tooling | Node-based projects, pinned dependencies, editor integrations and debugging are separately versioned | Test mixed installations, workspace trust and migration with real applications. Agree on minimum versions, support duration and the treatment of the Rust preview. |
+| Experimental targets | WASI preview, Core inspection, runtime descriptors, emitted assembly, browser and full-stack experiments | Identify which, if any, will join the stable contract. A direct macOS or ARM compiler is outside the tested native kit matrix. |
+
+For each candidate retain a release record containing the source commit, clean build logs, archive digests, toolchain records, exact dependency versions and notices, signature verification, CI URLs, compatibility findings, performance comparisons, reviewer decisions, [external trial reports](trial.md) and restore evidence. Keep unresolved items visible. Rebuild and repeat the affected checks if any input changes.
+
 ## Candidate checks
 
 Work in a clean checkout without credentials, on a trusted, reviewed commit. Record the exact revision, tool versions, OS, architecture and test logs. Run the commands in [status](status.md) and the editor suite. Review the CI matrix on Linux, macOS and Windows. A failed or missing required job blocks promotion.

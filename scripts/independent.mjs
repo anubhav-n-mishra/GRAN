@@ -59,6 +59,16 @@ try {
     const failed=spawnSync(gran,["build",compiler,"-o",stages[0]],{cwd:dir,env,timeout:60000});
     assert.equal(failed.status,1);
     assert.equal(sha(stages[0]),sha(gran));
+    // The project directory contains a complete toolchain. A detached
+    // compiler still needs an explicit home before using any of its files.
+    for (const home of [undefined,""]) {
+        const detached=spawnSync(gran,["build","examples/core.gran","-o",join(dir,"borrowed"+ext)],{
+            cwd:root,env:{...env,GRAN_HOME:home},encoding:"utf8",timeout:30000
+        });
+        assert.equal(detached.status,1,detached.stderr);
+        assert.match(detached.stderr,/cannot read .*\.grt|set GRAN_HOME/);
+        assert.ok(!existsSync(join(dir,"borrowed"+ext)));
+    }
     copyFileSync(gran,join(root,"target/portable/gran-x64"+ext));
     console.log("Three byte-identical native compilers and JS seed reproduction with an empty tool PATH");
     console.log("Compiler SHA-256",sha(gran));

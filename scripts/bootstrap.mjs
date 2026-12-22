@@ -10,6 +10,8 @@ const seed = join(root, "selfhost", "seed.cjs");
 const source = join(root, "selfhost", "compiler.gran");
 const dir = mkdtempSync(join(tmpdir(), "gran bootstrap "));
 const native = !process.argv.includes("--js-only");
+const verify = process.argv.includes("--verify-only");
+if (verify && process.argv.includes("--refresh")) throw Error("cannot refresh during verification");
 const ext = process.platform === "win32" ? ".exe" : "";
 const output = join(root, "target", "portable");
 
@@ -43,10 +45,15 @@ try {
     }
     if (process.argv.includes("--refresh")) copyFileSync(second, seed);
     compare(seed, second);
-    mkdirSync(output,{recursive:true});
-    copyFileSync(second,join(output,"gran.cjs"));
-    if (binary) copyFileSync(binary,join(output,"gran"+ext));
-    console.log("Verified seed and built",output);
+    if (verify) {
+        compare(second,join(output,"gran.cjs"));
+        console.log("Verified seed and bundled JS compiler");
+    } else {
+        mkdirSync(output,{recursive:true});
+        copyFileSync(second,join(output,"gran.cjs"));
+        if (binary) copyFileSync(binary,join(output,"gran"+ext));
+        console.log("Verified seed and built",output);
+    }
 } finally {
     rmSync(dir,{recursive:true,force:true});
 }

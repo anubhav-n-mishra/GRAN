@@ -25,3 +25,5 @@ printf '.section .gran,"ax"\n.globl g_main\ng_main: ret\n' | as --64 -o "$work/e
 node scripts/prepare-runtime.mjs "$work/host" "$work/linux-x64.grt"
 mv "$work/host.o" target/portable/host.o
 mv "$work/linux-x64.grt" target/portable/linux-x64.grt
+node --input-type=module -e 'import {recordRuntime} from "./scripts/runtime-record.mjs";
+    recordRuntime("linux-x64",process.argv[1],process.argv[2]);' "$cc" "${GRAN_SQLITE_OBJECT:-}"

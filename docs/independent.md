@@ -2,6 +2,8 @@
 
 ## Run the unpacked compiler
 
+Before extracting a public build, check its signature using a trusted checkout and the maintainer's independently authenticated public key. See the [release checks](stability.md#archive-authentication). Local test archives are unsigned. The native examples below require no Node installation.
+
 Choose the kit built for your OS and keep its directories together. In PowerShell, from the Windows kit root, run the following.
 
 ~~~powershell
@@ -24,7 +26,9 @@ On Linux x86-64, from the kit root, use these commands.
 cmp gran rebuilt
 ~~~
 
-The workers print 5, 17, 37 and 65. The article example prints `GRAN #42`. The rebuilt compiler should be byte-identical for the same sources and runtime. Choose unused output paths. Use absolute paths to invoke the compiler from another directory. It locates the kit beside its executable. Set `GRAN_HOME` explicitly when moving the compiler separately, or when Linux has no mounted /proc. A standalone program like articles does not need the compiler directory.
+The workers print 5, 17, 37 and 65. The article example prints `GRAN #42`. The rebuilt compiler should be byte-identical for the same sources and runtime. Choose unused output paths outside the kit for continued development. Use absolute paths to invoke the compiler from another directory. The direct compiler looks beside its executable for kit resources. Set `GRAN_HOME` to the absolute path of a trusted kit when moving the compiler separately, or when Linux has no mounted /proc. A detached compiler no longer searches the project directory for a missing runtime. A standalone program like articles does not need the compiler directory.
+
+Save source and imported modules as valid UTF-8 without NUL bytes. Invalid text fails compilation even in comments. Project builds preserve input bytes so the compiler can diagnose malformed files.
 
 The kit's native binary defaults to direct machine code. `check`, `build`, `build --native`, `run` and rebuilding the compiler work with no external compiler, assembler, linker, Rust, Cargo or Node on PATH. Running a source file uses a temporary executable. The operating system must allow executing the generated program. Use `build` in an executable directory if the temporary directory is mounted noexec.
 
@@ -63,6 +67,8 @@ Use the optional Node launcher for projects. In this section `gran` means `sh gr
 3. Run `gran lock demo` and review the resulting `gran.lock` before committing it. Use `rates::total()` for a library exporting total.
 4. Run `gran check demo` and `gran test demo`. Builds recheck the cached bytes. Copy `.gran/packages` with the project for offline use on a fresh computer.
 
+Both `.gran` and `.gran/packages` must be real directories. The launcher rejects symbolic links and directory junctions at those locations. Use a filesystem supporting hard links for cache installation.
+
 The fetcher rejects credentials, redirects, query strings, non-HTTPS schemes, invalid UTF-8, NUL, files over 1 MiB and transfers exceeding 15 seconds. It uses the system's configured Node trust roots. A corrupt cache fails closed. Remove the offending cache file only after inspecting the mismatch and run fetch again. There is no registry, automatic version selection, archive extraction or package install hook. Source has the privileges of the executing app.
 
 ## How direct builds work
@@ -86,8 +92,14 @@ node tests/async.cjs --direct
 node tests/redis.cjs --direct
 node tests/packages.cjs
 node scripts/bundle.mjs dist/native --direct
+node scripts/verify-kit.mjs dist/native --integrity-only
+node tests/kit.mjs dist/native
 node scripts/verify-kit.mjs dist/native
 ~~~
+
+Verify a freshly extracted copy before creating any extra files inside it. The verifier checks the complete file list, file types and hashes. The integrity-only command stops before executing bundled code. Full verification runs the compiler and tests in temporary locations without replacing the bundled JS compiler. Use the matching version of the verifier with older kits.
+
+Each direct kit carries a build record beside the runtime at `target/portable/<platform>.grt.json`. Inspect the toolchain versions, target, SQLite selection and input hashes. The packager and build record use LF line endings for text sources. Runtime descriptors, binary objects and downloaded dependency pins use exact bytes. If the source files or runtime no longer match, rebuild the host, repeat the three-generation test and create a fresh kit. This record is a build aid. A complete third-party notice and link review still needs the exact distribution toolchain.
 
 The package test uses OpenSSL to create a disposable TLS certificate. Set `OPENSSL` to its executable path if necessary. The services test requires a SQLite-enabled runtime. The independent test rebuilds three generations in a temporary directory with an empty tool PATH, reproduces the JS seed and checks failures and output preservation. The kit verifier compares file digests, recompiles outside the kit and checks example output. Always verify the publisher and archive separately before executing a kit. The included manifest alone establishes no publisher identity.
 

@@ -1,6 +1,7 @@
 // Prepare the Win64 runtime ABI and PE layout once using MinGW-w64.
 // The GRAN backend uses a fixed six-register convention on both platforms.
 import {execFileSync} from "node:child_process";
+import {recordRuntime} from "./runtime-record.mjs";
 import {mkdirSync,mkdtempSync,writeFileSync,readFileSync,rmSync} from "node:fs";
 import {fileURLToPath} from "node:url";
 import {join} from "node:path";
@@ -68,5 +69,6 @@ try {
     }
     descriptor+=image.subarray(start,limit).toString("hex")+"\n";
     writeFileSync(join(target,"windows-x64.grt"),descriptor);
+    recordRuntime("windows-x64",cc);
     console.log("Prepared Windows x64 runtime with",exports.trim().split("\n").length,"bindings");
 } finally { rmSync(work,{recursive:true,force:true,maxRetries:3}); }

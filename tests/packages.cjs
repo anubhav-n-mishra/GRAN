@@ -34,8 +34,26 @@ async function test() {
     await assert.rejects(run("fetch","app"),/exact version/);
     manifest({url:"http://localhost/source"});
     await assert.rejects(run("fetch","app"),/HTTPS/);
+    for (const suffix of ["?","#","?v=1","#fragment"]) {
+        manifest({url:origin+"/source"+suffix});
+        await assert.rejects(run("fetch","app"),/HTTPS/);
+    }
     manifest();
     await assert.rejects(run("lock","app"),/missing mathlib/);
+    const cache=path.join(temp,"app/.gran");
+    const other=path.join(temp,"other");
+    fs.mkdirSync(other);
+    const linkType=process.platform==="win32"?"junction":"dir";
+    fs.symlinkSync(other,cache,linkType);
+    await assert.rejects(run("fetch","app"),/invalid package cache directory/);
+    fs.unlinkSync(cache);
+    fs.mkdirSync(cache);
+    const packages=path.join(cache,"packages");
+    fs.symlinkSync(other,packages,linkType);
+    await assert.rejects(run("lock","app"),/invalid package cache directory/);
+    await assert.rejects(run("fetch","app"),/invalid package cache directory/);
+    fs.unlinkSync(packages);
+    assert.deepEqual(fs.readdirSync(other),[]);
     assert.equal(requests,0);
     manifest({sha256:"0".repeat(64)});
     await assert.rejects(run("fetch","app"),/checksum mismatch/);

@@ -105,7 +105,10 @@ function project(command,root,args) {
         // All modules are scanned before function bodies, even when appended
         // after main. This keeps original diagnostic line numbers intact.
         const modules=libs.map(lib=>"mod "+lib.name+";").join("\n");
-        function stage(data) { fs.writeFileSync(entry,data.toString()+"\n"+modules+"\n"); }
+        function stage(data) {
+            // Keep invalid source bytes intact for the compiler diagnostic.
+            fs.writeFileSync(entry,Buffer.concat([data,Buffer.from("\n"+modules+"\n")]));
+        }
         if (command!=="test") {
             stage(main.files.get("main.gran"));
             run([...driver,command,...args,entry]);

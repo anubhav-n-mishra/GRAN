@@ -41,6 +41,15 @@ function check(source, output, trap) {
 }
 
 try {
+    // A valid scalar can span the host's 8192-byte read boundary.
+    for (const driver of drivers) {
+        writeFileSync(program,"//"+"x".repeat(8189)+"🍵\nprint(42);");
+        run([...driver,"check",program]);
+        for (const invalid of [[255],[192,175],[237,160,128],[240,159],[244,144,128,128]]) {
+            writeFileSync(program,Buffer.from([47,47,32,...invalid]));
+            run([...driver,"check",program],/utf-8/i);
+        }
+    }
     check('print("Hello, 世界");', "Hello, 世界\n");
     check(readFileSync(join(root,"examples/core.gran"),"utf8"), "1\n2\n6\n24\n120\n720\n");
     check(readFileSync(join(root,"examples/core_native.gran"),"utf8"),"Doubled total\n34\n4\n3\n255\n");

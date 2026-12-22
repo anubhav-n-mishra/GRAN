@@ -19,19 +19,6 @@ static FILE *rt_open(Str path, Str mode) { return fopen(path,mode); }
 
 static Int rt_hostArgc(void) { return rt_argc; }
 static void rt_hostError(Str message) { fprintf(stderr,"%s\n",message); }
-static Bool rt_validText(Str text) {
-    const unsigned char *s = (const unsigned char *)text;
-    while (*s) {
-        unsigned c = *s++;
-        if (c < 128) continue;
-        if (c < 194 || c > 244) return false;
-        if ((c == 224 && *s < 160) || (c == 237 && *s >= 160) ||
-            (c == 240 && *s < 144) || (c == 244 && *s >= 144)) return false;
-        int need = c < 224 ? 1 : c < 240 ? 2 : 3;
-        while (need--) if ((*s++ & 192) != 128) return false;
-    }
-    return true;
-}
 static Str rt_streamText(Table status, FILE *f, Str label, size_t limit) {
     Table out = rt_dictionary();
     char buf[8193];
