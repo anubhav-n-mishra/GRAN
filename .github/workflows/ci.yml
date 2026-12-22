@@ -151,6 +151,21 @@ jobs:
           node-version: "24"
       - run: node scripts/audit-docs.mjs
       - run: node tests/archive.mjs
+      - name: Pack and install the terminal beta from a local archive
+        run: |
+          node scripts/terminal.mjs target/terminal
+          archive=$(npm pack ./target/terminal --ignore-scripts --silent --pack-destination target)
+          prefix="$RUNNER_TEMP/gran tools"
+          npm install --global --prefix "$prefix" --offline --ignore-scripts --no-audit --no-fund "$PWD/target/$archive"
+          node scripts/verify-kit.mjs "$prefix/lib/node_modules/@anubhav-n-mishra/gran/kit" --integrity-only
+          export PATH="$prefix/bin:$PATH"
+          cd "$(mktemp -d)"
+          test "$(gran --version)" = "GRAN self-hosted 0.1.0-beta.1"
+          gran init demo
+          gran test demo
+          test "$(gran run demo)" = 42
+          npm uninstall --global --prefix "$prefix" --offline --ignore-scripts @anubhav-n-mishra/gran
+          test ! -e "$prefix/bin/gran"
       - run: cargo package --locked
       - name: Rehearse upgrade and restore
         run: |

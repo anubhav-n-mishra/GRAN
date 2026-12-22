@@ -1,5 +1,5 @@
 // Build an isolated kit. --direct includes the verified native compiler and ABI.
-import {sourceFiles,kitFiles,sourceText} from "./kit-files.mjs";
+import {sourceFiles,kitFiles,sourceText,version} from "./kit-files.mjs";
 import {verifyRuntime} from "./runtime-record.mjs";
 import {execFileSync} from "node:child_process";
 import {copyFileSync, mkdirSync, readFileSync, statSync, writeFileSync} from "node:fs";
@@ -42,5 +42,5 @@ if (direct) {
 const sha256={};
 for (const file of kitFiles(platform))
     sha256[file]=createHash("sha256").update(readFileSync(join(dir,file))).digest("hex");
-writeFileSync(join(dir,"kit.json"),JSON.stringify({format:1,channel:"experimental",platform,sha256},null,2)+"\n");
+writeFileSync(join(dir,"kit.json"),JSON.stringify({format:1,channel:"beta",version,platform,sha256},null,2)+"\n");
 console.log("Ready:",dir);

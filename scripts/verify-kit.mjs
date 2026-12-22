@@ -1,5 +1,5 @@
 // Verify the source manifest before bootstrapping a trusted unpacked kit.
-import {kitFiles} from "./kit-files.mjs";
+import {kitFiles,version} from "./kit-files.mjs";
 import {verifyRuntime} from "./runtime-record.mjs";
 import {createHash} from "node:crypto";
 import {readFileSync,lstatSync,readdirSync,mkdtempSync,rmSync,writeFileSync} from "node:fs";
@@ -29,7 +29,8 @@ const actual=inventory(root).sort();
 assert.ok(actual.includes("kit.json"),"missing kit manifest");
 const manifest=JSON.parse(readFileSync(join(root,"kit.json"),"utf8"));
 assert.equal(manifest.format,1);
-assert.equal(manifest.channel,"experimental");
+assert.equal(manifest.channel,"beta");
+assert.equal(manifest.version,version);
 const expected=kitFiles(manifest.platform);
 assert.deepEqual(actual,[...expected,"kit.json"].sort(),"unexpected kit contents");
 assert.deepEqual(Object.keys(manifest.sha256).sort(),expected,"incomplete or unexpected manifest");
@@ -50,6 +51,8 @@ function run(args,status=0) {
     assert.equal(r.status,status,r.stderr);
     return r.stdout;
 }
+const banner="GRAN self-hosted "+version;
+assert.equal(run(["selfhost/cli.cjs","--version"]).trim(),banner);
 run(["scripts/bootstrap.mjs","--js-only","--verify-only"]);
 for (const suite of ["evolution","projects","tools"]) run(["tests/"+suite+".cjs","--js-only"]);
 const temp=mkdtempSync(join(tmpdir(),"gran migration "));
@@ -70,6 +73,7 @@ try {
             return result.stdout.trim();
         }
         const native=join(root,exe);
+        assert.equal(execute(native,"--version"),banner);
         const app=join(temp,win?"app.exe":"app");
         execute(native,"build","--native",join(root,"tests/independent.gran"),"-o",app);
         assert.equal(execute(app),"direct checks passed");

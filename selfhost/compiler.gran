@@ -1892,7 +1892,7 @@ fn fullstack(dir: Str) -> Str {
 fn main() {
     let command = argument(1);
     if command == "--version" {
-        print("GRAN self-hosted 0.1 experimental");
+        print("GRAN self-hosted 0.1.0-beta.1");
         return;
     }
     if command == "--help" || command == "" {

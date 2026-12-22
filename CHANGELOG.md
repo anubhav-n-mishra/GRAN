@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## Self-hosted 0.1.0-beta.1
+
+- [Install the beta](docs/install.md) from a GitHub-hosted npm tarball or download the standalone Windows or Linux x64 kit. The Rust preview keeps its separate version and installation method.
+
 - Native and project builds now reject malformed UTF-8 consistently. A detached direct compiler requires a trusted `GRAN_HOME` instead of borrowing runtime files from the project. Package caches reject directory links. Native output uses a fixed-size decoding buffer.
 - The [release checks](docs/stability.md) now include detached archive signature verification, complete kit inventory and runtime input checks. Verify a fresh extraction with its matching verifier before adding files. Rebuild existing local runtime descriptors before bundling.
 

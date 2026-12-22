@@ -6733,7 +6733,7 @@ function g_main() {
 let v3752 = rt_argument(1n);
 let v3753 = v3752;
 if (rt_eq(v3753, "--version")) {
-rt_printStr("GRAN self-hosted 0.1 experimental");
+rt_printStr("GRAN self-hosted 0.1.0-beta.1");
 return;
 }
 let v3755 = rt_eq(v3753, "--help");
