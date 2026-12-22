@@ -1,5 +1,5 @@
-// Offline packages are explicit local directories. The compiler sees a flat
-// snapshot of the locked library sources alongside the entry module.
+// Resolve a flat snapshot offline. Only the explicit fetch command uses HTTPS.
+const {pin,cached,download}=require("./packages.cjs");
 const fs=require("node:fs"), path=require("node:path");
 const {createHash}=require("node:crypto");
 const {spawnSync}=require("node:child_process");
@@ -12,7 +12,7 @@ function run([bin,...args],options={}) {
     if (r.error) throw r.error;
     if (r.status!==0) throw Error(bin+" exited with "+(r.signal||r.status));
 }
-function resolveProject(root,update=false) {
+function resolveProject(root,update=false,fetches=null) {
     const graph=new Map(),visiting=new Set();
     function visit(dir,expected) {
         const real=fs.realpathSync(dir);
@@ -30,7 +30,7 @@ function resolveProject(root,update=false) {
         }
         visiting.add(real);
         const files=new Map();
-        const sources=fs.readdirSync(real).filter(f=>f.endsWith(".gran")).sort();
+        const sources=fs.readdirSync(real,{withFileTypes:true}).filter(f=>f.isFile() && f.name.endsWith(".gran")).map(f=>f.name).sort();
         if (!sources.includes(expected ? "lib.gran":"main.gran")) throw Error("missing entry in "+real);
         for (const f of sources) files.set(f,fs.readFileSync(path.join(real,f)));
         const digest=createHash("sha256").update(raw);
@@ -38,13 +38,26 @@ function resolveProject(root,update=false) {
         graph.set(name,{name,real,files,hash:digest.digest("hex"),dependencies});
         for (const key of Object.keys(dependencies).sort()) {
             const value=dependencies[key];
-            if (!/^[a-zA-Z_]\w*$/.test(key) || typeof value!=="string" || !value || path.isAbsolute(value))
-                throw Error("expected relative directory for "+key);
-            visit(path.resolve(real,value),key);
+            if (!/^[a-zA-Z_]\w*$/.test(key) || key==="main") throw Error("invalid library name "+key);
+            if (typeof value==="string") {
+                if (!value || path.isAbsolute(value)) throw Error("expected relative directory for "+key);
+                visit(path.resolve(real,value),key);
+            } else {
+                const ref=pin(root,key,value);
+                const id=JSON.stringify([ref.url.href,ref.version,ref.hash]);
+                const prev=graph.get(key);
+                if (prev && prev.real!==id) throw Error("conflicting package "+key);
+                if (prev) continue;
+                const files=new Map();
+                if (fetches) fetches.push(ref);
+                else files.set("lib.gran",cached(ref));
+                graph.set(key,{name:key,real:id,files,hash:ref.hash});
+            }
         }
         visiting.delete(real);
     }
     visit(root);
+    if (fetches) return;
     const [main,...libs]=graph.values();
     const lock=path.join(root,"gran.lock");
     const data=JSON.stringify({format:1,packages:Object.fromEntries([...graph].map(([id,v])=>[id,v.hash]))},null,2)+"\n";
@@ -56,6 +69,14 @@ function resolveProject(root,update=false) {
         throw Error("missing or stale gran.lock, inspect dependencies and run gran lock");
     }
     return {main,libs};
+}
+async function fetchProject(dir=".") {
+    const refs=[];
+    resolveProject(path.resolve(dir),false,refs);
+    for (const ref of refs) {
+        await download(ref);
+        console.log("verified",ref.name+"@"+ref.version,ref.hash);
+    }
 }
 function init(root) {
     if (fs.existsSync(root) && fs.readdirSync(root).length) throw Error("init needs an empty directory");
@@ -107,4 +128,4 @@ function project(command,root,args) {
         if (failed) throw Error(failed+" of "+cases.length+" failed");
     } finally { fs.rmSync(temp,{recursive:true,force:true}); }
 }
-module.exports={run,project,driver,home,seed,executable};
+module.exports={run,project,fetchProject,driver,home,seed,executable};

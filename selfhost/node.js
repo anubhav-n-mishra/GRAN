@@ -12,6 +12,26 @@ function rt_readText(file) {
     return text;
 }
 function rt_saveText(file, text) { fs.writeFileSync(file, text, {flag:"wx"}); }
+function rt_independent() { return false; }
+function rt_machineTarget() {
+    if (process.arch!=="x64") return "";
+    return process.platform==="win32"?"--windows-x64":process.platform==="linux"?"--linux-x64":"";
+}
+function rt_runImage(hex) {
+    if (!rt_machineTarget()) rt_fail("unsupported native host");
+    const dir=fs.mkdtempSync(path.join(require("node:os").tmpdir(),"gran-native-"));
+    try {
+        const out=path.join(dir,process.platform==="win32"?"app.exe":"app");
+        rt_saveHex(out,hex);
+        const r=spawnSync(out,[],{stdio:"inherit"});
+        if (r.error) throw r.error;
+        process.exitCode=r.status??1;
+    } finally { fs.rmSync(dir,{recursive:true,force:true}); }
+}
+function rt_saveHex(file, hex) {
+    if (hex.length%2 || /[^0-9a-f]/.test(hex)) rt_fail("invalid binary image");
+    fs.writeFileSync(file,Buffer.from(hex,"hex"),{flag:"wx",mode:0o700});
+}
 function rt_saveBinary(file, data) {
     const bytes = Buffer.from(Array.from({length:data.length},(_,i)=>{
         const byte=rt_index(data,BigInt(i));

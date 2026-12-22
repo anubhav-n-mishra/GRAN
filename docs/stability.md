@@ -13,6 +13,10 @@ GRAN 0.4.1 is a preview. The release candidate identifier is the full commit plu
 
 These are maintenance rules. The preview offers no LTS branch, binary compatibility promise or guaranteed interoperability with every Rust or Node release. [Security reports](../SECURITY.md) go directly to the maintainer.
 
+## Direct native candidates
+
+Build and verify each [platform kit](independent.md#prepare-a-local-candidate-from-source) separately. Capture the source revision, runtime and compiler digests, toolchain, static library inputs and test results. Verify redistribution notices for every linked runtime and library and authenticate the distributed archives. Exercise a clean extraction and rollback on each supported platform. Include the direct compiler trials alongside the existing compatibility matrix.
+
 ## Candidate checks
 
 Work in a clean checkout without credentials, on a trusted, reviewed commit. Record the exact revision, tool versions, OS, architecture and test logs. Run the commands in [status](status.md) and the editor suite. Review the CI matrix on Linux, macOS and Windows. A failed or missing required job blocks promotion.

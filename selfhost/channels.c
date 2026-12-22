@@ -68,6 +68,26 @@ static Bool socketDigest(Str s,unsigned char out[20]) {
     return ok;
 #elif defined(__APPLE__)
     return CC_SHA1(s,(CC_LONG)strlen(s),out)!=NULL;
+#elif defined(GRAN_STATIC_LINUX)
+    // Static musl applications cannot dlopen libcrypto. Request the standard
+    // WebSocket opening digest from Linux's AF_ALG hash provider instead.
+    struct {
+        unsigned short family;
+        unsigned char type[14];
+        uint32_t feature, mask;
+        unsigned char name[64];
+    } address={AF_ALG,"hash",0,0,"sha1"};
+    int provider=socket(AF_ALG,SOCK_SEQPACKET,0);
+    if (provider<0) return false;
+    int op=-1;
+    if (!bind(provider,(struct sockaddr *)&address,sizeof(address)))
+        op=accept(provider,NULL,NULL);
+    close(provider);
+    if (op<0) return false;
+    size_t n=strlen(s);
+    Bool ok=send(op,s,n,0)==(ssize_t)n && recv(op,out,20,0)==20;
+    close(op);
+    return ok;
 #else
     typedef unsigned char *(*Hash)(const unsigned char *,size_t,unsigned char *);
     static Hash digest;

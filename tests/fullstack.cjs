@@ -4,8 +4,11 @@ const { once } = require("node:events");
 const { chromium } = require("playwright-core");
 
 async function test() {
-    const server = spawn(process.execPath, ["granlang/runner.mjs", process.argv[2], "serve", "0"],
-        {stdio: ["ignore", "pipe", "inherit"]});
+    const target=process.argv[2];
+    const command=process.argv.includes("--portable")
+        ? (target.endsWith(".cjs") ? [process.execPath,target,"0"] : [target,"0"])
+        : [process.execPath,"granlang/runner.mjs",target,"serve","0"];
+    const server = spawn(command[0],command.slice(1),{stdio:["ignore","pipe","inherit"],windowsHide:true});
     let browser;
     try {
         const [line] = await once(server.stdout, "data", {signal: AbortSignal.timeout(15000)});

@@ -33,5 +33,6 @@ The 0.4.1 preview already ships Rust-backed builds, a self-build check, contract
 | 22 Tools | [Editor and terminal workflows](docs/portable-development.md#22-inspect-a-program) with unsaved buffers, LSP, breakpoints and local inspection. |
 | 23 Direct output | [Linux x64 ELF](docs/portable-development.md#23-cross-compile-a-linux-x64-binary) for integer control flow. Verify identical output from two compilers, arithmetic overflow and rejected syntax. |
 | 24 Migration | [Compare programs and verify a Rust-free kit](docs/portable-development.md#24-migrate-and-verify). Preview parity, independent trials, external review and stable release approval remain open. |
+| Independent native builds | [Direct Windows and Linux x64 compilers](docs/independent.md) reproduce three generations with an empty tool PATH. Verify the runtime, unpacked kit, package pins and Pressroom client. Keep stable promotion gated by the release checklist. |
 
 Keep one Cargo package with stage modules until independent consumers justify more crates. Expand tests alongside each phase. Add fuzzing, resource regression and target benchmarks before broadening trust. Consult [status](docs/status.md) for evidence.

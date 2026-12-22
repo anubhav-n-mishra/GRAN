@@ -1,0 +1,149 @@
+// Static Linux x64 image layout. All labels are relative to the start of
+// the program segment. Forward references occupy one 32-bit displacement.
+fn seek(s: Str, start: Int, ch: Int) -> Int {
+    var i=start;
+    while i<bytes(s) && byteAt(s,i)!=ch { i+=1; }
+    if i==bytes(s) { fail("invalid x64 runtime descriptor"); }
+    return i;
+}
+fn pair(n: Int) -> Str {
+    let alphabet="0123456789abcdef";
+    let hi=n/16;
+    let lo=n%16;
+    return concat(cut(alphabet,hi,hi+1),cut(alphabet,lo,lo+1));
+}
+fn little(value: Int, width: Int) -> Str {
+    var i=0;
+    var result="";
+    var n=value;
+    while i<width {
+        let b=(n%256+256)%256;
+        result=concat(result,pair(b));
+        n=(n-b)/256;
+        i+=1;
+    }
+    return result;
+}
+fn immediate(s: Str) -> Str {
+    // Decimal UInt literals may exceed signed Int. Accumulate two limbs.
+    var hi=0;
+    var lo=0;
+    var i=0;
+    while i<bytes(s) {
+        let n=lo*10+byteAt(s,i)-48;
+        hi=hi*10+n/4294967296;
+        lo=n%4294967296;
+        i+=1;
+    }
+    return concat(little(lo,4),little(hi,4));
+}
+fn disp(slot: Str) -> Str { return little(number(cut(slot,0,bytes(slot)-6)),4); }
+fn write(t: Table, hex: Str) {
+    let cur=concat(lookup(t,"chunk"),hex);
+    put(t,"chunk",cur);
+    put(t,"pc64",digits(number(lookup(t,"pc64"))+bytes(hex)/2));
+}
+fn define(t: Table, name: Str, value: Str) {
+    let id=key("address",name);
+    if hasKey(t,id) { fail(concat("duplicate x64 symbol ",name)); }
+    put(t,id,value);
+}
+fn mark(t: Table, name: Str) { define(t,name,lookup(t,"pc64")); }
+fn fix(t: Table, opcode: Str, symbol: Str, relative: Bool) {
+    write(t,opcode);
+    let index=lookup(t,"fixups");
+    let after=number(lookup(t,"pc64"))+4;
+    put(t,key("chunk",index),lookup(t,"chunk"));
+    put(t,"chunk","");
+    put(t,key("symbol64",index),symbol);
+    var base=0;
+    if relative { base=after; }
+    put(t,key("base64",index),digits(base));
+    put(t,"pc64",digits(after));
+    put(t,"fixups",digits(number(index)+1));
+}
+fn start(t: Table) {
+    put(t,"pc64","0");
+    put(t,"fixups","0");
+    fix(t,"e9","g_main",true);
+}
+fn data(t: Table, name: Str, quoted: Str) {
+    let text=dictionary();
+    var i=1;
+    while i<bytes(quoted)-1 {
+        var b=byteAt(quoted,i);
+        if b==92 {
+            i+=1;
+            b=byteAt(quoted,i);
+            if b==110 { b=10; }
+            else if b==114 { b=13; }
+            else if b==116 { b=9; }
+        }
+        pushText(text,pair(b));
+        i+=1;
+    }
+    let encoded=concat(finish(text),"00");
+    // Inline constants must be skipped when control falls through.
+    write(t,concat("e9",little(bytes(encoded)/2,4)));
+    mark(t,name);
+    write(t,encoded);
+}
+fn link(t: Table) -> Str {
+    let windows=lookup(t,"imageOS")=="--windows-x64";
+    var path="target/portable/linux-x64.grt";
+    var format="GRAN-x64-v1";
+    if windows { path="target/portable/windows-x64.grt"; format="GRAN-pe-v1"; }
+    let host=resource(path);
+    var i=seek(host,0,10);
+    if cut(host,0,i)!=format { fail("incompatible x64 runtime"); }
+    i+=1;
+    while byteAt(host,i)!=10 {
+        let space=seek(host,i,32);
+        let end=seek(host,space+1,10);
+        define(t,cut(host,i,space),cut(host,space+1,end));
+        i=end+1;
+    }
+    let out=dictionary();
+    let length=number(lookup(t,"pc64"));
+    if length>1073741824 { fail("x64 program exceeds 1 GiB"); }
+    var mid=seek(host,i+1,10);
+    if windows {
+        let rva=number(cut(host,i+1,mid));
+        i=mid;
+        mid=seek(host,i+1,10);
+        let previous=number(cut(host,i+1,mid));
+        let raw=(length+511)/512*512;
+        let total=rva+(length+4095)/4096*4096;
+        let sizes=[previous+raw,total,length,raw];
+        var n=0;
+        var start=mid+1;
+        while n<5 {
+            let end=seek(host,start,10);
+            pushText(out,cut(host,start,end));
+            if n<4 { pushText(out,little(sizes[n],4)); }
+            start=end+1;
+            n+=1;
+        }
+    } else {
+        let last=seek(host,mid+1,10);
+        let width=little(length,8);
+        pushText(out,cut(host,i+1,mid));
+        pushText(out,concat(width,width));
+        pushText(out,cut(host,mid+1,last));
+    }
+    var k=0;
+    while k<number(lookup(t,"fixups")) {
+        let index=digits(k);
+        let name=lookup(t,key("symbol64",index));
+        let address=lookup(t,key("address",name));
+        if address=="" { fail(concat("missing x64 symbol ",name)); }
+        let delta=number(address)-number(lookup(t,key("base64",index)));
+        if delta>2147483647 || delta<0-2147483648 { fail("x64 displacement out of range"); }
+        pushText(out,lookup(t,key("chunk",index)));
+        pushText(out,little(delta,4));
+        k+=1;
+    }
+    pushText(out,lookup(t,"chunk"));
+    if windows { pushText(out,little(0,(512-length%512)%512)); }
+    return finish(out);
+}

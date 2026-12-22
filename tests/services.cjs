@@ -134,10 +134,10 @@ async function tasks(app,[bin,...args],db) {
 }
 
 async function main() {
-    for (const mode of process.argv.includes("--js-only") ? ["js"] : ["js","native"]) {
+    for (const mode of process.argv.includes("--direct") ? [ext?"windows-x64":"linux-x64"] : process.argv.includes("--js-only") ? ["js"] : ["js","native"]) {
         const js=mode==="js";
         const [driver,...prefix]=js ? [process.execPath,join(root,"target/portable/gran.cjs")] :
-            [join(root,"target/portable/gran"+ext)];
+            [join(root,(mode.endsWith("-x64")?"target/portable/gran-x64":"target/portable/gran")+ext)];
         const compile=(...args)=>execFileSync(driver,[...prefix,...args],{...opts,timeout:60000,stdio:"pipe"});
         for (const name of ["network","streams","sqlite","server"]) {
             const file=join(dir,name+".gran");

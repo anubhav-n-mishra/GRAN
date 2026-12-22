@@ -2,6 +2,8 @@
 
 Use Node 24 or later for the full set of examples. In these commands `gran` means `sh gran.sh` on Unix or `.\gran.cmd` on Windows, run from the checkout or kit root. An installed preview binary has different commands. For standalone native programs install GCC or Clang with a C11 toolchain, including binutils and system headers. See [bootstrap instructions](selfhost.md) for supported hosts.
 
+For native binaries that can rebuild themselves without installed development tools, see [independent native GRAN](independent.md). That guide also covers full-stack builds and pinned HTTPS libraries.
+
 ## 17. Model data
 
 Run `gran run examples/portable_language.gran`. The [article example](../examples/portable_language.gran) filters out drafts, collects the remaining titles and prints `GRAN #42`.
@@ -56,6 +58,8 @@ Use `fn main() { print(rates::total()); }` in `demo/main.gran`. Run `gran lock d
 
 The resolver follows relative directories transitively, checks names and cycles, and hashes the manifest bytes plus every top-level library `.gran` file. App source edits do not invalidate the lock. Line-ending changes in hashed files do. Review a dependency change before regenerating the lock. Libraries export one `lib.gran` each into a flat module namespace. Keep names unique and reserve `main` for the entry. There is no remote registry, install script or version solver.
 
+A library may instead use a [pinned HTTPS source](independent.md#bring-in-a-pinned-library). Run `gran fetch` explicitly before locking. Builds only read verified local files.
+
 ## 19. Launch a native window
 
 Install Tk with `wish` on PATH or set `GRAN_WISH` to its executable. From a scratch directory run the launcher by absolute path with `desktop /absolute/path/to/examples/portable_desktop.gran`. Type a note, check Complete and click Save. The [app](../examples/portable_desktop.gran) reads and replaces `note.txt` in the working directory. It persists the note text only.
@@ -106,6 +110,8 @@ node redis-demo.cjs 6379 gran-demo-unique
 - In VS Code set `gran.profile` to `portable`, `gran.compilerPath` to `node` and `gran.compilerArgs` to an array containing the absolute path to `selfhost/cli.cjs`. Choose `web` for browser apps. The extension uses `check --stdin --json` for diagnostics. Use the terminal debugger here. The extension's debug adapter targets the preview.
 
 ## 23. Cross-compile a Linux x64 binary
+
+This section describes the minimal integer target. [The general x64 targets](independent.md) compile records, collections, generics, tasks, services and GRAN itself.
 
 ```sh
 gran check --elf-x64-linux examples/portable_elf.gran

@@ -31,6 +31,31 @@ run(["scripts/bootstrap.mjs","--js-only"]);
 for (const suite of ["evolution","projects","tools"]) run(["tests/"+suite+".cjs","--js-only"]);
 const temp=mkdtempSync(join(tmpdir(),"gran migration "));
 try {
+    if (manifest.platform) {
+        const win=process.platform==="win32";
+        const target=win?"windows-x64":"linux-x64";
+        assert.equal(manifest.platform,target);
+        const exe=win?"gran.exe":"gran";
+        assert.ok(Object.hasOwn(manifest.sha256,exe));
+        assert.ok(Object.hasOwn(manifest.sha256,"target/portable/"+target+".grt"));
+        const bare={PATH:join(temp,"no-tools")};
+        if (win) Object.assign(bare,{SystemRoot:process.env.SystemRoot,TEMP:temp,TMP:temp});
+        function execute(bin,...args) {
+            const result=spawnSync(bin,args,{cwd:temp,env:bare,encoding:"utf8",timeout:120000});
+            if (result.error) throw result.error;
+            assert.equal(result.status,0,result.stderr);
+            return result.stdout.trim();
+        }
+        const native=join(root,exe);
+        const app=join(temp,win?"app.exe":"app");
+        execute(native,"build","--native",join(root,"tests/independent.gran"),"-o",app);
+        assert.equal(execute(app),"direct checks passed");
+        assert.match(execute(native,"run",join(root,"examples/portable_data.gran")),/tea, green/);
+        const rebuilt=join(temp,exe);
+        execute(native,"build",join(root,"selfhost/compiler.gran"),"-o",rebuilt);
+        assert.equal(createHash("sha256").update(readFileSync(rebuilt)).digest("hex"),manifest.sha256[exe]);
+        console.log("Unpacked",target,"rebuilt itself outside the kit with an empty tool PATH");
+    }
     const bad=join(temp,"legacy.gran");
     const old="class Legacy {}";
     writeFileSync(bad,old);
