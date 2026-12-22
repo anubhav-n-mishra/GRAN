@@ -4,6 +4,10 @@ The compiler is [a GRAN program](../selfhost/compiler.gran). It parses its own s
 
 See [portable development](portable-development.md) for typed collections, projects, desktop programs, concurrency, HTTPS, Redis, editor support, direct ELF generation and migration. These additional commands use the local launchers.
 
+## Native kits
+
+On Windows and Linux x64 the [direct compiler](independent.md) emits PE or ELF machine code, including the compiler itself. Its default target and runtime preparation differ from the Node and C bootstrap paths documented below.
+
 ## First run
 
 Use Node 22 or later. The examples below run from the root of the checkout or the unpacked portable kit. On Windows you can replace `node selfhost/seed.cjs` with `.\gran.cmd`. On Unix use `sh gran.sh`. These local launchers set GRAN_HOME. They do not modify globally installed commands.
@@ -131,6 +135,6 @@ Use trusted programs and stylesheets. This local tool provides no isolation. Nat
 
 ## Compatibility and verification
 
-The portable compiler builds without Rust and Cargo. Existing Rust interop, Cargo projects, full-stack builds, WASI, Tk packaging and reference debugging remain on the preview path. Portable projects use separate service, SQLite, Tk and editor adapters. The repository launchers select the portable compiler. An installed gran command or editor configuration may still select the preview.
+Portable applications can use the direct and C backends. The full-stack compiler accepts a shared GRAN module, client and portable server. Existing Rust interop, Cargo projects, WASI, Tk packaging, reference debugging and legacy server syntax remain on the preview path. Portable projects use separate service, SQLite, Tk and editor adapters. The repository launchers select the portable compiler. An installed gran command or editor configuration may still select the preview.
 
 Phase 12 verification covered JS and native self-compilation on Windows with MinGW-w64 and on Linux x86-64 under WSL. The Linux bootstrap and portable suite ran with only node, gcc, as and ld on PATH. Daymark and Relay ran in Chrome and Edge. The compiler remains experimental.

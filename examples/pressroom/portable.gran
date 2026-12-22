@@ -1,0 +1,54 @@
+// Portable entry for the same shared.gran, client.gran and client.css.
+fn reject(req: Table) -> Result<Bool,String> {
+    return server::json(req,400,"{\"error\":\"invalid order\"}");
+}
+fn quote(req: Table) -> Result<Bool,String> {
+    match json::parse(server::body(req)) {
+        Err(e)=>{ return reject(req); },
+        Ok(doc)=>{
+            let count=json::get(doc,0,"copies");
+            let ink=json::get(doc,0,"color");
+            if json::size(doc,0)!=2 || count<0 || ink<0 ||
+                json::kind(doc,count)!="string" || json::kind(doc,ink)!="bool" { return reject(req); }
+            let text=json::value(doc,count);
+            if !integerLiteral(text) { return reject(req); }
+            let order=Order(number(text),json::value(doc,ink)=="true");
+            if !valid(order) { return server::json(req,422,"{\"error\":\"quantity outside print range\"}"); }
+            var rate=2;
+            var service="Black ink";
+            if order.color { rate=5; service="Full color"; }
+            let q=Quote(12+order.copies*rate,service);
+            let total=json::quote(digits(q.total));
+            let result=concat(concat("{\"total\":",total),concat(",\"service\":",concat(json::quote(q.service),"}")));
+            return server::json(req,200,result);
+        }
+    }
+}
+fn route(req: Table) -> Result<Bool,String> {
+    let path=server::path(req);
+    if server::method(req)=="GET" {
+        if path=="/" { return server::reply(req,200,"text/html; charset=utf-8",clientPage()); }
+        if path=="/api/stock" {
+            let stock=Stock(limit());
+            return server::json(req,200,concat("{\"available\":",concat(json::quote(digits(stock.available)),"}")));
+        }
+    }
+    if server::method(req)=="POST" && path=="/api/quote" { return quote(req); }
+    return server::text(req,404,"Not found");
+}
+fn serve(port: Int) -> Result<Bool,String> {
+    let bound=server::listen(port)?;
+    print(concat("Listening on http://127.0.0.1:",digits(bound)));
+    while true {
+        let req=server::poll(200)?;
+        if server::ready(req) {
+            match route(req) { Ok(ok)=>{}, Err(e)=>{ console::error(e); } }
+        }
+    }
+    return Ok(true);
+}
+fn main() {
+    var port=8080;
+    if argument(1)!="" { port=number(argument(1)); }
+    match serve(port) { Ok(ok)=>{}, Err(e)=>{fail(e);} }
+}

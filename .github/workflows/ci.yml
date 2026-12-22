@@ -4,6 +4,65 @@ permissions:
   contents: read
 
 jobs:
+  direct:
+    name: Direct x64 (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "24"
+      - run: node scripts/bootstrap.mjs --js-only
+      - if: runner.os == 'Windows'
+        run: node scripts/windows-host.mjs
+      - if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libsqlite3-dev
+          GRAN_SQLITE_OBJECT="$(gcc -print-file-name=libsqlite3.a)" sh scripts/native-host.sh
+      - run: node scripts/independent.mjs
+      - run: node tests/portable.cjs --direct
+      - run: node tests/standard.cjs --direct
+      - run: node tests/services.cjs --direct
+      - run: node tests/async.cjs --direct
+      - run: node tests/redis.cjs --direct
+      - run: node scripts/bundle.mjs target/candidate --direct
+      - name: Verify a clean extraction of the Windows kit
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          Compress-Archive -LiteralPath target/candidate -DestinationPath target/candidate.zip
+          Get-FileHash target/candidate.zip -Algorithm SHA256
+          Expand-Archive -LiteralPath target/candidate.zip -DestinationPath "$env:RUNNER_TEMP/native kit"
+          node scripts/verify-kit.mjs "$env:RUNNER_TEMP/native kit/candidate"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $env:GRAN_DRIVER = "$env:RUNNER_TEMP/native kit/candidate/gran.exe"
+          node "$env:RUNNER_TEMP/native kit/candidate/tests/projects.cjs"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          node "$env:RUNNER_TEMP/native kit/candidate/tests/tools.cjs"
+      - name: Verify a clean extraction of the Linux kit
+        if: runner.os == 'Linux'
+        run: |
+          tar -czf target/candidate.tar.gz -C target candidate
+          sha256sum target/candidate.tar.gz
+          mkdir "$RUNNER_TEMP/native kit"
+          tar -xzf target/candidate.tar.gz -C "$RUNNER_TEMP/native kit"
+          node scripts/verify-kit.mjs "$RUNNER_TEMP/native kit/candidate"
+          export GRAN_DRIVER="$RUNNER_TEMP/native kit/candidate/gran"
+          node "$RUNNER_TEMP/native kit/candidate/tests/projects.cjs"
+          node "$RUNNER_TEMP/native kit/candidate/tests/tools.cjs"
+      - if: runner.os == 'Linux'
+        run: |
+          npm install --prefix target/browser-test --ignore-scripts playwright-core@1.66.1
+          kit="$RUNNER_TEMP/native kit/candidate"
+          "$kit/gran" build --fullstack "$kit/examples/pressroom" -o target/pressroom
+          NODE_PATH="$PWD/target/browser-test/node_modules" CHROME="$(command -v google-chrome)" node tests/fullstack.cjs "$PWD/target/pressroom" --portable
+
   selfhost:
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -41,6 +100,7 @@ jobs:
           node tests/tools.cjs
           GRAN_DRIVER="$PWD/target/portable/gran" node tests/tools.cjs
           node tests/gateway.cjs
+          node tests/packages.cjs
           node tests/redis.cjs
           GRAN_TEST_REDIS_PORT=16379 node tests/redis.cjs
           node scripts/bundle.mjs "$RUNNER_TEMP/GRAN-portable"

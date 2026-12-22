@@ -483,8 +483,52 @@ static Str rt_readText(Str file) {
     if (ferror(f) || fclose(f)) rt_fail("read failed");
     return rt_finish(t);
 }
+static Str rt_machineTarget(void) {
+#ifdef _WIN32
+    return "--windows-x64";
+#elif defined(__linux__) && defined(__x86_64__)
+    return "--linux-x64";
+#else
+    return "";
+#endif
+}
+static Bool rt_independent(void) {
+#if defined(GRAN_STATIC_LINUX) || defined(GRAN_STATIC_WINDOWS)
+    return true;
+#else
+    return false;
+#endif
+}
 static Str rt_resource(Str file) {
     Str root = getenv("GRAN_HOME");
+#ifdef GRAN_STATIC_WINDOWS
+    char path[4096];
+    if (!root) {
+        DWORD n=GetModuleFileNameA(NULL,path,sizeof(path));
+        if (n && n<sizeof(path)) {
+            char *slash=strrchr(path,'\\');
+            if (slash) {
+                *slash=0;
+                Str probe=rt_concat(path,"/target/portable/windows-x64.grt");
+                if (!_access(probe,4)) root=path;
+            }
+        }
+    }
+#elif defined(GRAN_STATIC_LINUX)
+    char path[4096];
+    if (!root) {
+        ssize_t n=readlink("/proc/self/exe",path,sizeof(path)-1);
+        if (n>0 && (size_t)n<sizeof(path)-1) {
+            path[n]=0;
+            char *slash=strrchr(path,'/');
+            if (slash) {
+                *slash=0;
+                Str probe=rt_concat(path,"/target/portable/linux-x64.grt");
+                if (!access(probe,R_OK)) root=path;
+            }
+        }
+    }
+#endif
     Str s = rt_readText(root ? rt_concat(rt_concat(root,"/"),file) : file);
     if (!strstr(s,"\r\n")) return s;
     char *out = rt_alloc(strlen(s)+1), *p = out;
@@ -504,6 +548,18 @@ static void rt_saveBinary(Str file, Ints data) {
 #endif
     if (fclose(f) || !ok) { remove(file); rt_fail("binary write failed"); }
 }
+static void rt_saveHex(Str file, Str hex) {
+    static const char digits[]="0123456789abcdef";
+    size_t len=strlen(hex);
+    if (len%2 || len/2>INT64_MAX) rt_fail("invalid binary image");
+    Ints data={rt_buffer(len/2),(Int)(len/2)};
+    for (size_t i=0; i<len; i+=2) {
+        const char *a=strchr(digits,hex[i]), *b=strchr(digits,hex[i+1]);
+        if (!a || !b) rt_fail("invalid binary image");
+        data.buf->data[i/2]=(a-digits)*16+(b-digits);
+    }
+    rt_saveBinary(file,data);
+}
 static void rt_saveText(Str file, Str text) {
     FILE *f = fopen(file,"wbx");
     if (!f) rt_fail(rt_concat("cannot create new output ",file));
@@ -511,6 +567,23 @@ static void rt_saveText(Str file, Str text) {
     if (fclose(f) || result == EOF) { remove(file); rt_fail("write failed"); }
 }
 
+#ifdef _WIN32
+static void rt_runImage(Str hex) {
+    char path[MAX_PATH],name[80];
+    DWORD n=GetTempPathA(sizeof(path),path);
+    if (!n || n>=sizeof(path)) rt_fail("missing temporary directory");
+    snprintf(name,sizeof(name),"gran-%lu-%llu",GetCurrentProcessId(),(unsigned long long)GetTickCount64());
+    Str dir=rt_concat(path,name);
+    if (!CreateDirectoryA(dir,NULL)) rt_fail("cannot create run directory");
+    Str out=rt_concat(dir,"\\program.exe");
+    rt_saveHex(out,hex);
+    Str arg=rt_concat(rt_concat("\"",out),"\"");
+    intptr_t status=_spawnl(_P_WAIT,out,arg,NULL);
+    remove(out);
+    RemoveDirectoryA(dir);
+    if (status) exit(status<0?1:(int)status);
+}
+#endif
 #ifndef _WIN32
 static int rt_spawn(char *const args[]) {
     pid_t pid = fork();
@@ -519,6 +592,22 @@ static int rt_spawn(char *const args[]) {
     int status;
     while (waitpid(pid,&status,0) < 0) if (errno != EINTR) rt_fail("wait failed");
     return WIFEXITED(status) ? WEXITSTATUS(status) : 1;
+}
+static void rt_runImage(Str hex) {
+#if defined(__linux__) && defined(__x86_64__)
+    char tmp[]="/tmp/gran-native.XXXXXX";
+    if (!mkdtemp(tmp)) rt_fail("cannot create run directory");
+    Str file=rt_concat(tmp,"/app");
+    rt_saveHex(file,hex);
+    char *args[]={(char *)file,NULL};
+    int status=rt_spawn(args);
+    remove(file);
+    rmdir(tmp);
+    if (status) exit(status);
+#else
+    (void)hex;
+    rt_fail("running a Linux image requires Linux x86-64");
+#endif
 }
 static void rt_linkNative(Str dest, Str code) {
     char *tmp = (char *)rt_concat(dest,".XXXXXX");

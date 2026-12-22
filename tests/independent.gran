@@ -1,0 +1,32 @@
+struct Entry { text: Str, count: Int }
+fn check(ok: Bool) { if !ok { fail("direct target regression"); } }
+async fn later(item: Option<Entry>) -> Option<Entry> {
+    await tasks::yield_now();
+    return item;
+}
+async fn main() {
+    let n=18446744073709551615u;
+    check(n>9223372036854775807u && n%10u==5u);
+    check(0-7 == -7 && -7/3 == -2 && -7%3 == -1);
+    check(0.25f32+0.5f32==0.75f32 && -2.5*3.0 == -7.5);
+    let messages=["hello","café 🍵"];
+    let job=later(Some(Entry(messages[1],42)));
+    var i=0;
+    var map=dictionary();
+    while i<2000 {
+        put(map,digits(i),concat("value-",digits(i)));
+        i+=1;
+    }
+    match await job {
+        None=>{fail("lost record");},
+        Some(v)=>{check(v.count==42 && v.text==messages[1]);}
+    }
+    check(lookup(map,"1999")=="value-1999");
+    let offset=3;
+    let scale=2;
+    let f=|v: Int| (v+offset)*scale;
+    check(f(18)==42);
+    let values=parallel::map([1,2,3],f,2);
+    check(values[0]==8 && values[2]==12);
+    print("direct checks passed");
+}

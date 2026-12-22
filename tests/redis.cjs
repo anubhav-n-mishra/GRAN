@@ -44,9 +44,10 @@ async function test() {
     if (!process.env.GRAN_TEST_REDIS_PORT) {peer.listen(0,"127.0.0.1"); await once(peer,"listening");}
     const port=process.env.GRAN_TEST_REDIS_PORT||String(peer.address().port);
     const opts={cwd:root,windowsHide:true,timeout:20000,encoding:"utf8"};
-    for (const mode of process.argv.includes("--js-only")?["js"]:["js","native"]) {
+    for (const mode of process.argv.includes("--direct")?[process.platform==="win32"?"windows-x64":"linux-x64"]:process.argv.includes("--js-only")?["js"]:["js","native"]) {
         const out=path.join(dir,mode==="js"?"test.cjs":process.platform==="win32"?"test.exe":"test");
-        execFileSync(process.execPath,["selfhost/seed.cjs","build","--"+mode,"examples/portable_redis.gran","-o",out],opts);
+        const driver=mode.endsWith("-x64")?[path.join(root,"target/portable/gran-x64"+(process.platform==="win32"?".exe":""))]:[process.execPath,"selfhost/seed.cjs"];
+        execFileSync(driver[0],[...driver.slice(1),"build","--"+mode,"examples/portable_redis.gran","-o",out],opts);
         const [bin,...prefix]=mode==="js"?[process.execPath,out]:[out];
         const key="gran-test-"+require("node:crypto").randomUUID();
         const {stdout}=await run(bin,[...prefix,port,key],opts);

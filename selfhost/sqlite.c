@@ -19,6 +19,15 @@ typedef struct sqlite3_stmt Statement;
     X(int,finalize,(Statement *)) X(int,total_changes,(DB *))
 #define DB_DECLARE(type,name,args) static type (*sql_##name) args;
 SQL_API(DB_DECLARE)
+#ifdef GRAN_STATIC_SQLITE
+#define DB_EXTERN(type,name,args) extern type sqlite3_##name args;
+SQL_API(DB_EXTERN)
+static Bool dbLoad(void) {
+#define DB_BIND(type,name,args) sql_##name=sqlite3_##name;
+    SQL_API(DB_BIND)
+    return true;
+}
+#else
 static Bool dbLoad(void) {
     static Bool tried,loaded;
     if (tried) return loaded;
@@ -40,6 +49,7 @@ static Bool dbLoad(void) {
     loaded=true;
     return true;
 }
+#endif
 typedef struct { Int id; DB *db; } Connection;
 static Connection databases[16];
 static Int databaseId;

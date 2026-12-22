@@ -1,0 +1,25 @@
+#!/bin/sh
+# Build a relocatable runtime once. The kernel, C startup and library must
+# all target Linux x86-64. No compiler driver participates in later links.
+set -eu
+cd "$(dirname "$0")/.."
+test "$(uname -sm)" = "Linux x86_64" || { echo "requires Linux x86-64" >&2; exit 1; }
+cc=${CC:-gcc}
+lib() { "$cc" -print-file-name="$1"; }
+mkdir -p target/portable
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+set -- -std=c11 -O2 -fno-pie
+if [ "${GRAN_GC_STRESS:-0}" = 1 ]; then set -- "$@" -DGRAN_GC_STRESS; fi
+if [ -n "${GRAN_SQLITE_OBJECT:-}" ]; then set -- "$@" -DGRAN_STATIC_SQLITE; fi
+"$cc" "$@" -c selfhost/machine.c -o "$work/runtime.o"
+set -- "$work/runtime.o"
+if [ -n "${GRAN_SQLITE_OBJECT:-}" ]; then set -- "$@" "$GRAN_SQLITE_OBJECT"; fi
+ld -r -o "$work/host.o" "$(lib crt1.o)" "$(lib crti.o)" "$(lib crtbeginT.o)" \
+    --start-group "$@" "$(lib libm.a)" "$(lib libc.a)" "$(lib libgcc.a)" "$(lib libgcc_eh.a)" --end-group \
+    "$(lib crtend.o)" "$(lib crtn.o)"
+printf '.section .gran,"ax"\n.globl g_main\ng_main: ret\n' | as --64 -o "$work/entry.o"
+ld -static -z noexecstack --section-start=.gran=0x1000000 -o "$work/host" "$work/entry.o" "$work/host.o"
+node scripts/prepare-runtime.mjs "$work/host" "$work/linux-x64.grt"
+mv "$work/host.o" target/portable/host.o
+mv "$work/linux-x64.grt" target/portable/linux-x64.grt

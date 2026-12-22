@@ -4,6 +4,7 @@ Two compiler paths coexist. The [portable compiler](selfhost.md) now rebuilds it
 
 | State | Evidence or boundary |
 |---|---|
+| [Independent x64](independent.md) | The direct compiler rebuilds itself on Windows and Linux x86-64 using a prepared runtime. Node remains part of the tooling. The Pressroom portable entry, HTTPS package pins and standalone kit checks are available for release trials. |
 | [Phases 17–20](portable-development.md) | Typed collections, enums, options, integer closures, local package locks, Tk controls, worker maps, queues and unit cancellation. Node runs maps sequentially. |
 | [Phases 21–24](portable-development.md) | Node HTTPS edge, loopback Redis, editor diagnostics, terminal debugging, an integer-only direct Linux x64 backend, migration comparison and offline kit verification. Independent release gates remain open. |
 | [Phase 16](portable-async.md) | Native and Node builds run async functions with typed tasks. A loopback dashboard serves concurrent WebSocket echoes and HTTP events. Tests cover incremental downloads, suspension, garbage collection and protocol handling. |

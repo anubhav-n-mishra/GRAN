@@ -1,0 +1,360 @@
+// Linux x86-64 SysV. A typed expression names a frame slot. The frontend
+// remains responsible for scopes, type checks and evaluation order.
+fn binary(t: Table) -> Bool { return lookup(t,"image")=="yes"; }
+fn line(t: Table, s: Str) {
+    if !binary(t) { pushText(t,concat(s,"\n")); }
+}
+fn code(t: Table, s: Str, op: Str) {
+    if binary(t) { image::write(t,op); } else { line(t,s); }
+}
+fn branch(t: Table, op: Str, name: Str) {
+    if !binary(t) { line(t,concat(op,name)); return; }
+    var hex="e9";
+    if op=="je " { hex="0f84"; }
+    if op=="jne " { hex="0f85"; }
+    if op=="call " { hex="e8"; }
+    image::fix(t,hex,name,true);
+}
+fn address(t: Table, name: Str, dest: Str) {
+    if !binary(t) { line(t,cat(cat("leaq ",name,"(%rip),"),dest,"")); return; }
+    var op="488d05";
+    if dest=="%rdi" { op="488d3d"; }
+    if dest=="%rsi" { op="488d35"; }
+    image::fix(t,op,name,true);
+}
+fn constant(t: Table, id: Str, quoted: Str) {
+    if binary(t) { image::data(t,id,quoted); return; }
+    line(t,".pushsection .rodata");
+    place(t,id);
+    line(t,concat(".asciz ",quoted));
+    line(t,".popsection");
+}
+fn access(t: Table, value: Str, r: Str, load: Bool) {
+    if !binary(t) {
+        if load { line(t,cat(cat("movq ",value,","),r,"")); }
+        else { line(t,cat(cat("movq ",r,","),value,"")); }
+        return;
+    }
+    var prefix="48";
+    var op="89";
+    if load { op="8b"; }
+    var suffix="85";
+    if r=="%rcx" { suffix="8d"; }
+    if r=="%rdx" { suffix="95"; }
+    if r=="%rdi" { suffix="bd"; }
+    if r=="%rsi" { suffix="b5"; }
+    if r=="%r8" { prefix="4c"; }
+    if r=="%r9" { prefix="4c"; suffix="8d"; }
+    image::write(t,concat(cat(prefix,op,suffix),image::disp(value)));
+}
+fn label(t: Table) -> Str { return concat(".L",fresh(t)); }
+fn place(t: Table, name: Str) {
+    if binary(t) { image::mark(t,name); }
+    else { line(t,concat(name,":")); }
+}
+fn kind(t: Table, k: Str) -> Str {
+    if k=="Int" || k=="Bool" || k=="UInt" || k=="Byte" || lookup(t,key("enum",k))!="" { return "i"; }
+    if isTask(k) { return "f"; }
+    if k=="Str" { return "s"; }
+    if k=="Table" { return "t"; }
+    if k=="Ints" || hasKey(t,key("element",k)) { return "l"; }
+    if floating(k) { return "i"; }
+    if k=="IntFn" || hasKey(t,key("payload",k)) || hasKey(t,key("optional",k)) { return "r"; }
+    if lookup(t,key("struct",k))!="" { return "r"; }
+    error(t,concat("x64 cannot store ",k));
+    return "";
+}
+fn slot(t: Table, k: Str) -> Str {
+    let tags=concat(lookup(t,"slots64"),kind(t,k));
+    if bytes(tags)>4096 { error(t,"x64 function needs too many slots"); }
+    put(t,"slots64",tags);
+    return cat("-",digits(bytes(tags)*8+8),"(%rbp)");
+}
+fn reg(t: Table, i: Int) -> Str {
+    if i==0 { return "%rdi"; }
+    if i==1 { return "%rsi"; }
+    if i==2 { return "%rdx"; }
+    if i==3 { return "%rcx"; }
+    if i==4 { return "%r8"; }
+    if i==5 { return "%r9"; }
+    error(t,"x64 supports up to six function arguments");
+    return "";
+}
+fn move(t: Table, src: Str, dest: Str) {
+    access(t,src,"%rax",true);
+    access(t,dest,"%rax",false);
+}
+fn keep(t: Table, k: Str) -> Expr {
+    if k=="Unit" { return Expr(k,""); }
+    let dest=slot(t,k);
+    access(t,dest,"%rax",false);
+    return Expr(k,dest);
+}
+fn literal(t: Table, k: Str, value: Str) -> Expr {
+    if k=="Str" {
+        let text=label(t);
+        constant(t,text,value);
+        address(t,text,"%rax");
+    } else {
+        var n=value;
+        if n=="true" { n="1"; }
+        if n=="false" { n="0"; }
+        if binary(t) { image::write(t,concat("48b8",image::immediate(n))); }
+        else { line(t,cat("movabsq $",n,",%rax")); }
+    }
+    return keep(t,k);
+}
+fn test(t: Table, value: Str, branch: Str, target: Str) {
+    line(t,concat("cmpq $0,",value));
+    if binary(t) { image::write(t,cat("4883bd",image::disp(value),"00")); }
+    machine::branch(t,branch,target);
+}
+fn enter(t: Table, name: Str) {
+    let id=label(t);
+    put(t,"slots64","");
+    put(t,"frame64",id);
+    line(t,".text");
+    let sym=lookup(t,key("symbol",name));
+    if name=="main" { line(t,".globl g_main"); }
+    place(t,sym);
+    prologue(t,id);
+}
+fn prologue(t: Table, id: Str) {
+    code(t,"pushq %rbp\nmovq %rsp,%rbp","554889e5");
+    if binary(t) { image::fix(t,"4881ec",concat(id,"_size"),false); }
+    line(t,cat("subq $",id,"_size,%rsp"));
+}
+fn activate(t: Table, count: Int) {
+    code(t,"movq %rbp,%rdi","4889ef");
+    address(t,concat(lookup(t,"frame64"),"_map"),"%rsi");
+    code(t,cat("movq $",digits(count),",%rdx"),concat("ba",image::little(count,4)));
+    if lookup(t,"suspends")!="" {
+        let step=label(t);
+        let start=label(t);
+        let k=lookup(t,"return");
+        var tag=105;
+        if k!="Unit" { tag=byteAt(kind(t,k),0); }
+        if binary(t) { image::fix(t,"488d0d",step,true); }
+        else { line(t,cat("leaq ",step,"(%rip),%rcx")); }
+        code(t,cat("movq $",digits(tag),",%r8"),concat("41b8",image::little(tag,4)));
+        branch(t,"call ","gran_spawn");
+        code(t,"leave\nret","c9c3");
+        place(t,step);
+        prologue(t,lookup(t,"frame64"));
+        code(t,"movq %rbp,%rsi","4889ee");
+        branch(t,"call ","gran_resume");
+        code(t,"testq %rax,%rax","4885c0");
+        branch(t,"je ",start);
+        code(t,"jmp *%rax","ffe0");
+        place(t,start);
+        return;
+    }
+    branch(t,"call ","gran_enter");
+    access(t,"-8(%rbp)","%rax",false);
+}
+fn pause(t: Table, job: Expr, k: Str) -> Expr {
+    let resume=label(t);
+    access(t,job.code,"%rdi",true);
+    address(t,resume,"%rsi");
+    code(t,"movq %rbp,%rdx","4889ea");
+    branch(t,"call ","gran_pause");
+    access(t,"-8(%rbp)","%rdi",true);
+    branch(t,"call ","gran_leave");
+    code(t,"leave\nret","c9c3");
+    place(t,resume);
+    branch(t,"call ","gran_answer");
+    return keep(t,k);
+}
+fn leave(t: Table, value: Str) {
+    if lookup(t,"suspends")!="" {
+        if value!="" { access(t,value,"%rdi",true); }
+        else { code(t,"xorl %edi,%edi","31ff"); }
+        branch(t,"call ","gran_finishTask");
+    }
+    access(t,"-8(%rbp)","%rdi",true);
+    branch(t,"call ","gran_leave");
+    if value!="" { access(t,value,"%rax",true); }
+    code(t,"leave\nret","c9c3");
+}
+fn end(t: Table) {
+    let id=lookup(t,"frame64");
+    let tags=lookup(t,"slots64");
+    line(t,cat(cat(".set ",id,"_size,"),digits((bytes(tags)+2)/2*16),""));
+    if binary(t) { image::define(t,concat(id,"_size"),digits((bytes(tags)+2)/2*16)); }
+    constant(t,concat(id,"_map"),cat("\"",tags,"\""));
+}
+fn arguments(t: Table, values: Str, record: Bool) {
+    var i=0;
+    var start=0;
+    var n=0;
+    while i<=bytes(values) && values!="" {
+        if i==bytes(values) || byteAt(values,i)==44 {
+            let v=cut(values,start,i);
+            if record {
+                access(t,v,"%rcx",true);
+                if binary(t) { image::write(t,concat("488988",image::little(8+n*8,4))); }
+                line(t,cat("movq %rcx,",digits(8+n*8),"(%rax)"));
+            } else { access(t,v,reg(t,n),true); }
+            n+=1;
+            i+=1;
+            start=i+1;
+        }
+        i+=1;
+    }
+}
+fn invoke(t: Table, k: Str, symbol: Str, values: Str) -> Expr {
+    arguments(t,values,false);
+    branch(t,"call ",symbol);
+    if k=="Bool" || k=="Byte" { code(t,"movzbq %al,%rax","480fb6c0"); }
+    return keep(t,k);
+}
+fn construct(t: Table, name: Str, values: Str) -> Expr {
+    let params=lookup(t,key("params",name));
+    var tags="";
+    var start=0;
+    var i=0;
+    while i<bytes(params) {
+        if byteAt(params,i)==58 {
+            tags=concat(tags,kind(t,cut(params,start,i)));
+            start=i+1;
+        }
+        i+=1;
+    }
+    let map=label(t);
+    constant(t,map,cat("\"",tags,"\""));
+    address(t,map,"%rdi");
+    branch(t,"call ","gran_record");
+    arguments(t,values,true);
+    return keep(t,name);
+}
+fn field(t: Table, v: Expr, id: Str, k: Str) -> Expr {
+    access(t,v.code,"%rax",true);
+    if binary(t) { image::write(t,concat("488b80",image::little(number(lookup(t,concat("disp:",id))),4))); }
+    line(t,cat("movq ",lookup(t,concat("disp:",id)),"(%rax),%rax"));
+    return keep(t,k);
+}
+fn compare(t: Table, op: Str, a: Expr, b: Expr) -> Expr {
+    var condition="e";
+    if a.kind=="Str" {
+        arguments(t,cat(a.code,", ",b.code),false);
+        branch(t,"call ","gran_eq");
+        code(t,"testb %al,%al","84c0");
+        condition="ne";
+        if op=="!=" { condition="e"; }
+    } else {
+        let signed=a.kind=="Int";
+        access(t,a.code,"%rax",true);
+        if binary(t) { image::write(t,concat("483b85",image::disp(b.code))); }
+        line(t,cat("cmpq ",b.code,",%rax"));
+        if op=="!=" { condition="ne"; }
+        if op=="<" { condition="b"; if signed { condition="l"; } }
+        if op=="<=" { condition="be"; if signed { condition="le"; } }
+        if op==">" { condition="a"; if signed { condition="g"; } }
+        if op==">=" { condition="ae"; if signed { condition="ge"; } }
+    }
+    if binary(t) {
+        var op="94";
+        if condition=="ne" { op="95"; }
+        if condition=="b" { op="92"; }
+        if condition=="be" { op="96"; }
+        if condition=="a" { op="97"; }
+        if condition=="ae" { op="93"; }
+        if condition=="l" { op="9c"; }
+        if condition=="le" { op="9e"; }
+        if condition=="g" { op="9f"; }
+        if condition=="ge" { op="9d"; }
+        image::write(t,cat("0f",op,"c0480fb6c0"));
+    }
+    line(t,cat("set",condition," %al\nmovzbq %al,%rax"));
+    return keep(t,"Bool");
+}
+fn sequence(t: Table, items: Str, k: Str, element: Str) -> Expr {
+    let tag=literal(t,"Int",digits(byteAt(kind(t,element),0)));
+    var xs=invoke(t,k,"gran_empty",tag.code);
+    var start=0;
+    var i=0;
+    while i<=bytes(items) && items!="" {
+        if i==bytes(items) || byteAt(items,i)==44 {
+            xs=invoke(t,k,"gran_append",cat(xs.code,", ",cut(items,start,i)));
+            i+=1;
+            start=i+1;
+        }
+        i+=1;
+    }
+    return xs;
+}
+fn wrap(t: Table, k: Str, inner: Str, v: Str, ok: Bool) -> Expr {
+    let tag=literal(t,"Int",digits(byteAt(kind(t,inner),0)));
+    var flag="0";
+    if ok { flag="1"; }
+    let success=literal(t,"Bool",flag);
+    return invoke(t,k,"gran_wrap",cat(v,", ",cat(tag.code,", ",success.code)));
+}
+fn ifTag(t: Table, value: Expr, present: Bool, skip: Str) {
+    let flag=invoke(t,"Bool","gran_present",value.code);
+    var jump="jne ";
+    if present { jump="je "; }
+    test(t,flag.code,jump,skip);
+}
+fn floatOp(t: Table, op: Str, a: Expr, b: Expr) -> Expr {
+    let operator=literal(t,"Str",cat("\"",op,"\""));
+    var width="0";
+    if a.kind=="F32" { width="1"; }
+    let narrow=literal(t,"Bool",width);
+    var k=a.kind;
+    if precedence(op)<=4 { k="Bool"; }
+    let args=cat(cat(a.code,", ",b.code),", ",cat(operator.code,", ",narrow.code));
+    return invoke(t,k,"gran_floatOp",args);
+}
+fn beginClosure(t: Table, scope: Str) {
+    put(t,"captures","");
+    put(t,"captureCount","0");
+    put(t,"outerFrame",lookup(t,"frame64"));
+    put(t,"outerSlots",lookup(t,"slots64"));
+    let name=concat(".Lclosure",scope);
+    put(t,key("symbol",name),name);
+    branch(t,"jmp ",concat(name,"_end"));
+    enter(t,name);
+    let arg=slot(t,"Int");
+    let env=slot(t,"Ints");
+    access(t,arg,"%rdi",false);
+    access(t,env,"%rsi",false);
+    // Integer-only callbacks never allocate, collect or touch the root stack.
+}
+fn endClosure(t: Table, scope: Str, result: Str, captures: Str) -> Expr {
+    access(t,result,"%rax",true);
+    code(t,"leave\nret","c9c3");
+    end(t);
+    put(t,"frame64",lookup(t,"outerFrame"));
+    put(t,"slots64",lookup(t,"outerSlots"));
+    let name=concat(".Lclosure",scope);
+    place(t,concat(name,"_end"));
+    let env=sequence(t,captures,"Ints","Int");
+    address(t,name,"%rax");
+    let ptr=keep(t,"Int");
+    return invoke(t,"IntFn","gran_closure",cat(ptr.code,", ",env.code));
+}
+fn interpolateText(t: Table, raw: Str) -> Expr {
+    var result=literal(t,"Str","\"\"");
+    var i=1;
+    var start=1;
+    while i<bytes(raw) {
+        if byteAt(raw,i)==123 || i==bytes(raw)-1 {
+            let piece=literal(t,"Str",cat("\"",cut(raw,start,i),"\""));
+            result=invoke(t,"Str","gran_concat",cat(result.code,", ",piece.code));
+            if i==bytes(raw)-1 { return result; }
+            i+=1;
+            start=i;
+            while i<bytes(raw)-1 && byteAt(raw,i)!=125 { i+=1; }
+            if i==bytes(raw)-1 { error(t,"unclosed interpolation"); }
+            var v=variable(t,cut(raw,start,i),lookup(t,"pos"));
+            if v.kind=="Int" { v=invoke(t,"Str","gran_digits",v.code); }
+            else if v.kind=="Bool" { v=invoke(t,"Str","gran_boolText",v.code); }
+            else { same(t,"Str",v.kind); }
+            result=invoke(t,"Str","gran_concat",cat(result.code,", ",v.code));
+            start=i+1;
+        }
+        i+=1;
+    }
+    return result;
+}

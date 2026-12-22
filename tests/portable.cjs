@@ -9,7 +9,9 @@ const program = join(dir,"case.gran");
 const js = [process.execPath,join(root,"target/portable/gran.cjs")];
 const ext = process.platform === "win32" ? ".exe" : "";
 const drivers = [js];
-if (!process.argv.includes("--js-only")) drivers.push([join(root,"target/portable/gran"+ext)]);
+const direct=process.argv.includes("--direct");
+const targetMode=direct?(ext?"--windows-x64":"--linux-x64"):"--native";
+if (!process.argv.includes("--js-only")) drivers.push([join(root,(direct?"target/portable/gran-x64":"target/portable/gran")+ext)]);
 function run([cmd, ...args], expectedError) {
     const child = spawnSync(cmd, args, {
         encoding:"utf8", timeout:20000, cwd:dir, env:{...process.env,GRAN_HOME:root}
@@ -29,7 +31,7 @@ function check(source, output, trap) {
     // program can still be invalid C even when its JS version runs correctly.
     for (const driver of drivers) {
         run([...driver,"check",program]);
-        for (const target of drivers.length === 1 ? ["--js"] : ["--js","--native"]) {
+        for (const target of drivers.length === 1 ? ["--js"] : ["--js",targetMode]) {
             const isJS = target === "--js";
             const binary = join(dir, ++next+(isJS?".cjs":ext));
             run([...driver,"build",target,program,"-o",binary]);

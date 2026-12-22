@@ -153,11 +153,11 @@ async function browser(url) {
 }
 
 async function main() {
-    const modes=process.argv.includes("--js-only") ? ["js"] : ["js","native"];
+    const modes=process.argv.includes("--direct") ? [ext?"windows-x64":"linux-x64"] : process.argv.includes("--js-only") ? ["js"] : ["js","native"];
     for (const mode of modes) {
         const js=mode==="js";
         const [driver,...prefix]=js ? [process.execPath,join(root,"target/portable/gran.cjs")] :
-            [join(root,"target/portable/gran"+ext)];
+            [join(root,(mode.endsWith("-x64")?"target/portable/gran-x64":"target/portable/gran")+ext)];
         const compile=(...args)=>execFileSync(driver,[...prefix,...args],{...opts,timeout:60000,stdio:"pipe"});
         function build(file) {
             const out=join(cwd,file.split("/").pop()+(js?".cjs":ext));

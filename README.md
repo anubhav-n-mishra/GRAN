@@ -2,7 +2,7 @@
 
 ## Self-hosted compiler · experimental
 
-[The GRAN compiler](selfhost/compiler.gran) builds itself, command-line programs and single-file browser apps without Rust or Cargo. Start with Node 22+ and add GCC for native builds. From the checkout run these commands.
+[The GRAN compiler](selfhost/compiler.gran) builds itself, native programs, browser apps and [Pressroom](examples/pressroom/portable.gran). The [independent Windows and Linux x64 kits](docs/independent.md) compile and run GRAN programs with no external compiler or Node installation. Each includes a prepared runtime. Start a source bootstrap with Node 22+ or Node 24+ for all examples. The original native C path requires GCC.
 
 ~~~sh
 node scripts/bootstrap.mjs --js-only

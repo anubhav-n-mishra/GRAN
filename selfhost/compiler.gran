@@ -2,6 +2,10 @@
 // Tables are shared handles. Tokens are indexed by their decimal offset.
 mod elf;
 struct Expr { kind: Str, code: Str }
+mod machine;
+mod image;
+
+fn x64(t: Table) -> Bool { return lookup(t,"machine")=="yes" && !parsingTemplate(t); }
 
 fn cat(a: Str, b: Str, c: Str) -> Str { return concat(concat(a, b), c); }
 fn key(a: Str, b: Str) -> Str { return cat(a, ":", b); }
@@ -280,7 +284,7 @@ fn declaration(t: Table, k: Str, id: Str) -> Str {
     return concat("let ", id);
 }
 fn emit(t: Table, line: Str) {
-    if !parsingTemplate(t) { pushText(t, concat(line, "\n")); }
+    if !x64(t) && !parsingTemplate(t) { pushText(t, concat(line, "\n")); }
 }
 
 // C locals are the roots. Trace their current values, including assignments.
@@ -406,6 +410,7 @@ fn library(t: Table) {
         builtin(t, "ui::set", "Unit", "Str:Str:");
         builtin(t, "ui::put", "Unit", "Str:Int:");
         builtin(t, "ui::number", "Int", "Str:Int:");
+        builtin(t, "ui::fetch", "Unit", "Str:Str:");
         builtin(t, "ui::path", "Str", "");
         builtin(t, "ui::navigate", "Unit", "Str:");
     } else {
@@ -437,6 +442,10 @@ fn library(t: Table) {
         builtin(t, "readText", "Str", "Str:");
         builtin(t, "saveText", "Unit", "Str:Str:");
         builtin(t, "saveBinary", "Unit", "Str:Ints:");
+        builtin(t, "saveHex", "Unit", "Str:Str:");
+        builtin(t, "independent", "Bool", "");
+        builtin(t, "machineTarget", "Str", "");
+        builtin(t, "runImage", "Unit", "Str:");
         builtin(t, "argument", "Str", "Int:");
         builtin(t, "resource", "Str", "Str:");
         builtin(t, "linkNative", "Unit", "Str:Str:");
@@ -483,6 +492,9 @@ fn record(t: Table) {
     var fields = "";
     var traces = "";
     var names = "";
+    var schema="";
+    var wire=true;
+    var offset = 8;
     var more = true;
     while more && peek(t) != "}" {
         let label = identifier(t);
@@ -491,6 +503,12 @@ fn record(t: Table) {
         let id = key(key("field", name), label);
         if lookup(t, id) != "" { error(t, "duplicate field"); }
         put(t, id, k);
+        if x64(t) { put(t,concat("disp:",id),digits(offset)); offset+=8; }
+        if lookup(t,"web")=="yes" {
+            if k!="Bool" && k!="Int" && k!="Str" { wire=false; }
+            if schema!="" { schema=concat(schema,","); }
+            schema=cat(schema,cat("[\"",label,"\","),cat("\"",k,"\"]"));
+        }
         signature = cat(signature, k, ":");
         fields = cat(fields, declaration(t, k, concat("m_", label)), "; ");
         if native(t) { traces = concat(traces, traceField(k, concat("m_", label))); }
@@ -500,6 +518,7 @@ fn record(t: Table) {
     }
     requireToken(t, "}");
     if signature == "" { error(t, "record requires fields"); }
+    if wire && schema!="" { put(t,key("wire",name),cat("[",schema,"]")); }
     registerFn(t, name, name, signature);
     put(t, key("struct", name), "yes");
     if native(t) {
@@ -731,6 +750,7 @@ fn bind(t: Table, name: Str, k: Str, code: Str, mutable: Bool) {
     }
     put(t, key("kind", code), k);
     if mutable { put(t, key("mut", code), "yes"); }
+    else { put(t, key("mut", code), ""); }
 }
 fn findBinding(t: Table, name: Str) -> Str {
     var scope = lookup(t, "scope");
@@ -745,9 +765,18 @@ fn variable(t: Table, name: Str, token: Str) -> Expr {
     let code = findBinding(t,name);
     if code == "" { errorAt(t, token, concat("unknown variable ", name)); }
     let k = lookup(t,key("kind",code));
+    if x64(t) && code=="arg" { return Expr("Int","-16(%rbp)"); }
     if lookup(t,"lambda") != "" && code != "arg" {
         same(t,"Int",k);
         let index = lookup(t,"captureCount");
+        if x64(t) {
+            var prev=lookup(t,"captures");
+            if prev!="" { prev=concat(prev,", "); }
+            put(t,"captures",concat(prev,code));
+            put(t,"captureCount",digits(number(index)+1));
+            let indexSlot=machine::literal(t,"Int",index);
+            return machine::invoke(t,"Int","gran_index",concat("-24(%rbp), ",indexSlot.code));
+        }
         put(t,"captures",cat(lookup(t,"captures"),",",code));
         put(t,"captureCount",digits(number(index)+1));
         return Expr(k,cat("env[",index,"]"));
@@ -757,6 +786,7 @@ fn variable(t: Table, name: Str, token: Str) -> Expr {
 
 // Evaluate effectful expressions once, left to right, even with a C backend.
 fn storeTemp(t: Table, k: Str, code: Str) -> Expr {
+    if x64(t) { error(t,"unsupported x64 expression"); }
     if lookup(t,"lambda") != "" { return Expr(k,code); }
     if k == "Unit" {
         emit(t, concat(code, ";"));
@@ -853,25 +883,48 @@ fn call(t: Table, original: Str, receiver: Expr, token: Str) -> Expr {
     let slot = findBinding(t,original);
     if slot != "" && lookup(t,key("kind",slot)) == "IntFn" {
         same(t,"Int:",params);
+        if x64(t) { return machine::invoke(t,"Int","gran_apply",cat(slot,", ",values)); }
         return storeTemp(t,"Int",cat(cat("rt_apply(",slot,", "),values,")"));
     }
     if original == "Some" {
         if first == "" || params != concat(first,":") { error(t,"Some expects one value"); }
         let kind = optionKind(t,first);
+        if x64(t) { return machine::wrap(t,kind,first,values,true); }
         return storeTemp(t,kind,variant(t,kind,true,values));
+    }
+    if lookup(t,"web")=="yes" && (original=="ui::decode" || original=="ui::post" || original=="ui::int") {
+        let k=concat("Res_",first);
+        if original=="ui::int" {
+            same(t,"Str:",params);
+            put(t,"payload:Res_Int","Int");
+            return storeTemp(t,"Res_Int",cat("rt_wireInt(",values,")"));
+        }
+        let schema=lookup(t,key("wire",first));
+        if schema=="" { errorAt(t,token,"expected record of Int, Bool and String fields"); }
+        let args=cat(schema,", ",values);
+        if original=="ui::post" {
+            same(t,concat(first,":Str:Str:"),params);
+            return storeTemp(t,"Unit",cat("rt_wirePost(",args,")"));
+        }
+        same(t,concat(first,":Str:"),params);
+        put(t,key("payload",k),first);
+        return storeTemp(t,k,cat("rt_wireDecode(",args,")"));
     }
     let elem = lookup(t,key("element",first));
     if elem != "" && (original == "len" || original == "append" || original == "index") {
         if original == "len" {
             same(t,concat(first,":"),params);
+            if x64(t) { return machine::invoke(t,"Int","gran_len",values); }
             if native(t) { return Expr("Int",concat(values,".size")); }
             return storeTemp(t,"Int",cat("rt_len(",values,")"));
         }
         if original == "index" {
             same(t,concat(first,":Int:"),params);
+            if x64(t) { return machine::invoke(t,elem,"gran_index",values); }
             return vectorIndex(t,elem,values);
         }
         same(t,cat(first,":",concat(elem,":")),params);
+        if x64(t) { return machine::invoke(t,first,"gran_append",values); }
         if !native(t) { return storeTemp(t,first,cat("rt_append(",values,")")); }
         let xs = cut(values,0,bytes(values)-bytes(tail)-2);
         let data = cat("(",typename(elem),"[]){");
@@ -884,6 +937,7 @@ fn call(t: Table, original: Str, receiver: Expr, token: Str) -> Expr {
         if payload == "" { error(t, "Result constructor requires Result return type"); }
         if name == "Ok" { same(t, concat(payload, ":"), params); }
         else { same(t, "Str:", params); }
+        if x64(t) { return machine::wrap(t,result,first,values,name=="Ok"); }
         return storeTemp(t, result, variant(t, result, name == "Ok", values));
     }
     if name == "print" {
@@ -896,6 +950,7 @@ fn call(t: Table, original: Str, receiver: Expr, token: Str) -> Expr {
         if params == "Bool:" { printer = "rt_printBool"; }
         if params == "F32:" { printer = "rt_printF32"; }
         if params == "F64:" { printer = "rt_printF64"; }
+        if x64(t) { return machine::invoke(t,"Unit",concat("gran_",cut(printer,3,bytes(printer))),values); }
         return storeTemp(t, "Unit", cat(printer, "(", concat(values, ")")));
     }
     if lookup(t,"module:tasks") == "" {
@@ -905,15 +960,21 @@ fn call(t: Table, original: Str, receiver: Expr, token: Str) -> Expr {
                 same(t,"Int:",params);
                 timer = "rt_taskSleep";
             } else { same(t,"",params); }
+            if x64(t) { return machine::invoke(t,taskKind(t,"Unit"),concat("gran_",cut(timer,3,bytes(timer))),values); }
             return storeTemp(t,taskKind(t,"Unit"),cat(timer,"(",concat(values,")")));
         }
         if name == "tasks::cancel" || name == "tasks::cancelled" {
             same(t,"Task_Unit:",params);
+            if x64(t) {
+                if name=="tasks::cancel" { return machine::invoke(t,"Bool","gran_taskCancel",values); }
+                return machine::invoke(t,"Bool","gran_taskCancelled",values);
+            }
             if name == "tasks::cancel" { return storeTemp(t,"Bool",cat("rt_taskCancel(",values,")")); }
             return storeTemp(t,"Bool",cat("rt_taskCancelled(",values,")"));
         }
         if name == "tasks::ready" {
             if !isTask(first) || params != concat(first,":") { errorAt(t,token,"ready expects one Task"); }
+            if x64(t) { return machine::invoke(t,"Bool","gran_taskReady",values); }
             return storeTemp(t,"Bool",cat("rt_taskReady(",values,")"));
         }
     }
@@ -941,6 +1002,13 @@ fn call(t: Table, original: Str, receiver: Expr, token: Str) -> Expr {
         if bytes(name) > 4 && cut(name, 0, 4) == "ui::" {
             callee = concat("ui.", cut(name, 4, bytes(name)));
         }
+    }
+    if x64(t) {
+        if lookup(t,key("struct",name))!="" { return machine::construct(t,name,values); }
+        if lookup(t,key("builtin",name))!="" {
+            callee=concat("gran_",name);
+        }
+        return machine::invoke(t,k,callee,values);
     }
     if native(t) && lookup(t, key("struct", name)) != "" {
         return storeTemp(t, k, cat(cat("(R_", name, "){"), values, "}"));
@@ -970,6 +1038,9 @@ fn listLiteral(t: Table) -> Expr {
     requireToken(t, "]");
     if element == "" { element = "Int"; }
     let kind = listKind(t,element);
+    if x64(t) {
+        return machine::sequence(t,items,kind,element);
+    }
     if !native(t) { return storeTemp(t,kind,cat("[", items, "]")); }
     if element != "Int" {
         var trace = "NULL";
@@ -1011,6 +1082,7 @@ fn suspend(t: Table, job: Expr) -> Expr {
     if parsingTemplate(t) { return Expr("Generic",""); }
     let k = lookup(t,key("joined",job.kind));
     if k == "" { error(t,"await expects a Task"); }
+    if x64(t) { return machine::pause(t,job,k); }
     if !native(t) { return storeTemp(t,k,cat("(yield ",job.code,")")); }
     let pc = digits(number(lookup(t,"counter"))+1);
     put(t,"counter",pc);
@@ -1039,11 +1111,13 @@ fn closure(t: Table) -> Expr {
     put(t,"lambda",scope);
     put(t,"captures","0");
     put(t,"captureCount","1");
+    if x64(t) { machine::beginClosure(t,scope); }
     let value = expression(t,1);
     same(t,"Int",value.kind);
     put(t,"lambda","");
     put(t,"scope",outer);
     let env = lookup(t,"captures");
+    if x64(t) { return machine::endClosure(t,scope,value.code,env); }
     if !native(t) {
         let code = cat("((env)=>arg=>",value.code,")([");
         return storeTemp(t,"IntFn",cat(code,env,"])"));
@@ -1083,14 +1157,21 @@ fn atom(t: Table) -> Expr {
     if lookup(t,"lambda") != "" && !letter(byteAt(peek(t),0)) && !digit(byteAt(peek(t),0)) && peek(t) != "(" && peek(t) != "-" {
         error(t,"expected integer closure operand");
     }
-    if accept(t,"|") { return closure(t); }
+    if accept(t,"|") {
+        return closure(t);
+    }
     if peek(t) == "f" && byteAt(lookup(t,digits(number(lookup(t,"pos"))+1)),0) == 34 {
         take(t);
+        if x64(t) { return machine::interpolateText(t,take(t)); }
         return interpolate(t,take(t));
     }
     if accept(t,"None") {
         let k = lookup(t,"hint");
         if lookup(t,key("optional",k)) == "" { error(t,"None requires Option type"); }
+        if x64(t) {
+            let zero=machine::literal(t,"Int","0");
+            return machine::wrap(t,k,"Int",zero.code,false);
+        }
         if native(t) { return storeTemp(t,k,cat("(",typename(k),"){0}")); }
         return storeTemp(t,k,"({ok:false})");
     }
@@ -1104,22 +1185,34 @@ fn atom(t: Table) -> Expr {
     if accept(t, "!") {
         let v = expression(t, 7);
         same(t, "Bool", v.kind);
+        if x64(t) { return machine::invoke(t,"Bool","gran_not",v.code); }
         return Expr("Bool", cat("(!", v.code, ")"));
     }
     if accept(t, "-") {
         let v = expression(t, 7);
         if parsingTemplate(t) && v.kind == "Generic" { return v; }
+        if x64(t) && floating(v.kind) { return machine::invoke(t,v.kind,"gran_fneg",v.code); }
         if floating(v.kind) { return Expr(v.kind, cat("(-", v.code, ")")); }
         same(t, "Int", v.kind);
+        if x64(t) { return machine::invoke(t,"Int","gran_neg",v.code); }
         return storeTemp(t, "Int", cat("rt_neg(", v.code, ")"));
     }
     let word = peek(t);
-    if word == "true" || word == "false" { return Expr("Bool", take(t)); }
+    if word == "true" || word == "false" {
+        if x64(t) { return machine::literal(t,"Bool",take(t)); }
+        return Expr("Bool", take(t));
+    }
     if digit(byteAt(word, 0)) {
         take(t);
         let precision = lookup(t, key("floatKind", word));
         if precision != "" {
             let raw = lookup(t, key("floatValue", word));
+            if x64(t) {
+                let s=machine::literal(t,"Str",cat("\"",raw,"\""));
+                var decoder="gran_decimalValue";
+                if precision=="F32" { decoder="gran_single"; }
+                return machine::invoke(t,precision,decoder,s.code);
+            }
             if precision == "F32" { return Expr(precision, cat("rt_f32(", raw, ")")); }
             return Expr(precision, raw);
         }
@@ -1133,11 +1226,15 @@ fn atom(t: Table) -> Expr {
             k = "Byte";
             literal = cut(word, 0, n - 2);
         }
+        if x64(t) { return machine::literal(t,k,literal); }
         if !native(t) { return Expr(k, concat(literal, "n")); }
         if k == "Int" { return Expr(k, cat("INT64_C(", literal, ")")); }
         return Expr(k, cat("UINT64_C(", literal, ")"));
     }
-    if byteAt(word, 0) == 34 { return Expr("Str", quoteToken(t, take(t))); }
+    if byteAt(word, 0) == 34 {
+        if x64(t) { return machine::literal(t,"Str",take(t)); }
+        return Expr("Str", quoteToken(t, take(t)));
+    }
     let at = lookup(t, "pos");
     var name = identifier(t);
     if accept(t, "::") {
@@ -1146,6 +1243,7 @@ fn atom(t: Table) -> Expr {
         if lookup(t,key("enum",owner)) != "" {
             let tag = lookup(t,key("case",name));
             if tag == "" { errorAt(t,at,"unknown enum variant"); }
+            if x64(t) { return machine::literal(t,owner,tag); }
             if native(t) { return Expr(owner,tag); }
             return Expr(owner,concat(tag,"n"));
         }
@@ -1173,6 +1271,7 @@ fn combine(t: Table, op: Str, a: Expr, b: Expr) -> Expr {
     same(t, a.kind, b.kind);
     if floating(a.kind) {
         if op == "%" { error(t, "no floating remainder"); }
+        if x64(t) { return machine::floatOp(t,op,a,b); }
         var expr = cat("(", cat(a.code, op, b.code), ")");
         if precedence(op) <= 4 { return Expr("Bool", expr); }
         if a.kind == "F32" { expr = cat("rt_f32(", expr, ")"); }
@@ -1180,6 +1279,7 @@ fn combine(t: Table, op: Str, a: Expr, b: Expr) -> Expr {
     }
     if op == "==" || op == "!=" {
         if a.kind == "Str" {
+            if x64(t) { return machine::compare(t,op,a,b); }
             var cmp = "rt_eq(";
             if op == "!=" { cmp = "!rt_eq("; }
             return Expr("Bool", cat(cmp, cat(a.code, ", ", b.code), ")"));
@@ -1189,6 +1289,7 @@ fn combine(t: Table, op: Str, a: Expr, b: Expr) -> Expr {
         if !scalarInt(a.kind) { error(t, "expected integer operands"); }
     }
     if precedence(op) <= 4 {
+        if x64(t) { return machine::compare(t,op,a,b); }
         return Expr("Bool", cat("(", cat(a.code, op, b.code), ")"));
     }
     var symbol = "add";
@@ -1197,6 +1298,7 @@ fn combine(t: Table, op: Str, a: Expr, b: Expr) -> Expr {
     if op == "/" { symbol = "div"; }
     if op == "%" { symbol = "rem"; }
     if a.kind != "Int" { symbol = cat(a.kind, "_", symbol); }
+    if x64(t) { return machine::invoke(t,a.kind,concat("gran_",symbol),cat(a.code,", ",b.code)); }
     return storeTemp(t, a.kind, cat(cat("rt_", symbol, "("), cat(a.code, ", ", b.code), ")"));
 }
 fn expression(t: Table, minRank: Int) -> Expr {
@@ -1208,7 +1310,12 @@ fn expression(t: Table, minRank: Int) -> Expr {
             let i = expression(t, 1);
             same(t, "Int", i.kind);
             requireToken(t, "]");
-            if elem == "" { a = storeTemp(t, "Int", cat("rt_index(", cat(a.code, ", ", i.code), ")")); }
+            if x64(t) {
+                var target=elem;
+                if target=="" { target="Int"; }
+                a=machine::invoke(t,target,"gran_index",cat(a.code,", ",i.code));
+            }
+            else if elem == "" { a = storeTemp(t, "Int", cat("rt_index(", cat(a.code, ", ", i.code), ")")); }
             else { a = vectorIndex(t,elem,cat(a.code,", ",i.code)); }
         } else {
             requireToken(t, ".");
@@ -1223,7 +1330,8 @@ fn expression(t: Table, minRank: Int) -> Expr {
             } else {
                 let k = lookup(t, key(key("field", a.kind), label));
                 if k == "" { errorAt(t, at, concat("unknown field ", label)); }
-                a = Expr(k, cat(a.code, ".m_", label));
+                if x64(t) { a=machine::field(t,a,key(key("field",a.kind),label),k); }
+                else { a = Expr(k, cat(a.code, ".m_", label)); }
             }
         }
     }
@@ -1233,13 +1341,26 @@ fn expression(t: Table, minRank: Int) -> Expr {
         let rank = precedence(op);
         if rank <= 2 {
             same(t, "Bool", a.kind);
-            let tmp = storeTemp(t, "Bool", a.code);
+            var tmp=a;
+            var skip="";
+            if x64(t) {
+                tmp=Expr("Bool",machine::slot(t,"Bool"));
+                machine::move(t,a.code,tmp.code);
+                skip=machine::label(t);
+                var jump="je ";
+                if op=="||" { jump="jne "; }
+                machine::test(t,tmp.code,jump,skip);
+            } else { tmp = storeTemp(t, "Bool", a.code); }
             var guard = tmp.code;
             if op == "||" { guard = concat("!", guard); }
             emit(t, cat("if (", guard, ") {"));
             let mark = saveRoots(t);
             let b = expression(t, rank + 1);
             same(t, "Bool", b.kind);
+            if x64(t) {
+                machine::move(t,b.code,tmp.code);
+                machine::place(t,skip);
+            }
             if native(t) {
                 emit(t, cat(tmp.code, " = ", concat(b.code, ";")));
                 restoreRoots(t, mark);
@@ -1258,19 +1379,34 @@ fn conditional(t: Table) -> Bool {
     let guard = expression(t, 1);
     same(t, "Bool", guard.kind);
     emit(t, cat("if (", guard.code, ") {"));
+    var skip="";
+    var done="";
+    if x64(t) {
+        skip=machine::label(t);
+        done=machine::label(t);
+        machine::test(t,guard.code,"je ",skip);
+    }
     let yes = block(t);
     emit(t, "}");
-    if !accept(t, "else") { return false; }
+    if x64(t) { machine::branch(t,"jmp ",done); machine::place(t,skip); }
+    if !accept(t, "else") {
+        if x64(t) { machine::place(t,done); }
+        return false;
+    }
     emit(t, "else {");
     var no = false;
     if accept(t, "if") { no = conditional(t); } else { no = block(t); }
     emit(t, "}");
+    if x64(t) { machine::place(t,done); }
     return yes && no;
 }
 
 fn matchArms(t: Table) -> Bool {
     let value = expression(t, 1);
-    let subject = storeTemp(t, value.kind, value.code);
+    var subject=value;
+    var finishMatch="";
+    if x64(t) { finishMatch=machine::label(t); }
+    else { subject=storeTemp(t,value.kind,value.code); }
     requireToken(t, "{");
     let seen = dictionary();
     var first = true;
@@ -1281,6 +1417,8 @@ fn matchArms(t: Table) -> Bool {
         var prefix = "";
         if !first { prefix = "else "; }
         let outer = lookup(t, "scope");
+        var skipArm="";
+        if x64(t) { skipArm=machine::label(t); }
         let payload = lookup(t, key("payload", subject.kind));
         if accept(t, "_") {
             done = true;
@@ -1289,10 +1427,15 @@ fn matchArms(t: Table) -> Bool {
             if peek(t) != subject.kind || lookup(t,digits(number(lookup(t,"pos"))+1)) != "::" {
                 error(t,"expected qualified enum variant");
             }
+            let variantName=lookup(t,digits(number(lookup(t,"pos"))+2));
             let pattern = atom(t);
             same(t,subject.kind,pattern.kind);
-            if hasKey(seen,pattern.code) { error(t,"duplicate enum arm"); }
-            put(seen,pattern.code,"yes");
+            if hasKey(seen,key("case",variantName)) { error(t,"duplicate enum arm"); }
+            put(seen,key("case",variantName),"yes");
+            if x64(t) {
+                let equal=machine::compare(t,"==",subject,pattern);
+                machine::test(t,equal.code,"je ",skipArm);
+            }
             var count = 1;
             if hasKey(seen,"count") { count = number(lookup(seen,"count"))+1; }
             put(seen,"count",digits(count));
@@ -1304,6 +1447,7 @@ fn matchArms(t: Table) -> Bool {
             if tag != "Some" && tag != "None" { error(t,"expected Some or None"); }
             if hasKey(seen,tag) { error(t,"duplicate Option arm"); }
             put(seen,tag,"yes");
+            if x64(t) { machine::ifTag(t,subject,tag=="Some",skipArm); }
             var guard = concat(subject.code,".ok");
             if tag == "Some" {
                 requireToken(t,"(");
@@ -1312,7 +1456,10 @@ fn matchArms(t: Table) -> Bool {
                 let nested = fresh(t);
                 put(t,key("parent",nested),outer);
                 put(t,"scope",nested);
-                bind(t,name,lookup(t,key("optional",subject.kind)),concat(subject.code,".val"),false);
+                let inner=lookup(t,key("optional",subject.kind));
+                var src=concat(subject.code,".val");
+                if x64(t) { src=machine::invoke(t,inner,"gran_value",subject.code).code; }
+                bind(t,name,inner,src,false);
             } else { guard = concat("!",guard); }
             if first { emit(t,cat("if (",guard,") {")); }
             else { emit(t,"else {"); done = true; }
@@ -1331,7 +1478,14 @@ fn matchArms(t: Table) -> Bool {
             if tag == "Err" { guard = concat("!", guard); }
             if first { emit(t, cat("if (", guard, ") {")); }
             else { emit(t, "else {"); done = true; }
-            if parsingTemplate(t) { bind(t, binding, "Generic", fresh(t), false); }
+            if x64(t) {
+                machine::ifTag(t,subject,tag=="Ok",skipArm);
+                var inner=payload;
+                if tag=="Err" { inner="Str"; }
+                let v=machine::invoke(t,inner,"gran_value",subject.code);
+                bind(t,binding,inner,v.code,false);
+            }
+            else if parsingTemplate(t) { bind(t, binding, "Generic", fresh(t), false); }
             else if tag == "Ok" { bind(t, binding, payload, concat(subject.code, ".val"), false); }
             else { bind(t, binding, "Str", concat(subject.code, ".err"), false); }
         } else {
@@ -1345,12 +1499,14 @@ fn matchArms(t: Table) -> Bool {
             var label = word;
             if negative {
                 same(t, "Int", pattern.kind);
-                pattern = Expr("Int", concat("-", pattern.code));
+                if x64(t) { pattern=machine::invoke(t,"Int","gran_neg",pattern.code); }
+                else { pattern = Expr("Int", concat("-", pattern.code)); }
                 if word != "0" { label = concat("-", word); }
             }
             if lookup(seen, label) != "" { error(t, "duplicate pattern"); }
             put(seen, label, "yes");
             let testValue = combine(t, "==", subject, pattern);
+            if x64(t) { machine::test(t,testValue.code,"je ",skipArm); }
             if lookup(seen, "true") != "" && lookup(seen, "false") != "" {
                 done = true;
                 emit(t, "else {");
@@ -1360,16 +1516,19 @@ fn matchArms(t: Table) -> Bool {
         }
         requireToken(t, "=>");
         if !block(t) { returns = false; }
+        if x64(t) { machine::branch(t,"jmp ",finishMatch); machine::place(t,skipArm); }
         put(t, "scope", outer);
         emit(t, "}");
         first = false;
         if peek(t) != "}" { requireToken(t, ","); }
     }
     if !done { error(t, "non-exhaustive match, add _"); }
+    if x64(t) { machine::place(t,finishMatch); }
     take(t);
     return returns;
 }
 fn returnValue(t: Table, value: Str) {
+    if x64(t) { machine::leave(t,value); return; }
     if inFrame(t) {
         if value != "" {
             emit(t,cat(cat("*(",typename(lookup(t,"return"))," *)self->value = "),value,";"));
@@ -1408,13 +1567,23 @@ fn statement(t: Table) -> Bool {
         return returned;
     }
     if accept(t, "while") {
+        var top="";
+        var exitLoop="";
+        if x64(t) {
+            top=machine::label(t);
+            exitLoop=machine::label(t);
+            machine::place(t,top);
+            machine::branch(t,"call ","gran_collect");
+        }
         emit(t, "while (true) {");
         if native(t) { emit(t, "rt_collect();"); }
         let guard = expression(t, 1);
         same(t, "Bool", guard.kind);
         restoreRoots(t, mark);
         emit(t, cat("if (!(", guard.code, ")) break;"));
+        if x64(t) { machine::test(t,guard.code,"je ",exitLoop); }
         block(t);
+        if x64(t) { machine::branch(t,"jmp ",top); machine::place(t,exitLoop); }
         restoreRoots(t, mark);
         emit(t, "}");
         return false;
@@ -1451,15 +1620,28 @@ fn statement(t: Table) -> Bool {
                 value = Expr("Generic", "");
             } else {
                 if payload == "" || lookup(t, key("payload", result)) == "" { error(t, "? needs a Result value and return type"); }
-                let failure = variant(t, result, false, concat(value.code, ".err"));
-                emit(t, cat("if (!", value.code, ".ok) {"));
-                returnValue(t,failure);
-                emit(t,"}");
-                value = Expr(payload, concat(value.code, ".val"));
+                if x64(t) {
+                    let success=machine::label(t);
+                    machine::ifTag(t,value,false,success);
+                    machine::leave(t,value.code);
+                    machine::place(t,success);
+                    value=machine::invoke(t,payload,"gran_value",value.code);
+                } else {
+                    let failure = variant(t, result, false, concat(value.code, ".err"));
+                    emit(t, cat("if (!", value.code, ".ok) {"));
+                    returnValue(t,failure);
+                    emit(t,"}");
+                    value = Expr(payload, concat(value.code, ".val"));
+                }
             }
         }
         if expected != "" { same(t, expected, value.kind); }
-        let id = localSlot(t, value.kind, fresh(t));
+        if value.kind=="Unit" { error(t,"cannot bind a void call"); }
+        var id = localSlot(t, value.kind, fresh(t));
+        if x64(t) {
+            id=machine::slot(t,value.kind);
+            machine::move(t,value.code,id);
+        }
         bind(t, name, value.kind, id, mutable);
         emit(t, cat(declaration(t, value.kind, id), " = ", concat(value.code, ";")));
         restoreRoots(t, mark);
@@ -1474,6 +1656,7 @@ fn statement(t: Table) -> Bool {
             var value = expression(t, 1);
             same(t, dest.kind, value.kind);
             if op != "=" { value = combine(t, cut(op, 0, 1), dest, value); }
+            if x64(t) { machine::move(t,value.code,dest.code); }
             emit(t, cat(dest.code, " = ", concat(value.code, ";")));
         } else {
             expression(t, 1);
@@ -1540,6 +1723,10 @@ fn body(t: Table, name: Str) {
     let prefix = key("param", name);
     let suspends = lookup(t,key("async",name));
     put(t,"suspends",suspends);
+    if x64(t) {
+        if k!="Unit" { machine::kind(t,k); }
+        machine::enter(t,name);
+    }
     let frameType = concat("Frame_",lookup(t,key("symbol",name)));
     let step = concat("resume_",lookup(t,key("symbol",name)));
     if inFrame(t) {
@@ -1558,18 +1745,27 @@ fn body(t: Table, name: Str) {
         let a = lookup(t, key(prefix, digits(i)));
         let kind = parameterKind(t, name, i);
         let arg = concat("p_",a);
-        let slot = localSlot(t,kind,arg);
+        var slot = localSlot(t,kind,arg);
+        if x64(t) {
+            slot=machine::slot(t,kind);
+            machine::access(t,slot,machine::reg(t,i),false);
+        }
         if inFrame(t) { put(t,"initSlots",cat(lookup(t,"initSlots"),cat(slot," = ",arg),"; ")); }
         bind(t, a, kind, slot, false);
         root(t, kind, slot);
         i += 1;
     }
     if native(t) { emit(t, "rt_collect();"); }
+    if x64(t) { machine::activate(t,i); }
     let returned = block(t);
     if k != "Unit" && !returned { error(t, concat("missing return in ", name)); }
     if !returned {
         if inFrame(t) { returnValue(t,""); }
         else { restoreRoots(t, "frame"); }
+    }
+    if x64(t) {
+        if !returned { machine::leave(t,""); }
+        machine::end(t);
     }
     if inFrame(t) { emit(t,"}"); }
     else if suspends != "" { emit(t,"})());"); }
@@ -1593,6 +1789,8 @@ fn extensions(t: Table, suffix: Str) -> Str {
 fn compile(file: Str, mode: Str, css: Str, source: Str, debug: Bool) -> Str {
     let t = dictionary();
     if debug { put(t,"debugFile",file); }
+    if mode=="--asm-x64-linux" || mode=="--linux-x64" || mode=="--windows-x64" { put(t,"machine","yes"); }
+    if mode=="--linux-x64" || mode=="--windows-x64" { put(t,"imageOS",mode); put(t,"image","yes"); image::start(t); }
     put(t, "counter", "0");
     let web = mode == "--web";
     let c = mode == "--c" || mode == "--native";
@@ -1629,6 +1827,8 @@ fn compile(file: Str, mode: Str, css: Str, source: Str, debug: Bool) -> Str {
         body(t, name);
         i += 1;
     }
+    if machine::binary(t) { return image::link(t); }
+    if x64(t) { return concat(finish(t),".section .note.GNU-stack,\"\",@progbits\n"); }
     var run = "g_main();";
     if lookup(t,"schedulerHost") != "" { run = concat(run," rt_dispatch();"); }
     if c {
@@ -1648,7 +1848,7 @@ fn compile(file: Str, mode: Str, css: Str, source: Str, debug: Bool) -> Str {
         }
         let page = "<!doctype html>\n<html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><title>GRAN</title><style>";
         let start = cat(page, style, "</style></head><body><script>\n\"use strict\";\nlet ui;\n");
-        let host = cat(shared, "\n", resource("granlang/browser.js"));
+        let host = cat(shared, "\n", cat(resource("granlang/browser.js"),"\n",resource("selfhost/wire.js")));
         return cat(cat(start, host, "\n"), finish(t), "\nmount(g_main, g_update);\n</script></body></html>\n");
     }
     emit(t, concat("reset(); ",run));
@@ -1656,6 +1856,37 @@ fn compile(file: Str, mode: Str, css: Str, source: Str, debug: Bool) -> Str {
     if debug { node = cat(node,"\n",resource("selfhost/debug.js")); }
     if lookup(t,"io") == "yes" { node = cat(node,"\n",resource("selfhost/io.js")); }
     return cat(cat("\"use strict\";\n", shared, "\n"), concat(node,extensions(t,".js")), concat("\n", finish(t)));
+}
+
+// One checked client and one checked server share the declarations verbatim.
+// Quote the rendered page as data, including JS escapes and Unicode text.
+fn fullstack(dir: Str) -> Str {
+    let shared=concat(readText(concat(dir,"/shared.gran")),"\n");
+    let client=concat(dir,"/client.gran");
+    let html=compile(client,"--web",concat(dir,"/client.css"),concat(shared,readText(client)),false);
+    let out=dictionary();
+    pushText(out,shared);
+    pushText(out,"fn clientPage() -> Str { return \"");
+    var i=0;
+    var start=0;
+    while i<bytes(html) {
+        let b=byteAt(html,i);
+        if b==34 || b==92 || b<32 {
+            pushText(out,cut(html,start,i));
+            if b==34 { pushText(out,"\\\""); }
+            else if b==92 { pushText(out,"\\\\"); }
+            else if b==10 { pushText(out,"\\n"); }
+            else if b==13 { pushText(out,"\\r"); }
+            else if b==9 { pushText(out,"\\t"); }
+            else { fail("unsupported control character in client"); }
+            start=i+1;
+        }
+        i+=1;
+    }
+    pushText(out,cut(html,start,i));
+    pushText(out,"\"; }\n");
+    pushText(out,readText(concat(dir,"/portable.gran")));
+    return finish(out);
 }
 
 fn main() {
@@ -1666,22 +1897,27 @@ fn main() {
     }
     if command == "--help" || command == "" {
         print("gran check|run FILE.gran");
-        print("gran build [--js|--web|--c|--native|--elf-x64-linux] FILE.gran -o OUTPUT [--css FILE]");
+        print("gran build --fullstack DIR -o OUTPUT");
+        print("gran build [--js|--web|--c|--native|--elf-x64-linux|--asm-x64-linux|--linux-x64|--windows-x64] FILE.gran -o OUTPUT [--css FILE]");
         return;
     }
     if command != "build" && command != "check" && command != "run" && command != "debug" {
         fail("expected build, check or run (use --help)");
     }
     var mode = "--js";
+    if independent() && command!="debug" { mode=machineTarget(); }
     var file = "";
     var dest = "";
     var css = "";
     var stdin = false;
+    var app = false;
     var i = 2;
     while argument(i) != "" {
         let flag = argument(i);
-        if flag == "--web" || flag == "--js" || flag == "--native" || flag == "--c" || flag == "--elf-x64-linux" {
+        if flag == "--web" || flag == "--js" || flag == "--native" || flag == "--c" || flag == "--elf-x64-linux" || flag == "--asm-x64-linux" || flag == "--linux-x64" || flag=="--windows-x64" {
             mode = flag;
+        } else if flag == "--fullstack" {
+            app=true;
         } else if flag == "--stdin" {
             stdin = true;
         } else if flag == "-o" {
@@ -1700,13 +1936,18 @@ fn main() {
         i += 1;
     }
     if file == "" { fail("missing source path"); }
+    if independent() && mode=="--native" { mode=machineTarget(); }
     if css != "" && mode != "--web" { fail("--css needs --web"); }
     if command == "build" && dest == "" { fail("build requires -o OUTPUT"); }
     if command != "build" && dest != "" { fail("-o requires build"); }
-    if command == "run" && mode != "--js" { fail("run uses JS, use build for other targets"); }
+    if command == "run" && mode != "--js" && mode!=machineTarget() { fail("run requires JS or the current native platform"); }
     if command == "debug" && mode != "--js" { fail("debug uses JS"); }
     var source = "";
-    if stdin {
+    if app {
+        if stdin || css!="" || mode=="--web" || command=="debug" { fail("incompatible full-stack flags"); }
+        source=fullstack(file);
+        file=concat(file,"/portable.gran");
+    } else if stdin {
         if command != "check" { fail("--stdin requires check"); }
         let state = dictionary();
         source = hostRead(state,"",true);
@@ -1715,6 +1956,11 @@ fn main() {
     let output = compile(file, mode, css,source,command == "debug");
     if mode == "--elf-x64-linux" { elf::generate(file,source,dest); return; }
     if command == "check" { return; }
+    if mode=="--linux-x64" || mode=="--windows-x64" {
+        if command=="run" { runImage(output); }
+        else { saveHex(dest,output); }
+        return;
+    }
     if command == "run" || command == "debug" { executeJS(output); return; }
     if mode == "--native" { linkNative(dest, output); } else { saveText(dest, output); }
 }
