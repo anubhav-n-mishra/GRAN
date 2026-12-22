@@ -1,6 +1,19 @@
 # GRAN
 
-## Self-hosted compiler · experimental
+## GRAN 0.1 beta
+
+Install the self-hosted compiler with Node.js 24+ and npm. This command uses the GitHub prerelease directly.
+
+~~~sh
+npm install --global --ignore-scripts https://github.com/anubhav-n-mishra/GRAN/releases/download/v0.1.0-beta.1/gran-0.1.0-beta.1.tgz
+gran init my-app
+gran test my-app
+gran run my-app
+~~~
+
+The starter prints `42`. See the [installation guide](docs/install.md) for the [Windows and Linux x64 downloads](https://github.com/anubhav-n-mishra/GRAN/releases/tag/v0.1.0-beta.1), removal instructions and platform requirements. This beta is separate from the Rust-based 0.4.1 preview.
+
+## Self-hosted compiler
 
 [The GRAN compiler](selfhost/compiler.gran) builds itself, native programs, browser apps and [Pressroom](examples/pressroom/portable.gran). The [independent Windows and Linux x64 kits](docs/independent.md) compile and run GRAN programs with no external compiler or Node installation. Each includes a prepared runtime. Start a source bootstrap with Node 22+ or Node 24+ for all examples. The original native C path requires GCC.
 
@@ -66,7 +79,7 @@ let unique = lists::unique(&parts);
 print(join(&unique, " / "));
 ```
 
-## Install once
+## Install the Rust-based preview
 
 Clone the repository and enter its root directory.
 

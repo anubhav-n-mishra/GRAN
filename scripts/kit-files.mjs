@@ -1,5 +1,7 @@
 import {readFileSync} from "node:fs";
 
+export const version="0.1.0-beta.1";
+
 // All source entries below are UTF-8 text. Git checkout line endings
 // must not change their identity on another build host.
 export function sourceText(path) {
@@ -11,7 +13,7 @@ export function sourceText(path) {
 export const sourceFiles = [
     "LICENSE","NOTICE","legacy/LICENSE","gran.sh","gran.cmd","docs/selfhost.md","docs/portable-library.md",
     "scripts/runtime-record.mjs","scripts/verify-archive.mjs","tests/kit.mjs","tests/archive.mjs",
-    "docs/stability.md","docs/trial.md","SECURITY.md",
+    "docs/stability.md","docs/trial.md","docs/install.md","SECURITY.md",
     "selfhost/compiler.gran","selfhost/elf.gran","selfhost/seed.cjs","selfhost/runtime.c",
     "selfhost/machine.c","selfhost/machine.gran","selfhost/image.gran","selfhost/wire.js","selfhost/packages.cjs",
     "scripts/native-host.sh","scripts/windows-host.mjs","scripts/prepare-runtime.mjs","scripts/granc.sh",

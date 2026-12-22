@@ -2,7 +2,7 @@
 
 ## Run the unpacked compiler
 
-Before extracting a public build, check its signature using a trusted checkout and the maintainer's independently authenticated public key. See the [release checks](stability.md#archive-authentication). Local test archives are unsigned. The native examples below require no Node installation.
+The [0.1 beta downloads](install.md) are unsigned. For a signed release, check its signature using a trusted checkout and the maintainer's independently authenticated public key before extraction. See the [release checks](stability.md#archive-authentication). The native examples below require no Node installation.
 
 Choose the kit built for your OS and keep its directories together. In PowerShell, from the Windows kit root, run the following.
 
