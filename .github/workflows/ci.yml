@@ -26,6 +26,18 @@ jobs:
           sudo apt-get install -y libsqlite3-dev
           GRAN_SQLITE_OBJECT="$(gcc -print-file-name=libsqlite3.a)" sh scripts/native-host.sh
       - run: node scripts/independent.mjs
+      - name: Diagnose a failed Linux bootstrap
+        if: failure() && runner.os == 'Linux'
+        run: |
+          export GRAN_HOME="$PWD"
+          node selfhost/seed.cjs build --linux-x64 selfhost/compiler.gran -o target/diagnostic
+          gdb -nx -batch -ex run -ex 'bt 12' -ex 'x/6i $pc' --args target/diagnostic build selfhost/compiler.gran -o target/rebuilt
+      - name: Compare the Linux assembly and direct backends
+        if: runner.os == 'Linux'
+        run: |
+          sh scripts/granc.sh selfhost/compiler.gran target/from-assembly
+          GRAN_HOME="$PWD" target/from-assembly build selfhost/compiler.gran -o target/rebuilt
+          cmp target/portable/gran-x64 target/rebuilt
       - run: node tests/portable.cjs --direct
       - run: node tests/standard.cjs --direct
       - run: node tests/services.cjs --direct
