@@ -191,13 +191,14 @@ jobs:
       - name: Pack and install the terminal beta from a local archive
         run: |
           node scripts/terminal.mjs target/terminal
+          expected=$(node -p 'require("./target/terminal/package.json").version')
           archive=$(npm pack ./target/terminal --ignore-scripts --silent --pack-destination target)
           prefix="$RUNNER_TEMP/gran tools"
           npm install --global --prefix "$prefix" --offline --ignore-scripts --no-audit --no-fund "$PWD/target/$archive"
           node scripts/verify-kit.mjs "$prefix/lib/node_modules/@anubhav-n-mishra/gran/kit" --integrity-only
           export PATH="$prefix/bin:$PATH"
           cd "$(mktemp -d)"
-          test "$(gran --version)" = "GRAN self-hosted 0.1.0-beta.3-dev"
+          test "$(gran --version)" = "GRAN self-hosted $expected"
           gran init demo
           gran test demo
           test "$(gran run demo)" = 42

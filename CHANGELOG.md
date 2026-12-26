@@ -6,7 +6,7 @@
 
 - Added [standalone compiler and application builds](docs/freestanding.md#exclude-optional-system-libraries) without SQLite or outbound DNS/HTTPS providers. Added `gran fetch PROJECT --from DIRECTORY` to verify and import offline packages.
 - Added [GRAN SQL](docs/gran-sql.md) with up to 32 tables, inner and left joins, typed columns, parameter binding and cross-table transactions. Older single-table files upgrade on committing a second table. The standalone task API uses a separate `.gsql` data file.
-- Added nonblocking IPv4 and IPv6 connections and writes, hostname and HTTPS jobs, concurrent Redis operations and an [async client](examples/portable_async_client.gran). The Windows runtime changes still require execution tests.
+- Added nonblocking IPv4 and IPv6 connections and writes, hostname and HTTPS jobs, concurrent Redis operations and an [async client](examples/portable_async_client.gran). Local Windows and Linux runtime checks passed.
 - Fixed the Linux installer leaving an extra blank line in the shell profile after uninstall. Both Linux profiles now check exact profile contents after repeated installs and removal.
 - Added the [edition 1 contract](docs/specification/gran-1.md), [migration guide](docs/migration-1.md), [native comparison](benchmarks/native/README.md), standalone application tests and cross-profile rollback checks.
 - Documented the [Windows quarantine and bootstrap investigation](docs/windows-investigation.md). Added a [read-only Defender report](scripts/windows-review.ps1) and static PE checks. Distribution remains on hold.
