@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import {createHash} from "node:crypto";
 import {execFileSync,spawnSync} from "node:child_process";
-import {cpSync,mkdtempSync,readFileSync,rmSync,writeFileSync} from "node:fs";
+import {cpSync,mkdtempSync,readFileSync,realpathSync,rmSync,writeFileSync} from "node:fs";
 import {tmpdir} from "node:os";
 import {join,resolve} from "node:path";
 import {fileURLToPath} from "node:url";
@@ -73,7 +73,12 @@ try {
         console.log("Distinct-kit upgrade, rejected replacement and byte-identical rollback passed");
     }
     if (win) {
-        assert.equal(first,active+";"+old);
+        // CI may expose TEMP through an 8.3 alias that PowerShell expands.
+        // Compare directory identity while preserving the entire prior PATH.
+        const separator=first.indexOf(";");
+        assert.ok(separator>0);
+        assert.equal(realpathSync.native(first.slice(0,separator)),realpathSync.native(active));
+        assert.equal(first.slice(separator+1),old);
         const result=execFileSync(exe,["-NoProfile","-Command","gran --version"],
             {cwd:temp,env:{...empty,PATH:first,PATHEXT:".EXE;.CMD",USERPROFILE:temp,LOCALAPPDATA:temp},encoding:"utf8"});
         assert.equal(result.trim(),run(bin,"--version"));
