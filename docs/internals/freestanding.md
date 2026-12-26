@@ -1,6 +1,6 @@
 # How the freestanding compiler builds itself
 
-The [operator guide](../freestanding.md) covers the commands and supported features. This note describes the private x86-64 implementation in 0.1.0-beta.4-dev. Internal layouts and runtime names may change between builds. Rebuild the whole application when updating the runtime.
+The [operator guide](../freestanding.md) covers the commands and supported features. This note describes the private x86-64 implementation in 1.0.0-testing.0. Internal layouts and runtime names may change between builds. Rebuild the whole application when updating the runtime.
 
 ## From source to process entry
 

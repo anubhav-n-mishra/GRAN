@@ -2,7 +2,7 @@
 
 **Windows development build on hold.** Microsoft Defender quarantined a generated Windows test executable. Keep protections enabled and defer Windows use pending review. See the [Windows investigation](windows-investigation.md).
 
-**0.1.0-beta.4-dev** is an experimental freestanding compiler for Windows x64 and Linux x86-64. The compiler is a single executable. It can rebuild itself, create a project, test it and emit another executable with no Node, Rust, Cargo, C compiler, assembler, linker or prepared runtime on the machine. Keep the included license and notices when sharing a kit.
+**1.0.0-testing.0** is an experimental freestanding compiler for Windows x64 and Linux x86-64. The compiler is a single executable. It can rebuild itself, create a project, test it and emit another executable with no Node, Rust, Cargo, C compiler, assembler, linker or prepared runtime on the machine. Keep the included license and notices when sharing a kit.
 
 This profile is separate from the hosted native kit and the published beta.1 downloads. Verify the exact binary before running it. Local rehearsal signatures use a disposable key. Publisher authentication remains outstanding.
 

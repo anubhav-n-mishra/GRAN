@@ -1,5 +1,7 @@
 # GRAN performance measurements
 
+See the [current native comparison](native/README.md) for GRAN, Rust and C++ workloads, raw data and reproduction commands.
+
 ## Stabilization baseline · 0.4.1 preview
 
 Run `node scripts/measure.mjs /absolute/path/to/gran` at the repository root with Node, Rust and the wasm32-wasip1 target. The [driver](../scripts/measure.mjs) checks target labels and sample counts. The [workload](workload.gran) asserts that each 10,000-iteration split and count loop finds 30,000 occurrences of tea.

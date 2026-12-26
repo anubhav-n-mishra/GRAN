@@ -1,6 +1,6 @@
 # Native services in GRAN
 
-Use the **0.1.0-beta.4-dev (freestanding)** compiler on Windows x64 or Linux x86-64. These examples assume `gran` is on PATH and the working directory contains `examples`. Use fresh output names. In PowerShell add `.exe` to output names and launch them with `.\`. The public beta.1 does not include this runtime.
+Use the **1.0.0-testing.0 (freestanding)** compiler on Windows x64 or Linux x86-64. These examples assume `gran` is on PATH and the working directory contains `examples`. Use fresh output names. In PowerShell add `.exe` to output names and launch them with `.\`. The public beta.1 does not include this runtime.
 
 ## Choose a deployment model
 

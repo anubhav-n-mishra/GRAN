@@ -36,7 +36,7 @@ The kit's native binary defaults to direct machine code. `check`, `build`, `buil
 
 ## Build a standalone project
 
-These commands use the **0.1.0-beta.4-dev** native kit from this checkout. For published beta.1 use the [installation guide](install.md). Run from a writable directory outside the kit with the native compiler on PATH.
+These commands use the **1.0.0-testing.0** native kit from this checkout. For published beta.1 use the [installation guide](install.md). Run from a writable directory outside the kit with the native compiler on PATH.
 
 ~~~sh
 gran init demo

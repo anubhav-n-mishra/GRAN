@@ -15,6 +15,11 @@ const output=join(cwd,win?"cartons.exe":"cartons");
 const options={cwd,encoding:"utf8",timeout:30000,stdio:"pipe",env:{...process.env,PATH:join(cwd,"no-tools")}};
 const run=(...args)=>execFileSync(compiler,args,options).trim();
 try {
+    for(const [file,expected] of [["README.md","Fastest lap: 18 seconds"],["LANGUAGE_SYNTAX.md","9"]]) {
+        const text=readFileSync(new URL("../"+file,import.meta.url),"utf8").replaceAll("\r\n","\n");
+        writeFileSync(join(cwd,"guide.gran"),text.split("~~~gran\n")[1].split("~~~")[0]);
+        assert.equal(run("run","guide.gran"),expected);
+    }
     const spec=readFileSync(new URL("../docs/specification/gran-1.md",import.meta.url),"utf8").replaceAll("\r\n","\n");
     const sample=spec.split("~~~gran\n")[1].split("~~~")[0];
     writeFileSync(join(cwd,"edition.gran"),sample);

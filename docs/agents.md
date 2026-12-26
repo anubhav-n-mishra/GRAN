@@ -1,5 +1,7 @@
 # GRAN for coding agents
 
+For current self-hosted projects, start with the [syntax guide](../LANGUAGE_SYNTAX.md) and [contributor checks](../CONTRIBUTING.md). The following guide targets the Rust preview.
+
 Write application code in `.gran`. A normal application has `main.gran`, a library has `lib.gran`, and a standalone script may have any `.gran` filename. Work in those files and the Cargo manifest. The compiler replaces generated files under `.gran/`. Install with `cargo install --path . --locked` and invoke `gran`. To test an uninstalled source change use `cargo run --release --locked -- check examples/site`. Library paths from `gran api` are relative to the checkout because the installed compiler embeds these sources.
 
 ## Find, change, check

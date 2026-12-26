@@ -1,10 +1,52 @@
 # Writing GRAN
 
+## Self-hosted syntax
+
+Save this as `laps.gran` and run `gran run laps.gran`. It prints `9`. Change the input to an empty list inside `main` using `let xs: List<Int> = [];` to exercise the error arm.
+
+~~~gran
+fn total(xs: List<Int>) -> Result<Int,String> {
+    if len(xs) == 0 { return Err("no laps"); }
+    var i = 0;
+    var sum = 0;
+    while i < len(xs) {
+        sum += xs[i];
+        i += 1;
+    }
+    return Ok(sum);
+}
+
+fn main() {
+    let xs = [2, 3, 4];
+    match total(xs) {
+        Ok(n) => { print(n); },
+        Err(message) => { print(message); }
+    }
+}
+~~~
+
+| Write | Meaning |
+| --- | --- |
+| `let label = "lap";` | Bind once. String lengths use UTF-8 bytes. |
+| `var count: Int = 0;` | Permit reassignment within the type. Signed overflow traps. |
+| `let next = append(xs, 5);` | Return a longer list. The original keeps its length. |
+| `struct Lap { seconds: Int }` | Construct with `Lap(18)` and read `lap.seconds`. |
+| `fn identity<T>(x: T) -> T { return x; }` | Infer one type argument from the first input. |
+| `mod timing;` | Load sibling `timing.gran` and call `timing::total(xs)`. |
+| `let data = files::read(path)?;` | Propagate an error in a compatible result-returning function. |
+| `let value = await job;` | Resume an async function when its task completes. |
+
+Use the [edition contract](docs/specification/gran-1.md) for precise types, expression precedence and matching. Continue with [library examples](docs/portable-library.md), [tasks](docs/portable-async.md) and [project layout](docs/first-app.md).
+
+## Historical Rust preview syntax
+
+The rest of this file describes the separate Cargo-based 0.4.1 compiler. Its classes, loops and library names can differ from the testing release.
+
 For shared record types, validation functions and browser API calls, see the [full-stack guide](docs/fullstack.md).
 
 For reactive components, events and routing in Core, see [Building a browser application](docs/browser.md).
 
-This guide covers the default preview compiler. For direct x86-64 compilation and the reference machine, see the [Core 3 grammar and examples](docs/specification/core3.md).
+This guide covers the Rust preview compiler. For direct x86-64 compilation and the reference machine, see the [Core 3 grammar and examples](docs/specification/core3.md).
 
 ## Start with a script
 

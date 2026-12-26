@@ -1,6 +1,6 @@
 # Moving to the GRAN 1.0 candidate
 
-The [edition 1 contract](specification/gran-1.md) covers the self-hosted x64 compiler. The current development identifier is `0.1.0-beta.4-dev`. Existing public downloads still provide beta.1. Keep a verified working installer and a backup of your project, data, package cache and lock file before testing any change.
+The [edition 1 contract](specification/gran-1.md) covers the self-hosted x64 compiler. The current development identifier is `1.0.0-testing.0`. See the [testing downloads](install.md) for the new packages and the historical beta.1 options. Keep a verified working installer and a backup of your project, data, package cache and lock file before testing any change.
 
 ## Identify your starting point
 

@@ -2,7 +2,11 @@
 
 ## Unreleased
 
-### Self-hosted 0.1.0-beta.4-dev
+## 1.0.0.0-testing
+
+The package and compiler identify this testing prerelease as `1.0.0-testing.0`. [Installation](docs/install.md) covers the portable package and Linux x64 installer. The Windows native hold and independent review remain open.
+
+### Self-hosted compiler
 
 - Reduced initial Windows stack commitment and native heap waste. Optimized checked integer loops, immutable string traversal, file validation and stable integer sorting. See the [native comparison](benchmarks/native/README.md).
 - Added [standalone compiler and application builds](docs/freestanding.md#exclude-optional-system-libraries) without SQLite or outbound DNS/HTTPS providers. Added `gran fetch PROJECT --from DIRECTORY` to verify and import offline packages.

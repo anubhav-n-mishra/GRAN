@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 234" role="img" aria-labelledby="title desc">
+<title id="title">One GRAN program, two paths</title>
+<desc id="desc">The compiler reads source, checks types and emits native x64 or JavaScript.</desc>
+<style>
+text {font-family:system-ui,sans-serif;fill:#fff5ec;font-size:21px;font-weight:600}
+.small {font:16px monospace;fill:#c4c1bc}
+.route {stroke:#ff803e;stroke-width:3;fill:none}
+.pulse {stroke:#ffe1ae;stroke-dasharray:12 170;animation:flow 3.2s linear infinite}
+@keyframes flow {to {stroke-dashoffset:-364}}
+@media (prefers-reduced-motion:reduce){.pulse{animation:none;display:none}}
+</style>
+<rect width="960" height="234" rx="24" fill="#191918"/>
+<g fill="#282725" stroke="#504a44">
+<rect x="32" y="65" width="219" height="104" rx="15"/><rect x="328" y="65" width="255" height="104" rx="15"/>
+<rect x="665" y="18" width="262" height="90" rx="15"/><rect x="665" y="126" width="262" height="90" rx="15"/>
+</g>
+<path class="route" d="M251 117H328M583 117H605Q625 117 625 97V83Q625 63 645 63H665M605 117Q625 117 625 137V151Q625 171 645 171H665"/>
+<path class="route pulse" d="M251 117H328M583 117H605Q625 117 625 97V83Q625 63 645 63H665M605 117Q625 117 625 137V151Q625 171 645 171H665"/>
+<g fill="#ff803e"><path d="M319 110l11 7-11 7zM656 56l11 7-11 7zM656 164l11 7-11 7z"/></g>
+<text x="56" y="108">main.gran</text><text x="56" y="139" class="small">print(6 * 7);</text>
+<text x="351" y="108">GRAN compiler</text><text x="351" y="139" class="small">Parse • Check types</text>
+<text x="689" y="56">Native executable</text><text x="689" y="84" class="small">x86-64 • PE or ELF</text>
+<text x="689" y="164">JavaScript</text><text x="689" y="192" class="small">Node.js or browser</text>
+</svg>
