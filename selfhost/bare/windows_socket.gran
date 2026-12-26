@@ -1,0 +1,52 @@
+fn v6Family() -> Int { return 23; }
+fn tcp() -> Int { return tcpFor(2); }
+fn tcpFor(family: Int) -> Int {
+    if load(state()+208)==0 {
+        if WSAStartup(514,state()+1024)!=0 { return -1; }
+        store(state()+208,1);
+    }
+    return boundedSocket(socket(family,1,0));
+}
+fn boundedSocket(fd: Int) -> Int {
+    if fd<0 { return -1; }
+    let limit=alloc(8,0);
+    store(limit,1000);
+    if setsockopt(fd,65535,4101,limit,4)!=0 { closesocket(fd); return -1; }
+    return fd;
+}
+fn bindLoop(fd: Int,addr: Int) -> Bool { return bind(fd,addr,16)==0 && listen(fd,16)==0; }
+fn portName(fd: Int,addr: Int,n: Int) -> Bool { return getsockname(fd,addr,n)==0; }
+fn disconnect(fd: Int) { closesocket(fd); }
+fn acceptPeer(fd: Int) -> Int { return boundedSocket(accept(fd,0,0)); }
+fn socketReady(fd: Int,writing: Bool,ms: Int) -> Bool {
+    let item=state()+192;
+    store(item,fd);
+    if writing { store(item+8,16); }
+    else { store(item+8,256); }
+    return WSAPoll(item,1,ms)==1;
+}
+fn transmit(fd: Int,p: Int,n: Int) -> Int {
+    let sent=send(fd,p,n,0);
+    if sent>n || sent<0 { if WSAGetLastError()==10035 { return -11; } return -1; }
+    return sent;
+}
+fn receive(fd: Int,p: Int,n: Int) -> Int {
+    let got=recv(fd,p,n,0);
+    if got>n || got<0 { if WSAGetLastError()==10035 { return -11; } return -1; }
+    return got;
+}
+fn nonblocking(fd: Int) -> Bool {
+    let enabled=alloc(8,0);
+    store(enabled,1);
+    return ioctlsocket(fd,2147772030,enabled)==0;
+}
+fn beginConnect(fd: Int,addr: Int) -> Bool {
+    if !nonblocking(fd) { return false; }
+    return connect(fd,addr,sockSize(addr))==0 || WSAGetLastError()==10035;
+}
+fn connected(fd: Int) -> Bool {
+    let buf=alloc(16,0);
+    store(buf+8,4);
+    return getsockopt(fd,65535,4103,buf,buf+8)==0 && load(buf)==0;
+}
+fn tlsReceive(fd: Int,p: Int,n: Int) -> Int { return receive(fd,p,n); }

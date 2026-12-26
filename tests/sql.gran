@@ -1,0 +1,166 @@
+fn require(ok: Bool, label: Str) { if !ok { fail(label); } }
+fn memory() -> Result<Bool,String> {
+    let db = sql::open(":memory:")?;
+    let init = sql::exec(db,"CREATE TABLE docs(id INTEGER PRIMARY KEY, name TEXT, note TEXT)",dictionary())?;
+    let p = dictionary();
+    sql::integer(p,9223372036854775807);
+    sql::text(p,"O'Brien ? 🍵");
+    sql::null(p);
+    let transaction = sql::begin(db)?;
+    let n = sql::exec(db,"INSERT INTO docs VALUES(?,?,?)",p)?;
+    require(n == 1,"insert");
+    let undone = sql::rollback(db)?;
+    let empty = sql::query(db,"SELECT * FROM docs",dictionary())?;
+    require(sql::rows(empty) == 0,"rollback");
+    let again = sql::begin(db)?;
+    let inserted = sql::exec(db,"INSERT INTO docs VALUES(?,?,?)",p)?;
+    let saved = sql::commit(db)?;
+    let rows = sql::query(db,"SELECT id,name,note,'?' AS literal FROM docs",dictionary())?;
+    require(sql::rows(rows) == 1 && sql::is_null(rows,0,"note"),"null");
+    require(sql::get(rows,0,"name") == "O'Brien ? 🍵","bound text");
+    require(sql::get(rows,0,"id") == "9223372036854775807","exact integer");
+    match sql::query(db,"SELECT ?",dictionary()) { Ok(r)=>{fail("parameter count");},Err(e)=>{} }
+    match sql::exec(db,"DELETE FROM docs; DELETE FROM docs",dictionary()) { Ok(r)=>{fail("multi statement");},Err(e)=>{} }
+    match sql::exec(db,"INSERT INTO docs VALUES(?,?,?)",p) { Ok(r)=>{fail("constraint");},Err(e)=>{} }
+    match sql::query(db,"SELECT 1 AS n,2 AS n",dictionary()) { Ok(r)=>{fail("ambiguous column");},Err(e)=>{} }
+    match sql::query(db,"SELECT x'0102'",dictionary()) { Ok(r)=>{fail("blob");},Err(e)=>{} }
+    let one = dictionary();
+    sql::integer(one,7);
+    match sql::query(db,"SELECT ?1",one) { Ok(r)=>{fail("numbered binding");},Err(e)=>{} }
+    let negative = dictionary();
+    sql::integer(negative,-42);
+    let signed = sql::query(db,"SELECT ? AS amount",negative)?;
+    require(sql::get(signed,0,"amount")=="-42","signed parameter");
+    let closed = sql::close(db)?;
+    match sql::query(db,"SELECT 1",dictionary()) { Ok(r)=>{fail("closed database");},Err(e)=>{} }
+    return Ok(true);
+}
+fn rejected(db: Table, s: Str) {
+    match sql::exec(db,s,dictionary()) { Ok(n)=>{fail(s);},Err(e)=>{} }
+}
+fn storage() -> Result<Bool,String> {
+    let mem=memory()?;
+    let path="test.gsql";
+    let db=sql::open(path)?;
+    let no=dictionary();
+    let create=sql::exec(db,"CREATE TABLE catalog(id INTEGER PRIMARY KEY, label TEXT NOT NULL, price INTEGER)",no)?;
+    let other=sql::open(path)?;
+    let active=sql::begin(db)?;
+    let a=sql::exec(db,"INSERT INTO catalog VALUES(3,'O''Brien',-6)",no)?;
+    let b=sql::exec(db,"INSERT INTO catalog VALUES(1,'',NULL)",no)?;
+    let c=sql::exec(db,"INSERT INTO catalog(label) VALUES('letter')",no)?;
+    let d=sql::exec(db,"INSERT INTO catalog VALUES(2,'two',9)",no)?;
+    let inside=sql::query(db,"SELECT id FROM catalog WHERE price IS NULL ORDER BY id DESC LIMIT 1",no)?;
+    require(sql::rows(inside)==1 && sql::get(inside,0,"id")=="4","insertion order");
+    let uncommitted=sql::query(other,"SELECT * FROM catalog",no)?;
+    require(sql::rows(uncommitted)==0,"isolation");
+    let saved=sql::commit(db)?;
+    let before=files::read(path)?;
+    rejected(other,"DELETE FROM catalog");
+    rejected(db,"INSERT INTO catalog VALUES(1,'repeat',1)");
+    rejected(db,"UPDATE catalog SET label=NULL");
+    rejected(db,"UPDATE catalog SET price='ten'");
+    rejected(db,"UPDATE catalog SET label='bad'; DELETE FROM catalog");
+    rejected(db,"CREATE TABLE IF NOT EXISTS catalog(id INTEGER PRIMARY KEY)");
+    rejected(db,"DELETE FROM catalog WHERE price=?");
+    rejected(db,"DELETE FROM catalog WHERE id=9223372036854775808");
+    let unchanged=files::read(path)?;
+    require(unchanged==before,"failed statement changed file");
+    let injection=dictionary();
+    sql::text(injection,"?'; DELETE FROM catalog");
+    sql::integer(injection,2);
+    let updated=sql::exec(db,"UPDATE catalog SET label=? WHERE id=?",injection)?;
+    let deleted=sql::exec(db,"DELETE FROM catalog WHERE id=3",no)?;
+    require(updated==1 && deleted==1,"affected rows");
+    let start=sql::begin(db)?;
+    let all=sql::exec(db,"DELETE FROM catalog",no)?;
+    require(all==3,"delete count");
+    let closed=sql::close(db)?;
+    let reopened=sql::open(path)?;
+    let list=sql::query(reopened,"select * from catalog order by id asc;",no)?;
+    require(sql::rows(list)==3 && sql::get(list,1,"label")=="?'; DELETE FROM catalog","binding and rollback");
+    require(sql::get(list,0,"label")=="" && !sql::is_null(list,0,"label") && sql::is_null(list,0,"price"),"null vs empty");
+    require(sql::get(list,2,"id")=="4","order");
+    let bad=files::write("invalid.gsql","[\"gran-sql-1\",\"x\",[\"pid\"],[[\"i2\"],[\"i2\"]]]")?;
+    match sql::open("invalid.gsql") { Ok(v)=>{fail("duplicate file keys");},Err(e)=>{} }
+    let badName=files::write("invalid.gsql","[\"gran-sql-1\",true,[\"pid\"],[]]")?;
+    match sql::open("invalid.gsql") { Ok(v)=>{fail("non-string table name");},Err(e)=>{} }
+    let wrong=files::write("invalid.gsql","SQLite format 3")?;
+    match sql::open("invalid.gsql") { Ok(v)=>{fail("foreign database");},Err(e)=>{} }
+    let original=files::read("invalid.gsql")?;
+    require(original=="SQLite format 3","foreign database changed");
+    return sql::close(reopened);
+}
+fn badQuery(db: Table,s: Str) {
+    match sql::query(db,s,dictionary()) { Ok(r)=>{fail(s);},Err(e)=>{} }
+}
+fn multi() -> Result<Bool,String> {
+    let path="upgrade.gsql";
+    let no=dictionary();
+    let old="[\"gran-sql-1\",\"users\",[\"pid\",\"Tname\"],[[\"i1\",\"tOne\"],[\"i2\",\"tTwo\"]]]";
+    let fixture=files::write(path,old)?;
+    let db=sql::open(path)?;
+    let stale=sql::open(path)?;
+    let active=sql::begin(db)?;
+    let schema="CREATE TABLE notes(id INTEGER PRIMARY KEY, owner INTEGER, body TEXT NOT NULL)";
+    let init=sql::exec(db,schema,no)?;
+    let changed=sql::exec(db,"UPDATE users SET name='wrong'",no)?;
+    let undo=sql::rollback(db)?;
+    badQuery(db,"SELECT * FROM notes");
+    let same=files::read(path)?;
+    require(same==old,"rollback rewrote v1 file");
+    let start=sql::begin(db)?;
+    let create=sql::exec(db,schema,no)?;
+    let a=sql::exec(db,"INSERT INTO notes VALUES(2,1,'b')",no)?;
+    let b=sql::exec(db,"INSERT INTO notes VALUES(1,1,'a')",no)?;
+    let c=sql::exec(db,"INSERT INTO notes VALUES(3,NULL,'orphan')",no)?;
+    let more=sql::exec(db,"CREATE TABLE audit(id INTEGER PRIMARY KEY)",no)?;
+    let event=sql::exec(db,"INSERT INTO audit VALUES(7)",no)?;
+    rejected(db,"CREATE TABLE users(id INTEGER PRIMARY KEY)");
+    rejected(db,"DELETE FROM unknown");
+    rejected(db,"UPDATE notes SET owner='1'");
+    badQuery(db,"SELECT id FROM users JOIN notes ON users.id=notes.owner");
+    badQuery(db,"SELECT users.name FROM users JOIN notes ON users.id=notes.body");
+    badQuery(db,"SELECT users.name FROM users JOIN notes ON id=owner");
+    badQuery(db,"SELECT missing.name FROM users");
+    let saved=sql::commit(db)?;
+    rejected(stale,"DELETE FROM users");
+    let closed=sql::close(db)?;
+    let reopened=sql::open(path)?;
+    let result=sql::query(reopened,"SELECT users.name, notes.body AS note FROM users INNER JOIN notes ON notes.owner=users.id ORDER BY users.id",no)?;
+    require(sql::rows(result)==2 && sql::get(result,0,"name")=="One" && sql::get(result,1,"note")=="b","one to many");
+    let outer=sql::query(reopened,"SELECT * FROM users LEFT JOIN notes ON users.id=notes.owner WHERE notes.id IS NULL",no)?;
+    require(sql::rows(outer)==1 && sql::get(outer,0,"users.name")=="Two" && sql::is_null(outer,0,"notes.body"),"unmatched row");
+    let started=sql::begin(reopened)?;
+    let erase=sql::exec(reopened,"DELETE FROM users",no)?;
+    let wipe=sql::exec(reopened,"DELETE FROM notes",no)?;
+    let back=sql::rollback(reopened)?;
+    let check=sql::query(reopened,"SELECT * FROM notes",no)?;
+    let users=sql::query(reopened,"SELECT * FROM users",no)?;
+    let audit=sql::query(reopened,"SELECT id FROM audit",no)?;
+    require(sql::rows(check)==3 && sql::rows(users)==2 && sql::get(audit,0,"id")=="7","whole snapshot rollback");
+    let invalid=files::write("dup.gsql",concat("[\"gran-sql-2\",[",concat(old,concat(",",concat(old,"]]")))))?;
+    match sql::open("dup.gsql") { Ok(v)=>{fail("duplicate tables");},Err(e)=>{} }
+    return sql::close(reopened);
+}
+fn limits() -> Result<Bool,String> {
+    let db=sql::open(":memory:")?;
+    let no=dictionary();
+    var i=0;
+    while i<32 {
+        let name=concat("test",digits(i));
+        let created=sql::exec(db,concat(concat("CREATE TABLE ",name),"(id INTEGER PRIMARY KEY)"),no)?;
+        i+=1;
+    }
+    rejected(db,"CREATE TABLE overflow(id INTEGER PRIMARY KEY)");
+    let first=sql::exec(db,"INSERT INTO test0 VALUES(1)",no)?;
+    let last=sql::exec(db,"INSERT INTO test31 VALUES(1)",no)?;
+    let result=sql::query(db,"SELECT test31.id FROM test0 JOIN test31 ON test0.id=test31.id",no)?;
+    require(sql::rows(result)==1 && sql::get(result,0,"id")=="1","catalog limit");
+    return sql::close(db);
+}
+fn main() {
+    match limits() { Ok(ok)=>{},Err(e)=>{fail(e);} }
+    match multi() { Ok(ok)=>{},Err(e)=>{fail(e);} }
+    match storage() { Ok(v)=>{print("SQL passed");}, Err(e)=>{fail(e);} }
+}

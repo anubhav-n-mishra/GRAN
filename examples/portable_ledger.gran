@@ -1,0 +1,25 @@
+// One transaction per invocation. Pass a new filename or reopen the same file.
+fn record(path: Str,who: Str,amount: Int) -> Result<Bool,String> {
+    let db=sql::open(path)?;
+    let started=sql::begin(db)?;
+    let schema=sql::exec(db,"CREATE TABLE IF NOT EXISTS ledger(id INTEGER PRIMARY KEY, name TEXT NOT NULL, amount INTEGER NOT NULL)",dictionary())?;
+    let args=dictionary();
+    sql::text(args,who);
+    sql::integer(args,amount);
+    let inserted=sql::exec(db,"INSERT INTO ledger(name,amount) VALUES(?,?)",args)?;
+    let saved=sql::commit(db)?;
+    let recent=sql::query(db,"SELECT * FROM ledger ORDER BY id DESC LIMIT 5",dictionary())?;
+    var i=0;
+    while i<sql::rows(recent) {
+        print(concat(concat(sql::get(recent,i,"name")," "),sql::get(recent,i,"amount")));
+        i+=1;
+    }
+    return sql::close(db);
+}
+fn main() {
+    if argument(1)=="" || argument(2)=="" { fail("usage: ledger FILE NAME AMOUNT"); }
+    match numbers::integer(argument(3)) {
+        Ok(amount)=>{ match record(argument(1),argument(2),amount) { Ok(v)=>{},Err(e)=>{fail(e);} } },
+        Err(e)=>{fail(e);}
+    }
+}

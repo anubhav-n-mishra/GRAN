@@ -1,0 +1,42 @@
+// The server listens on loopback. Direct outbound HTTP accepts IPv4 and IPv6.
+// Hostnames and HTTPS use a separate platform adapter.
+fn startHttp(method: Int,url: Int,body: Int,seconds: Int,mode: Int) -> Int {
+    let target=alloc(48,0);
+    let error=parseTarget(method,url,body,seconds,target);
+    if error!=0 { return error; }
+    let addr=load(target+32);
+    let tls=load(target+40)!=0;
+    let end=now()+seconds*1000;
+    let c=attach(-1,mode,end);
+    if c==0 { return problem(ptr("too many connections")); }
+    if tls || addr==0 {
+        if !openRemote(c,method,url,body,seconds) {
+            detach(c);
+            return problem(ptr("DNS or TLS transport unavailable, check platform dependencies and --standalone"));
+        }
+    } else {
+        let fd=tcpFor(octet(addr));
+        store(c+16,fd);
+        if fd<0 || !beginConnect(fd,addr) { detach(c); return problem(ptr("HTTP connection failed")); }
+        store(c+120,requestBytes(target,method,body));
+        store(c+136,1);
+        // Give small writes a chance to complete before returning the ID.
+        if flushSocket(c)<0 { detach(c); return problem(ptr("HTTP connection failed")); }
+    }
+    let ticket=rt_dictionary();
+    rt_put(ticket,ptr("id"),rt_digits(load(c+8)));
+    return ticket;
+}
+fn rt_hostListen(port: Int) -> Int {
+    if port<0 || port>65535 || load(state()+216)!=0 { return problem(ptr("invalid port or listener already active")); }
+    let fd=tcp();
+    if fd<0 { return problem(ptr("socket failed")); }
+    let addr=address(port);
+    let size=alloc(8,0);
+    store(size,16);
+    if !bindLoop(fd,addr) || !nonblocking(fd) || !portName(fd,addr,size) { disconnect(fd); return problem(ptr("cannot bind loopback port")); }
+    store(state()+216,fd+1);
+    let result=rt_dictionary();
+    rt_put(result,ptr("port"),rt_digits(octet(addr+2)*256+octet(addr+3)));
+    return result;
+}

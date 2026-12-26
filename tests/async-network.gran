@@ -1,0 +1,54 @@
+fn expect(ok: Bool, reason: Str) { if !ok { fail(reason); } }
+async fn transfer(base: Str) -> Result<Bool,String> {
+    var payload = "0123456789abcdef";
+    while bytes(payload)<4194304 { payload=concat(payload,payload); }
+    // The peer refuses to read the payload until the second request arrives.
+    let upload = async_io::post(concat(base,"/upload"),payload);
+    let release = async_io::get(concat(base,"/release"));
+    let sent = await upload?;
+    let released = await release?;
+    expect(http::body(sent)=="4194304" && http::status(released)==204,"upload or empty response");
+    let a = async_io::patch(base,"patch");
+    let b = async_io::put_json(base,"put");
+    let c = async_io::delete(base);
+    let x = await a?;
+    let y = await b?;
+    let z = await c?;
+    expect(http::body(x)=="PATCH patch" && http::body(y)=="PUT put","verb or data");
+    expect(http::status(z)==404 && http::body(z)=="DELETE ","HTTP error status");
+    let hints = await async_io::get(concat(base,"/hints"))?;
+    expect(http::body(hints)=="final" && http::status(hints)==200,"interim headers");
+    match network::get("http://[::1::1]/") { Err(e)=>{}, Ok(v)=>{fail("duplicate compression");} }
+    match network::get("http://[::1]ignored/") { Err(e)=>{}, Ok(v)=>{fail("trailing host");} }
+    match network::get("http://[1:2:3:4:5:6:7:8:9]/") { Err(e)=>{}, Ok(v)=>{fail("IPv6 length");} }
+    match network::get("http://[::z]/") { Err(e)=>{}, Ok(v)=>{fail("invalid group");} }
+    match network::get("http://127.1/") { Err(e)=>{}, Ok(v)=>{fail("ambiguous IPv4");} }
+    match network::get("http://a..b/") { Err(e)=>{}, Ok(v)=>{fail("invalid hostname");} }
+    let id = network::get(concat(base,"/stall"))?;
+    await tasks::sleep(20);
+    let cancelled = network::cancel(id)?;
+    match network::poll(id) { Err(e)=>{}, Ok(v)=>{fail("stale job");} }
+    match network::get("http://user@localhost/test") { Err(e)=>{}, Ok(v)=>{fail("userinfo");} }
+    match network::get("http://127.0.0.1:65536") { Err(e)=>{}, Ok(v)=>{fail("port");} }
+    return Ok(true);
+}
+async fn serve() -> Result<Bool,String> {
+    let port=server::listen(0)?;
+    print(digits(port));
+    let first=await async_io::next_request()?;
+    var body="0123456789abcdef";
+    while bytes(body)<4194304 { body=concat(body,body); }
+    let queued=server::text(first,200,body)?;
+    let second=await async_io::next_request()?;
+    return server::text(second,200,"ready");
+}
+async fn main() {
+    if argument(1)=="serve" {
+        match await serve() { Ok(ok)=>{}, Err(e)=>{fail(e);} }
+        return;
+    }
+    if argument(2)=="offline" {
+        match network::get("https://localhost/") { Err(e)=>{print(e);}, Ok(v)=>{fail("unexpected provider");} }
+    }
+    match await transfer(argument(1)) { Ok(v)=>{print("transfers passed");}, Err(e)=>{fail(e);} }
+}

@@ -1,0 +1,19 @@
+async fn exercise(port: Int, key: Str) -> Result<Bool,String> {
+    let initial = await async_redis::get(port,key)?;
+    match initial { Some(v)=>{return Err("choose an unused key");}, None=>{} }
+    let stored = await async_redis::set(port,key,"café\r\n🍵")?;
+    let a = async_redis::get(port,key);
+    let b = async_redis::get(port,key);
+    let saved = await a?;
+    let again = await b?;
+    match again { Some(v)=>{}, None=>{fail("concurrent GET");} }
+    match saved { Some(v)=>{if v != "café\r\n🍵" {fail("value mismatch");}}, None=>{fail("missing key");} }
+    let removed = await async_redis::delete(port,key)?;
+    return Ok(removed);
+}
+async fn main() {
+    if argument(2) == "" { fail("provide port and unused test key"); }
+    match await exercise(number(argument(1)),argument(2)) {
+        Ok(ok)=>{print(ok);}, Err(e)=>{fail(e);}
+    }
+}

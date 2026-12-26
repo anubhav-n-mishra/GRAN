@@ -1,5 +1,8 @@
 // Portable GRAN host for C11 with GCC/Clang. Single-threaded tracing heap.
 #define _POSIX_C_SOURCE 200809L
+#ifndef _WIN32
+#define _XOPEN_SOURCE 700
+#endif
 #include <stddef.h>
 #include <stdint.h>
 #include <inttypes.h>
@@ -508,6 +511,7 @@ static Str rt_machineTarget(void) {
     return "";
 #endif
 }
+static Bool rt_runtimeFree(void) { return false; }
 static Bool rt_independent(void) {
 #if defined(GRAN_STATIC_LINUX) || defined(GRAN_STATIC_WINDOWS)
     return true;
@@ -596,7 +600,7 @@ static void rt_saveText(Str file, Str text) {
 }
 
 #ifdef _WIN32
-static void rt_runImage(Str hex) {
+static int rt_launchImage(Str hex, Bool test) {
     char path[MAX_PATH],name[80];
     DWORD n=GetTempPathA(sizeof(path),path);
     if (!n || n>=sizeof(path)) rt_fail("missing temporary directory");
@@ -606,13 +610,23 @@ static void rt_runImage(Str hex) {
     Str out=rt_concat(dir,"\\program.exe");
     rt_saveHex(out,hex);
     Str arg=rt_concat(rt_concat("\"",out),"\"");
-    intptr_t status=_spawnl(_P_WAIT,out,arg,NULL);
+    intptr_t status=_spawnl(test ? _P_NOWAIT : _P_WAIT,out,arg,NULL);
+    if (test && status!=-1) {
+        HANDLE child=(HANDLE)status;
+        DWORD code=1;
+        if (WaitForSingleObject(child,30000)==WAIT_OBJECT_0) GetExitCodeProcess(child,&code);
+        else { TerminateProcess(child,1); WaitForSingleObject(child,5000); }
+        CloseHandle(child);
+        status=code;
+    }
     remove(out);
     RemoveDirectoryA(dir);
-    if (status) exit(status<0?1:(int)status);
+    return status<0?1:(int)status;
 }
 #endif
 #ifndef _WIN32
+#include <signal.h>
+#include <time.h>
 static int rt_spawn(char *const args[]) {
     pid_t pid = fork();
     if (pid == 0) { execvp(args[0], args); perror(args[0]); _exit(127); }
@@ -621,19 +635,38 @@ static int rt_spawn(char *const args[]) {
     while (waitpid(pid,&status,0) < 0) if (errno != EINTR) rt_fail("wait failed");
     return WIFEXITED(status) ? WEXITSTATUS(status) : 1;
 }
-static void rt_runImage(Str hex) {
+static int rt_launchImage(Str hex, Bool test) {
 #if defined(__linux__) && defined(__x86_64__)
     char tmp[]="/tmp/gran-native.XXXXXX";
     if (!mkdtemp(tmp)) rt_fail("cannot create run directory");
     Str file=rt_concat(tmp,"/app");
     rt_saveHex(file,hex);
     char *args[]={(char *)file,NULL};
-    int status=rt_spawn(args);
+    int status=1;
+    if (!test) status=rt_spawn(args);
+    else {
+        pid_t pid=fork();
+        if (!pid) { execv(file,args); _exit(127); }
+        if (pid>0) {
+            for (int i=0; ; i++) {
+                int code;
+                pid_t done=waitpid(pid,&code,WNOHANG);
+                if (done==pid) { status=WIFEXITED(code) ? WEXITSTATUS(code) : 1; break; }
+                if (done<0 && errno!=EINTR) break;
+                if (i>=3000) {
+                    kill(pid,SIGKILL);
+                    while (waitpid(pid,&code,0)<0 && errno==EINTR) {}
+                    break;
+                }
+                nanosleep(&(struct timespec){0,10000000},NULL);
+            }
+        }
+    }
     remove(file);
     rmdir(tmp);
-    if (status) exit(status);
+    return status;
 #else
-    (void)hex;
+    (void)hex; (void)test;
     rt_fail("running a Linux image requires Linux x86-64");
 #endif
 }
@@ -680,3 +713,8 @@ static void rt_windowsBuild(Str dest, Str code) {
 static void rt_linkNative(Str dest, Str code) { rt_windowsBuild(dest,code); }
 static void rt_executeJS(Str code) { rt_windowsBuild(NULL,code); }
 #endif
+
+static void rt_runImage(Str hex) {
+    int status=rt_launchImage(hex,false);
+    if (status) exit(status);
+}

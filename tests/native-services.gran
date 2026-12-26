@@ -1,0 +1,53 @@
+fn check(ok: Bool,why: Str) {
+    if !ok { fail(why); }
+}
+fn storage() -> Result<Bool,String> {
+    let first = kv::begin("data.json")?;
+    let old = kv::begin("data.json")?;
+    let a = kv::set(first,"name","O'Brien 👋\n\"tea\"")?;
+    let b = kv::set(first,"empty","")?;
+    let c = kv::commit(first)?;
+    match kv::commit(first) { Ok(ok)=>{ fail("closed commit"); },Err(e)=>{} }
+    match kv::commit(old) { Ok(ok)=>{ fail("stale snapshot"); },Err(e)=>{} }
+    let view = kv::begin("data.json")?;
+    let item = kv::get(view,"name")?;
+    match item {
+        Some(v)=>{ check(v=="O'Brien 👋\n\"tea\"","text round trip"); },
+        None=>{ fail("missing name"); }
+    }
+    let blank = kv::get(view,"empty")?;
+    match blank { Some(v)=>{ check(v=="","empty value"); },None=>{ fail("missing empty"); } }
+    let deleted = kv::delete(view,"name")?;
+    let undo = kv::rollback(view)?;
+    let restored = kv::begin("data.json")?;
+    let remove = kv::delete(restored,"name")?;
+    check(remove,"rolled back deletion");
+    let saved = kv::commit(restored)?;
+    let final = kv::begin("data.json")?;
+    let absent = kv::get(final,"name")?;
+    match absent { Some(v)=>{ fail("still present"); },None=>{} }
+    let wrote = files::write("invalid.json","{\"items\":42}")?;
+    match kv::begin("invalid.json") { Ok(t)=>{ fail("accepted invalid database"); },Err(e)=>{} }
+    let unchanged = files::read("invalid.json")?;
+    check(unchanged=="{\"items\":42}","changed invalid file");
+    return Ok(true);
+}
+fn main() {
+    match storage() { Ok(ok)=>{},Err(e)=>{ fail(e); } }
+    var xs: List<Int> = [];
+    var i=0;
+    while i<12000 { xs=append(xs,i); i+=1; }
+    let factor=7;
+    var workers=1;
+    while workers<=32 {
+        let result=parallel::map(xs, |x: Int| x*factor-1, workers);
+        check(len(result)==len(xs),"lost results");
+        var j=0;
+        while j<len(result) {
+            check(result[j]==j*7-1 && xs[j]==j,"worker order or alias");
+            j+=1;
+        }
+        workers*=2;
+    }
+    print("storage and workers passed");
+}

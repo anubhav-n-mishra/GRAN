@@ -1,0 +1,249 @@
+// Each connection has a monotonic ID, socket, mode and deadline, three
+// traced references (wire buffer, headers, fragment/body builder), header
+// scan, framing, cursor, chunk remainder, EOF and decoded byte count.
+// Modes: 1 reading request, 2 awaiting reply, 3 stream, 4 WS, 5 job, 6 download,
+// 7 draining a reply, 8 retiring a Windows worker, 9 Redis, 10 TLS handshake.
+fn slots() -> Int {
+    if load(state()+512)==0 {
+        store(state()+512,rt_record(ptr("rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr")));
+    }
+    return load(state()+512)+8;
+}
+fn attach(fd: Int,mode: Int,deadline: Int) -> Int {
+    reapRemote();
+    let table=slots();
+    var i=0;
+    while i<64 {
+        let slot=table+i*8;
+        if load(slot)==0 {
+            let c=rt_record(ptr("iiiirrriiiiiiiriirrii"));
+            store(slot,c);
+            store(state()+232,load(state()+232)+1);
+            store(c+8,load(state()+232));
+            store(c+16,fd);
+            store(c+24,mode);
+            store(c+32,deadline);
+            store(c+40,rt_dictionary());
+            store(c+48,rt_dictionary());
+            store(c+56,rt_dictionary());
+            store(c+112,slot);
+            return c;
+        }
+        i+=1;
+    }
+    if fd>=0 { disconnect(fd); }
+    return 0;
+}
+fn detach(c: Int) {
+    secureRelease(c);
+    if load(c+144)!=0 { if !releaseRemote(c) { return; } }
+    else if load(c+16)>=0 { disconnect(load(c+16)); }
+    store(load(c+112),0);
+}
+fn connection(id: Int) -> Int {
+    if id<=0 { return 0; }
+    let table=slots();
+    var i=0;
+    while i<64 {
+        let c=load(table+i*8);
+        if c!=0 && load(c+8)==id { return c; }
+        i+=1;
+    }
+    return 0;
+}
+// Nonblocking progress. Never wait for a second packet after a short read.
+fn pull(c: Int) -> Int {
+    if load(c+96)!=0 { return 0; }
+    let fd=load(c+16);
+    if !socketReady(fd,false,0) { return 0; }
+    let buf=alloc(16384,0);
+    let n=peerRead(c,buf,16384);
+    if n== -11 || n== -4 { return 0; }
+    if n<0 { return -1; }
+    if n==0 { store(c+96,1); return 0; }
+    extend(load(c+40),buf,n);
+    return n;
+}
+fn rt_hostLaunch(method: Int,url: Int,body: Int,seconds: Int) -> Int {
+    return startHttp(method,url,body,seconds,5);
+}
+fn rt_hostHttp(method: Int,url: Int,body: Int,seconds: Int) -> Int {
+    let ticket=rt_hostLaunch(method,url,body,seconds);
+    if rt_hasKey(ticket,ptr("error")) { return ticket; }
+    return rt_hostJob(rt_number(rt_lookup(ticket,ptr("id"))),1);
+}
+fn rt_hostDownload(url: Int,seconds: Int) -> Int { return startHttp(ptr("GET"),url,ptr(""),seconds,6); }
+fn nextBody(c: Int) -> Int {
+    if now()>=load(c+32) { return -1; }
+    if load(c+144)!=0 { return remotePart(c); }
+    let sent=flushSocket(c);
+    if sent<=0 { return sent; }
+    let packet=load(c+40);
+    var pulled=false;
+    while true {
+        let ready=parseHead(c,true);
+        if ready<0 { return -1; }
+        if ready>0 {
+            if load(c+24)==6 {
+                let status=rt_number(rt_lookup(load(c+48),ptr("status")));
+                if status<200 || status>=300 { return -1; }
+            }
+            let part=segment(c,0);
+            if part!=0 { return part; }
+        }
+        if load(c+96)!=0 { return -1; }
+        if pulled { return 0; }
+        let cursor=load(c+80);
+        if cursor>32768 {
+            let kept=load(packet+32)-cursor;
+            // Preserve a positive cursor to indicate that headers are complete.
+            copy(load(packet+24)+1,load(packet+24)+cursor,kept);
+            store(packet+32,kept+1);
+            store(c+80,1);
+        }
+        if pull(c)<0 { return -1; }
+        pulled=true;
+    }
+    return -1;
+}
+fn rt_hostReceive(status: Int,id: Int,cancel: Int) -> Int {
+    let c=connection(id);
+    if c==0 || load(c+24)!=6 { rt_put(status,ptr("error"),ptr("unknown or expired download")); }
+    else if cancel!=0 { detach(c); }
+    else {
+        let part=nextBody(c);
+        if part>0 { return unpack(part); }
+        if part==0 { rt_put(status,ptr("pending"),ptr("1")); }
+        else {
+            detach(c);
+            if part== -1 { rt_put(status,ptr("error"),ptr("download failed or timed out")); }
+        }
+    }
+    return rt_empty(105);
+}
+fn rt_hostJob(id: Int,op: Int) -> Int {
+    let c=connection(id);
+    if c==0 || load(c+24)!=5 { return problem(ptr("unknown or expired HTTP job")); }
+    if op==0 {
+        progressIO();
+        if load(load(c+112))==0 || load(c+24)!=5 { return problem(ptr("HTTP write failed or timed out")); }
+    }
+    if op==2 { detach(c); return rt_dictionary(); }
+    while true {
+        let part=nextBody(c);
+        if part== -1 || load(c+104)>8388608 {
+            detach(c);
+            return problem(ptr("HTTP timeout, invalid response or connection failure"));
+        }
+        if part== -2 {
+            let body=rt_finish(load(c+56));
+            let result=load(c+48);
+            detach(c);
+            if !valid(body) { return problem(ptr("invalid UTF-8 response")); }
+            rt_put(result,ptr("body"),body);
+            return result;
+        }
+        if part>0 {
+            rt_pushText(load(c+56),part);
+            if op==0 { return rt_dictionary(); }
+        }
+        else {
+            if op==0 { return rt_dictionary(); }
+            progressIO();
+            if load(load(c+112))==0 || load(c+24)!=5 { return problem(ptr("HTTP write failed or timed out")); }
+            if load(c+144)!=0 { rt_hostSleep(1); }
+            else { socketReady(load(c+16),load(c+120)!=0,10); }
+        }
+    }
+    return rt_dictionary();
+}
+
+// Offsets 120, 128, 136 and 144 are the traced pending write, consumed
+// byte count, connect flag and optional platform request record.
+// A flush never waits. Limit work per ready descriptor for fairness.
+fn flushSocket(c: Int) -> Int {
+    let bytesOut=load(c+120);
+    if bytesOut==0 { return 1; }
+    let fd=load(c+16);
+    if !socketReady(fd,true,0) { return 0; }
+    if load(c+136)!=0 {
+        if !connected(fd) { return -1; }
+        store(c+136,0);
+    }
+    let offset=load(c+128);
+    let left=rt_bytes(bytesOut)-offset;
+    var n=left;
+    if n>65536 { n=65536; }
+    let sent=peerWrite(c,bytesOut+offset,n);
+    if sent== -11 || sent== -4 { return 0; }
+    if sent<=0 { return -1; }
+    if sent<left {
+        store(c+128,offset+sent);
+        // Only completed server writes renew the idle timer. Long replies
+        // retain a hard cap even when a reader drains one byte at a time.
+        if load(c+24)==7 {
+            var deadline=now()+5000;
+            if deadline>load(c+168) { deadline=load(c+168); }
+            store(c+32,deadline);
+        }
+        return 0;
+    }
+    store(c+120,0);
+    store(c+128,0);
+    return 1;
+}
+fn enqueue(c: Int,packet: Int,finish: Bool) -> Bool {
+    let pending=load(c+120);
+    if pending!=0 {
+        let offset=load(c+128);
+        let left=rt_bytes(pending)-offset;
+        if left+rt_bytes(packet)>8388608 { return false; }
+        store(c+120,rt_concat(slice(pending+offset,left),packet));
+        store(c+128,0);
+    } else { store(c+120,packet); }
+    if finish { store(c+24,7); store(c+168,now()+30000); }
+    store(c+32,now()+5000);
+    let result=flushSocket(c);
+    if result<0 { return false; }
+    if result>0 && finish { detach(c); }
+    return true;
+}
+fn progressIO() -> Bool {
+    if load(state()+512)==0 { return false; }
+    var pending=false;
+    let time=now();
+    let table=slots();
+    var i=0;
+    while i<64 {
+        let c=load(table+i*8);
+        if c!=0 && (load(c+24)==5 || load(c+24)==6 || load(c+24)==9) && time>=load(c+32) {
+            // An abandoned task must not hold a descriptor or helper indefinitely.
+            detach(c);
+        } else if c!=0 && load(c+120)!=0 {
+            var rc= -1;
+            if time<load(c+32) { rc=flushSocket(c); }
+            if rc==0 { pending=true; }
+            if rc<0 || (rc==1 && load(c+24)==7) { detach(c); }
+            else if rc==1 && load(c+24)==3 { store(c+32,now()+30000); }
+        }
+        i+=1;
+    }
+    reapRemote();
+    return pending;
+}
+fn shutdownConnections() {
+    if load(state()+512)==0 { secureStop(); return; }
+    let table=slots();
+    var i=0;
+    while i<64 {
+        let c=load(table+i*8);
+        if c!=0 {
+            if load(c+24)==7 {
+                while now()<load(c+32) && flushSocket(c)==0 { rt_hostSleep(1); }
+            }
+            detach(c);
+        }
+        i+=1;
+    }
+    secureStop();
+}

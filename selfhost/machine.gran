@@ -125,6 +125,7 @@ fn prologue(t: Table, id: Str) {
     line(t,cat("subq $",id,"_size,%rsp"));
 }
 fn activate(t: Table, count: Int) {
+    if hasKey(t,"raw") { return; }
     code(t,"movq %rbp,%rdi","4889ef");
     address(t,concat(lookup(t,"frame64"),"_map"),"%rsi");
     code(t,cat("movq $",digits(count),",%rdx"),concat("ba",image::little(count,4)));
@@ -166,6 +167,11 @@ fn pause(t: Table, job: Expr, k: Str) -> Expr {
     return keep(t,k);
 }
 fn leave(t: Table, value: Str) {
+    if hasKey(t,"raw") {
+        if value!="" { access(t,value,"%rax",true); }
+        image::write(t,"c9c3");
+        return;
+    }
     if lookup(t,"suspends")!="" {
         if value!="" { access(t,value,"%rdi",true); }
         else { code(t,"xorl %edi,%edi","31ff"); }
@@ -181,6 +187,7 @@ fn end(t: Table) {
     let tags=lookup(t,"slots64");
     line(t,cat(cat(".set ",id,"_size,"),digits((bytes(tags)+2)/2*16),""));
     if binary(t) { image::define(t,concat(id,"_size"),digits((bytes(tags)+2)/2*16)); }
+    if hasKey(t,"raw") { return; }
     constant(t,concat(id,"_map"),cat("\"",tags,"\""));
 }
 fn arguments(t: Table, values: Str, record: Bool) {

@@ -1,0 +1,167 @@
+// Decimal conversion without a system C library. Store decimal digits
+// least-significant first. Scaling by 2 or 5 is exact for every binary64
+// halfway case. The final conversion rounds once, ties to even.
+fn scale(d: Int,n: Int,factor: Int) -> Int {
+    var carry=0;
+    var i=0;
+    while i<n {
+        let v=octet(d+i)*factor+carry;
+        storeByte(d+i,v%10);
+        carry=v/10;
+        i+=1;
+    }
+    if carry!=0 { storeByte(d+n,carry); return n+1; }
+    return n;
+}
+fn rt_decimalValue(s: Int) -> Int {
+    if !rt_finiteLiteral(s,0) { rt_fail(ptr("invalid or overflowing decimal")); }
+    let neg=octet(s)==45;
+    var i=0;
+    if neg || octet(s)==43 { i+=1; }
+    let d=alloc(2048,0);
+    var point=0;
+    var dot=false;
+    var n=0;
+    var sticky=false;
+    while octet(s+i)!=0 && octet(s+i)!=101 && octet(s+i)!=69 {
+        let b=octet(s+i);
+        if b==46 { dot=true; }
+        else {
+            if !dot { point+=1; }
+            if b==48 && n==0 { point-=1; }
+            else if n<800 { storeByte(d+n,b-48); n+=1; }
+            else if b!=48 { sticky=true; }
+        }
+        i+=1;
+    }
+    if octet(s+i)!=0 {
+        i+=1;
+        var sign=1;
+        if octet(s+i)==45 { sign=-1; i+=1; }
+        else if octet(s+i)==43 { i+=1; }
+        var exp=0;
+        while octet(s+i)!=0 {
+            if exp<1000000000 { exp=exp*10+octet(s+i)-48; }
+            i+=1;
+        }
+        point+=sign*exp;
+    }
+    if n==0 || point< -323 {
+        if neg { return flip(0); }
+        return 0;
+    }
+    i=0;
+    while i<n/2 {
+        let tmp=octet(d+i);
+        storeByte(d+i,octet(d+n-1-i));
+        storeByte(d+n-1-i,tmp);
+        i+=1;
+    }
+    var places=n-point;
+    var exponent=0;
+    while n>places+1 || (n==places+1 && octet(d+places)>=2) {
+        n=scale(d,n,5);
+        places+=1;
+        exponent+=1;
+    }
+    while n<=places && exponent> -1022 { n=scale(d,n,2); exponent-=1; }
+    var fraction=0;
+    i=0;
+    while i<53 {
+        fraction=fraction*2+octet(d+places);
+        storeByte(d+places,0);
+        scale(d,places,2);
+        i+=1;
+    }
+    if octet(d+places)!=0 {
+        i=0;
+        while i<places && octet(d+i)==0 { i+=1; }
+        if i<places || sticky || fraction%2==1 { fraction+=1; }
+    }
+    let bits=(exponent+1022)*4503599627370496+fraction;
+    if neg { return flip(bits); }
+    return bits;
+}
+fn rt_single(s: Int) -> Int { return narrow(rt_decimalValue(s)); }
+fn rt_floatOp(a: Int,b: Int,op: Int,single: Int) -> Int {
+    let c=octet(op);
+    if c==61 { return fpEqual(a,b); }
+    if c==33 { return 1-fpEqual(a,b); }
+    if c==60 || c==62 {
+        if octet(op+1)==61 && fpEqual(a,b)==1 { return 1; }
+        if c==60 { return fpAbove(b,a); }
+        return fpAbove(a,b);
+    }
+    var v=0;
+    if c==43 { v=fpPlus(a,b); }
+    else if c==45 { v=fpMinus(a,b); }
+    else if c==42 { v=fpTimes(a,b); }
+    else { v=fpDivide(a,b); }
+    if single!=0 { return narrow(v); }
+    return v;
+}
+fn format(bits: Int,precision: Int) -> Int {
+    if bits<0 {
+        let body=format(flip(bits),precision);
+        if rt_eq(body,ptr("NaN")) { return body; }
+        return rt_concat(ptr("-"),body);
+    }
+    if bits==0 { return ptr("0"); }
+    let biased=bits/4503599627370496;
+    var m=bits%4503599627370496;
+    if biased==2047 {
+        if m==0 { return ptr("inf"); }
+        return ptr("NaN");
+    }
+    var exp=biased-1075;
+    if biased!=0 { m+=4503599627370496; }
+    else { exp=-1074; }
+    let d=alloc(1100,0);
+    var n=0;
+    while m>0 { storeByte(d+n,m%10); m=m/10; n+=1; }
+    var shift=exp;
+    while shift<0 { n=scale(d,n,5); shift+=1; }
+    while shift>0 { n=scale(d,n,2); shift-=1; }
+    var point=n;
+    if exp<0 { point+=exp; }
+    var low=n-precision;
+    if low>0 {
+        let guard=octet(d+low-1);
+        var j=0;
+        while j<low-1 && octet(d+j)==0 { j+=1; }
+        if guard>5 || (guard==5 && (j<low-1 || octet(d+low)%2==1)) {
+            j=low;
+            while j<n && octet(d+j)==9 { storeByte(d+j,0); j+=1; }
+            storeByte(d+j,octet(d+j)+1);
+            if j==n { n+=1; point+=1; }
+        }
+    } else { low=0; }
+    while low<n-1 && octet(d+low)==0 { low+=1; }
+    let scientific=point<= -4 || point>precision;
+    let out=text(48);
+    var used=0;
+    var where=point;
+    if scientific { where=1; }
+    if where<=0 {
+        storeByte(out,48);
+        storeByte(out+1,46);
+        used=2;
+        while where<0 { storeByte(out+used,48); used+=1; where+=1; }
+        where=-1;
+    }
+    var i=n;
+    while i>low || where>0 {
+        if where==0 { storeByte(out+used,46); used+=1; }
+        i-=1;
+        var digit=0;
+        if i>=low { digit=octet(d+i); }
+        storeByte(out+used,digit+48);
+        used+=1;
+        where-=1;
+    }
+    store(out-8,used);
+    if scientific { return rt_concat(out,rt_concat(ptr("e"),rt_digits(point-1))); }
+    return out;
+}
+fn rt_printF32(n: Int) { rt_printStr(format(n,9)); }
+fn rt_printF64(n: Int) { rt_printStr(format(n,17)); }

@@ -1,0 +1,185 @@
+// Win64 uses the process system DLLs directly through the PE import table.
+fn terminate(status: Int) {
+    if load(state()+608)!=0 { ExitThread(status); }
+    ExitProcess(status);
+}
+fn reserve() -> Int {
+    let p=VirtualAlloc(0,2147483648,8192,4);
+    if p==0 || VirtualAlloc(p,65536,4096,4)==0 { ExitProcess(1); }
+    return p;
+}
+fn commit(start: Int,n: Int) {
+    if VirtualAlloc(start,n,4096,4)==0 { terminate(1); }
+}
+fn writeAll(fd: Int,p: Int,n: Int) -> Bool {
+    var handle=fd;
+    if fd==1 || fd==2 { handle=GetStdHandle(-10-fd); }
+    var i=0;
+    while i<n {
+        let count=state()+96;
+        store(count,0);
+        if WriteFile(handle,p+i,n-i,count,0)==0 || load(count)==0 { return false; }
+        i+=load(count);
+    }
+    return true;
+}
+
+fn rt_machineTarget() -> Int { return ptr("--windows-x64"); }
+fn wide(s: Int) -> Int {
+    let n=MultiByteToWideChar(65001,8,s,-1,0,0);
+    if n==0 { rt_fail(ptr("invalid UTF-8 path")); }
+    let buf=alloc(n*2,0);
+    if MultiByteToWideChar(65001,8,s,-1,buf,n)!=n { rt_fail(ptr("invalid UTF-8 path")); }
+    return buf;
+}
+fn utf8(s: Int) -> Int {
+    let n=WideCharToMultiByte(65001,128,s,-1,0,0);
+    if n==0 { rt_fail(ptr("invalid UTF-16 path")); }
+    let buf=text(n-1);
+    if WideCharToMultiByte(65001,128,s,-1,buf,n)!=n { rt_fail(ptr("invalid UTF-16 path")); }
+    return buf;
+}
+fn space(b: Int) -> Bool { return b==32 || b==9; }
+fn arguments(stack: Int) {
+    let s=utf8(GetCommandLineW());
+    let n=rt_bytes(s);
+    let args=alloc((n+1)*8,0);
+    var count=0;
+    var i=0;
+    while i<n {
+        while space(octet(s+i)) { i+=1; }
+        if i<n {
+            let start=i;
+            var quoted=false;
+            var j=i;
+            // Backslashes only escape quotes when their run length is odd.
+            while i<n && (quoted || !space(octet(s+i))) {
+                var slashes=0;
+                while octet(s+i)==92 { slashes+=1; i+=1; }
+                let b=octet(s+i);
+                var copies=slashes;
+                if b==34 { copies=slashes/2; }
+                while copies>0 { storeByte(s+j,92); j+=1; copies-=1; }
+                if b==34 && slashes%2==0 {
+                    if quoted && octet(s+i+1)==34 { storeByte(s+j,34); j+=1; i+=1; }
+                    else { quoted=!quoted; }
+                    i+=1;
+                } else if i<n && (quoted || !space(b)) { storeByte(s+j,b); j+=1; i+=1; }
+            }
+            store(args+count*8,slice(s+start,j-start));
+            count+=1;
+        }
+    }
+    store(state()+40,count);
+    store(state()+48,args);
+}
+fn executable() -> Int {
+    let path=alloc(65536,0);
+    let n=GetModuleFileNameW(0,path,32768);
+    if n==0 || n>=32768 { rt_fail(ptr("cannot locate compiler")); }
+    return utf8(path);
+}
+fn openFile(path: Int,mode: Int) -> Int {
+    let name=wide(path);
+    if mode==0 { return CreateFileW(name,2147483648,1,0,3,128); }
+    if mode==1 { return CreateFileW(name,1073741824,0,0,1,128); }
+    if mode==2 { return CreateFileW(name,1073741824,0,0,2,128); }
+    return CreateFileW(name,4,1,0,4,128);
+}
+fn readSome(fd: Int,p: Int,n: Int) -> Int {
+    var handle=fd;
+    if fd==0 { handle=GetStdHandle(-10); }
+    let count=state()+96;
+    store(count,0);
+    if ReadFile(handle,p,n,count,0)==0 {
+        if GetLastError()==109 { return 0; }
+        return -1;
+    }
+    return load(count);
+}
+fn closeFile(fd: Int) -> Bool { return CloseHandle(fd)!=0; }
+fn removeFile(path: Int) { DeleteFileW(wide(path)); }
+fn replaceFile(tmp: Int,path: Int) -> Bool { return MoveFileExW(wide(tmp),wide(path),1)!=0; }
+fn pid() -> Int { return GetCurrentProcessId(); }
+fn rt_hostReal(dir: Int) -> Int {
+    let path=alloc(65536,0);
+    let n=GetFullPathNameW(wide(dir),32768,path,0);
+    if n==0 || n>=32768 { rt_fail(ptr("cannot resolve directory")); }
+    let s=utf8(path);
+    var i=0;
+    while i<rt_bytes(s) {
+        if octet(s+i)==92 { storeByte(s+i,47); }
+        i+=1;
+    }
+    return s;
+}
+fn rt_hostKind(path: Int) -> Int {
+    let a=GetFileAttributesW(wide(path));
+    if a==4294967295 || a==-1 {
+        let code=GetLastError();
+        if code==2 || code==3 { return ptr(""); }
+        return ptr("other");
+    }
+    if a/1024%2!=0 { return ptr("other"); }
+    if a/16%2!=0 { return ptr("dir"); }
+    return ptr("file");
+}
+fn rt_hostMkdir(dir: Int) -> Int {
+    if CreateDirectoryW(wide(dir),0)!=0 { return ptr(""); }
+    return rt_concat(ptr("cannot create directory "),dir);
+}
+fn rt_hostEnter(dir: Int) -> Int {
+    if SetCurrentDirectoryW(wide(dir))!=0 { return ptr(""); }
+    return rt_concat(ptr("cannot enter directory "),dir);
+}
+fn enumerate(items: Int,dir: Int) -> Bool {
+    let entry=alloc(608,0);
+    let fd=FindFirstFileW(wide(rt_concat(dir,ptr("/*"))),entry);
+    if fd==-1 { return false; }
+    fileName(items,dir,utf8(entry+44));
+    while FindNextFileW(fd,entry)!=0 { fileName(items,dir,utf8(entry+44)); }
+    let code=GetLastError();
+    return FindClose(fd)!=0 && code==18;
+}
+fn launch(hex: Int,test: Bool) -> Int {
+    let temp=alloc(65536,0);
+    let n=GetTempPathW(32768,temp);
+    if n==0 || n>=32768 { rt_fail(ptr("cannot locate temporary directory")); }
+    let dir=rt_concat(utf8(temp),rt_concat(ptr("gran-run-"),rt_digits(pid())));
+    let wdir=wide(dir);
+    if CreateDirectoryW(wdir,0)==0 { rt_fail(ptr("cannot create private run directory")); }
+    let path=rt_concat(dir,ptr("\\program.exe"));
+    rt_saveHex(path,hex);
+    let info=alloc(104,0);
+    store(info,104);
+    let child=alloc(24,0);
+    var status=1;
+    if startProcess(wide(path),info,child)!=0 {
+        let handle=load(child);
+        var wait=4294967295;
+        if test { wait=30000; }
+        if WaitForSingleObject(handle,wait)==0 {
+            let result=alloc(8,0);
+            if GetExitCodeProcess(handle,result)!=0 { status=load(result); }
+        } else { TerminateProcess(handle,1); WaitForSingleObject(handle,5000); }
+        CloseHandle(load(child+8));
+        CloseHandle(handle);
+    }
+    removeFile(path);
+    RemoveDirectoryW(wdir);
+    return status;
+}
+
+fn now() -> Int { return GetTickCount64(); }
+fn rt_hostSleep(ms: Int) { if ms>0 { Sleep(ms); } }
+
+fn workerBuffer(dest: Int,n: Int) -> Int { return dest; }
+fn finishBuffer(src: Int,dest: Int,n: Int) {}
+fn spawnRange(job: Int) -> Int { return CreateThread(0,0,threadEntry(),job,0,0); }
+fn joinRange(handle: Int) -> Bool {
+    if handle==0 { return false; }
+    let code=alloc(8,0);
+    let good=WaitForSingleObject(handle,4294967295)==0 && GetExitCodeThread(handle,code)!=0 && load(code)==0;
+    CloseHandle(handle);
+    return good;
+}

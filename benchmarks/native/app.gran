@@ -1,0 +1,39 @@
+fn nextValue(x: Int) -> Int { return x*48271%2147483647; }
+fn sales(data: Str) -> Int {
+    var price=0;
+    var field=0;
+    var total=0;
+    var i=0;
+    while i<bytes(data) {
+        let c=byteAt(data,i);
+        if c==44 { price=field; field=0; }
+        else if c==10 { total+=price*field; field=0; }
+        else { field=field*10+c-48; }
+        i+=1;
+    }
+    return total;
+}
+fn main() {
+    if argument(1)=="sales" {
+        match files::read(argument(2)) {
+            Ok(data)=>{ print(sales(data)); },
+            Err(e)=>{ fail(e); }
+        }
+        return;
+    }
+    let n=number(argument(2));
+    var x=17;
+    var i=0;
+    if argument(1)=="compute" {
+        while i<n { x=nextValue(x); i+=1; }
+        print(x);
+        return;
+    }
+    var values: List<Int>=[];
+    while i<n { x=nextValue(x); values=append(values,x); i+=1; }
+    let ordered=lists::sorted(values);
+    i=0;
+    var sum=0;
+    while i<n { sum=(sum+ordered[i]*(i+1))%2147483647; i+=1; }
+    print(sum);
+}

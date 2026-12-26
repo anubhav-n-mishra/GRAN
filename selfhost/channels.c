@@ -51,8 +51,6 @@ static Str httpStream(int i,Str op,Int code,Str value) {
 #include <wincrypt.h>
 #elif defined(__APPLE__)
 #include <CommonCrypto/CommonDigest.h>
-#else
-#include <dlfcn.h>
 #endif
 static Bool socketDigest(Str s,unsigned char out[20]) {
 #ifdef _WIN32
@@ -68,9 +66,8 @@ static Bool socketDigest(Str s,unsigned char out[20]) {
     return ok;
 #elif defined(__APPLE__)
     return CC_SHA1(s,(CC_LONG)strlen(s),out)!=NULL;
-#elif defined(GRAN_STATIC_LINUX)
-    // Static musl applications cannot dlopen libcrypto. Request the standard
-    // WebSocket opening digest from Linux's AF_ALG hash provider instead.
+#elif defined(__linux__)
+    // Use the same kernel provider as freestanding Linux applications.
     struct {
         unsigned short family;
         unsigned char type[14];
@@ -89,15 +86,7 @@ static Bool socketDigest(Str s,unsigned char out[20]) {
     close(op);
     return ok;
 #else
-    typedef unsigned char *(*Hash)(const unsigned char *,size_t,unsigned char *);
-    static Hash digest;
-    static void *lib;
-    if (!lib) {
-        lib=dlopen("libcrypto.so.3",RTLD_NOW);
-        if (!lib) return false;
-        digest=(Hash)dlsym(lib,"SHA1");
-    }
-    return digest && digest((const unsigned char *)s,strlen(s),out);
+    return false;
 #endif
 }
 static const char alphabet64[]="ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";

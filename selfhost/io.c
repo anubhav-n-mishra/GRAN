@@ -294,3 +294,149 @@ static Table rt_hostHttp(Str method, Str url, Str body, Int seconds) {
     Table r=rt_startHttp(&job,method,url,body,seconds);
     return job.in ? rt_finishHttp(&job,1) : r;
 }
+
+// Small OS primitives for native project management. Policy and resolution
+// live in project.gran. Never classify a directory link as a cache directory.
+#ifdef _WIN32
+#include <wincrypt.h>
+#else
+#include <fcntl.h>
+#ifdef __APPLE__
+#include <CommonCrypto/CommonDigest.h>
+#else
+#include <sys/socket.h>
+#endif
+#endif
+static Str rt_hostKind(Str file) {
+#ifdef _WIN32
+    DWORD a=GetFileAttributesW(rt_wide(file));
+    if (a==INVALID_FILE_ATTRIBUTES) {
+        DWORD e=GetLastError();
+        return e==ERROR_FILE_NOT_FOUND || e==ERROR_PATH_NOT_FOUND ? "" : "other";
+    }
+    if (a&FILE_ATTRIBUTE_REPARSE_POINT) return "other";
+    return a&FILE_ATTRIBUTE_DIRECTORY ? "dir" : "file";
+#else
+    struct stat st;
+    if (lstat(file,&st)) return errno==ENOENT ? "" : "other";
+    return S_ISREG(st.st_mode) ? "file" : S_ISDIR(st.st_mode) ? "dir" : "other";
+#endif
+}
+static Str rt_hostMkdir(Str dir) {
+#ifdef _WIN32
+    if (CreateDirectoryW(rt_wide(dir),NULL)) return "";
+#else
+    if (!mkdir(dir,0700)) return "";
+#endif
+    return rt_concat("cannot create directory ",dir);
+}
+static Str rt_hostEnter(Str dir) {
+#ifdef _WIN32
+    if (SetCurrentDirectoryW(rt_wide(dir))) return "";
+#else
+    if (!chdir(dir)) return "";
+#endif
+    return rt_concat("cannot enter directory ",dir);
+}
+static Str rt_hostReal(Str dir) {
+#ifdef _WIN32
+    wchar_t path[32768];
+    DWORD n=GetFullPathNameW(rt_wide(dir),32768,path,NULL);
+    if (!n || n>=32768) rt_fail("invalid directory path");
+    char *out=rt_alloc(4*n+1);
+    if (!WideCharToMultiByte(CP_UTF8,WC_ERR_INVALID_CHARS,path,-1,out,4*n+1,NULL,NULL))
+        rt_fail("invalid path encoding");
+    for (char *p=out;*p;p++) if (*p=='\\') *p='/';
+    return out;
+#else
+    char *path=realpath(dir,NULL);
+    if (!path) rt_fail(rt_concat("cannot resolve ",dir));
+    Str out=rt_concat(path,"");
+    free(path);
+    return out;
+#endif
+}
+static Str rt_hostReadSmall(Str path) {
+    FILE *f=rt_open(path,"rb");
+    if (!f) rt_fail(rt_concat("cannot read ",path));
+    Table status=rt_dictionary();
+    Str text=rt_streamText(status,f,path,1048576);
+    if (fclose(f) || rt_hasKey(status,"error")) rt_fail(rt_concat("invalid or oversized file ",path));
+    return text;
+}
+// Publish a complete replacement in the same directory. Never truncate the
+// old file or follow a pre-existing temporary file.
+static Str rt_hostReplace(Str path,Str text) {
+    Str error=rt_concat("cannot replace ",path);
+#ifdef _WIN32
+    Str tmp=rt_concat(rt_concat(path,".tmp."),rt_digits(GetCurrentProcessId()));
+    FILE *f=rt_open(tmp,"wbx");
+#else
+    char *tmp=(char *)rt_concat(path,".tmp.XXXXXX");
+    int fd=mkstemp(tmp);
+    if (fd<0) return error;
+    FILE *f=fdopen(fd,"wb");
+    if (!f) { close(fd); unlink(tmp); return error; }
+#endif
+    if (!f) return error;
+    int result=fputs(text,f);
+    Bool ok=!fclose(f) && result!=EOF;
+#ifdef _WIN32
+    if (ok && MoveFileExW(rt_wide(tmp),rt_wide(path),MOVEFILE_REPLACE_EXISTING)) return "";
+    DeleteFileW(rt_wide(tmp));
+#else
+    if (ok && !rename(tmp,path)) return "";
+    unlink(tmp);
+#endif
+    return error;
+}
+static Str rt_hostSha256(Str text) {
+    unsigned char digest[32];
+    size_t len=strlen(text);
+    Bool ok=false;
+#ifdef _WIN32
+    HCRYPTPROV provider=0;
+    HCRYPTHASH hash=0;
+    DWORD size=32;
+    if (len<=UINT32_MAX && CryptAcquireContextW(&provider,NULL,NULL,PROV_RSA_AES,CRYPT_VERIFYCONTEXT)) {
+        ok=CryptCreateHash(provider,CALG_SHA_256,0,0,&hash) &&
+            CryptHashData(hash,(const BYTE *)text,(DWORD)len,0) &&
+            CryptGetHashParam(hash,HP_HASHVAL,digest,&size,0) && size==32;
+        if (hash) CryptDestroyHash(hash);
+        CryptReleaseContext(provider,0);
+    }
+#elif defined(__APPLE__)
+    ok=len<=UINT32_MAX && CC_SHA256(text,(CC_LONG)len,digest)!=NULL;
+#elif defined(__linux__)
+    struct {
+        unsigned short family;
+        unsigned char type[14];
+        uint32_t feature,mask;
+        unsigned char name[64];
+    } addr={AF_ALG,"hash",0,0,"sha256"};
+    int provider=socket(AF_ALG,SOCK_SEQPACKET,0);
+    if (provider>=0) {
+        int op=-1;
+        if (!bind(provider,(struct sockaddr *)&addr,sizeof(addr))) op=accept(provider,NULL,NULL);
+        close(provider);
+        if (op>=0) {
+            ok=send(op,text,len,0)==(ssize_t)len && recv(op,digest,32,0)==32;
+            close(op);
+        }
+    }
+#endif
+    if (!ok) rt_fail("system SHA-256 unavailable");
+    char *out=rt_alloc(65);
+    for (int i=0;i<32;i++) snprintf(out+2*i,3,"%02x",digest[i]);
+    return out;
+}
+
+static Int rt_hostRunTest(Str code,Str mode) {
+    if (rt_eq(mode,rt_machineTarget()) && *mode) return rt_launchImage(code,true);
+    if (rt_eq(mode,"--js")) { rt_executeJS(code); return 0; }
+    rt_fail("use the direct compiler for native project tests");
+    return 1;
+}
+static Table rt_hostFetch(Str url) {
+    return rt_hostHttp("GET",url,"",15);
+}

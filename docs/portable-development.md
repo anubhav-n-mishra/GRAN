@@ -1,5 +1,7 @@
 # Building applications with self-hosted GRAN
 
+The commands below use the hosted toolchain. [Freestanding GRAN](freestanding.md) also supports native projects, tests, embedded assets and local full-stack builds. Check its feature table before depending on a server, desktop or worker API.
+
 Use Node 24 or later for the full set of examples. In these commands `gran` means `sh gran.sh` on Unix or `.\gran.cmd` on Windows, run from the checkout or kit root. An installed preview binary has different commands. For standalone native programs install GCC or Clang with a C11 toolchain, including binutils and system headers. See [bootstrap instructions](selfhost.md) for supported hosts.
 
 For native binaries that can rebuild themselves without installed development tools, see [independent native GRAN](independent.md). That guide also covers full-stack builds and pinned HTTPS libraries.
@@ -46,7 +48,7 @@ gran test demo --native
 gran build demo --native -o demo-app
 ```
 
-The generated app doubles 21. Each `tests/*.gran` file supplies a separate `fn main()` and can import root modules. Use `fail("reason")` to fail a test. The runner uses a fresh executable per case, runs it in the project directory with a 30-second limit, continues after failures and returns nonzero for an empty or failing suite. Only run trusted code. Programs have normal host file access.
+The [native kit](independent.md#build-a-standalone-project) from this checkout runs these commands directly without Node. Use an `.exe` output name on Windows. The generated app doubles 21. Each `tests/*.gran` file supplies a separate `fn main()` and can import root modules. Use `fail("reason")` to fail a test. The runner uses a fresh executable per case, runs it in the project directory with a 30-second limit, continues after nonzero test exits, stops on compiler errors and returns nonzero for an empty or failing suite. Only run trusted code. Programs have normal host file access.
 
 For a dependency, create a sibling directory `rates` containing `gran.json` with `{"name":"rates"}` and a `lib.gran` defining `fn total() -> Int { return 42; }`. Set the app's manifest to the following.
 
@@ -72,7 +74,7 @@ Run `gran build --native examples/portable_workers.gran -o workers` and execute 
 
 | Operation | Behavior |
 | --- | --- |
-| `parallel::map(xs, transform, workers)` | Map an `IntFn` over `List<Int>`. Use 1–32 workers. Native joins OS threads before returning. Node computes sequentially. Neither version yields during the map. |
+| `parallel::map(xs, transform, workers)` | Map an `IntFn` over `List<Int>`. Use 1–32 workers. Hosted native joins OS threads. Freestanding builds use Windows threads or Linux processes. Node computes sequentially. Neither version yields during the map. |
 | `channel::open(capacity)` | Create a cooperative FIFO holding 1–65536 text messages. Treat the returned table as opaque. |
 | `await channel::send(q,text)` | Wait for space and return `Ok(true)` or a closed-channel error. |
 | `await channel::receive(q)` | Wait for a value, drain queued messages after close, then return an error. |
@@ -141,4 +143,4 @@ node scripts/bundle.mjs dist/GRAN-portable
 node scripts/verify-kit.mjs dist/GRAN-portable
 ```
 
-Gateway tests use OpenSSL. Redis tests use an ephemeral protocol fixture unless `GRAN_TEST_REDIS_PORT` points to a disposable local server. The kit includes a SHA-256 file manifest, Relay, examples, compiler sources, the seed and offline checks. Verify an unpacked copy with `node scripts/verify-kit.mjs .` from its root. Checksums detect changes relative to the included manifest. They do not authenticate its publisher. Use a trusted source. The kit remains experimental pending independent runtime review, user trials, broader compatibility evidence and release approval.
+Gateway tests create a temporary identity with Node. Redis tests use an ephemeral protocol fixture unless `GRAN_TEST_REDIS_PORT` points to a disposable local server. The kit includes a SHA-256 file manifest, Relay, examples, compiler sources, the seed and offline checks. Verify an unpacked copy with `node scripts/verify-kit.mjs .` from its root. Checksums detect changes relative to the included manifest. They do not authenticate its publisher. Use a trusted source. The kit remains experimental pending independent runtime review, user trials, broader compatibility evidence and release approval.

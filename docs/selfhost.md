@@ -1,12 +1,14 @@
 # The self-hosted GRAN compiler
 
+For the experimental single-executable path, start with [freestanding GRAN](freestanding.md) and its [implementation guide](internals/freestanding.md). It emits native code directly and can reproduce itself from embedded source. The bootstrap and hosted paths below remain available for other targets and services.
+
 The compiler is [a GRAN program](../selfhost/compiler.gran). It parses its own source, checks types and emits both JavaScript and C. A generated [JavaScript seed](../selfhost/seed.cjs) starts a clean build. No Rust compiler, Cargo, npm packages or network connection are required. The self-hosted profile is experimental and covers a subset of the older preview.
 
 See [portable development](portable-development.md) for typed collections, projects, desktop programs, concurrency, HTTPS, Redis, editor support, direct ELF generation and migration. These additional commands use the local launchers.
 
 ## Native kits
 
-On Windows and Linux x64 the [direct compiler](independent.md) emits PE or ELF machine code, including the compiler itself. Its default target and runtime preparation differ from the Node and C bootstrap paths documented below.
+On Windows and Linux x64 the [direct compiler](independent.md) emits PE or ELF machine code, including the compiler itself. The [GRAN project resolver](../selfhost/project.gran) handles project setup, imports, pinned dependency verification, locking and test discovery across the direct compiler and JavaScript seed. Native projects can be built offline after fetching dependencies. The direct compiler’s default target and runtime preparation differ from the Node and C bootstrap paths documented below.
 
 ## First run
 

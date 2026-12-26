@@ -1,13 +1,11 @@
 const {createGateway}=require("../selfhost/gateway.cjs");
-const {once}=require("node:events"), {execFileSync}=require("node:child_process");
+const {once}=require("node:events");
 const assert=require("node:assert/strict"),fs=require("node:fs"),path=require("node:path");
 const http=require("node:http"),https=require("node:https");
 const tmp=fs.mkdtempSync(path.join(require("node:os").tmpdir(),"gran-tls-"));
 const host="127.0.0.1";
 async function test() {
-    execFileSync(process.env.OPENSSL||"openssl",["req","-x509","-newkey","rsa:2048","-nodes","-days","1",
-        "-subj","/CN=localhost","-addext","subjectAltName=IP:127.0.0.1","-keyout","key.pem","-out","cert.pem"],{cwd:tmp,stdio:"pipe"});
-    const cert=fs.readFileSync(path.join(tmp,"cert.pem")),key=fs.readFileSync(path.join(tmp,"key.pem"));
+    const {cert,key}=require("./tls-fixture.cjs")(tmp);
     const logs=[];
     const origin=http.createServer((req,res)=>{
         if (req.headers.authorization) return res.writeHead(400).end();

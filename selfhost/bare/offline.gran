@@ -1,0 +1,5 @@
+// Standalone applications have no DNS/TLS provider or dynamic imports.
+fn openRemote(c: Int,method: Int,url: Int,body: Int,seconds: Int) -> Bool { return false; }
+fn remotePart(c: Int) -> Int { return -1; }
+fn releaseRemote(c: Int) -> Bool { return true; }
+fn reapRemote() {}

@@ -1,0 +1,150 @@
+// Linux x86-64 system calls. No dynamic loader, startup object or libc.
+fn terminate(status: Int) { sysExit(status); }
+fn reserve() -> Int {
+    let p=sysMap(0,2147483648,3,16418,-1,0);
+    if p<=0 { terminate(1); }
+    return p;
+}
+fn commit(start: Int,n: Int) {}
+fn arguments(stack: Int) {
+    store(state()+40,load(stack));
+    store(state()+48,stack+8);
+}
+fn writeAll(fd: Int,p: Int,n: Int) -> Bool {
+    var i=0;
+    while i<n {
+        let done=sysWrite(fd,p+i,n-i);
+        if done>0 { i+=done; }
+        else if done!=-4 { return false; }
+    }
+    return true;
+}
+
+fn rt_machineTarget() -> Int { return ptr("--linux-x64"); }
+fn openFile(path: Int,mode: Int) -> Int {
+    if mode==0 { return sysOpen(path,0,0); }
+    if mode==1 { return sysOpen(path,193,448); }
+    if mode==2 { return sysOpen(path,577,384); }
+    return sysOpen(path,1089,384);
+}
+fn readSome(fd: Int,p: Int,n: Int) -> Int {
+    var r=sysRead(fd,p,n);
+    while r==-4 { r=sysRead(fd,p,n); }
+    return r;
+}
+fn closeFile(fd: Int) -> Bool { return sysClose(fd)==0; }
+fn removeFile(path: Int) { sysUnlink(path); }
+fn replaceFile(tmp: Int,path: Int) -> Bool { return sysRename(tmp,path)==0; }
+fn pid() -> Int { return sysPid(); }
+fn linkPath(link: Int) -> Int {
+    let p=text(4096);
+    let n=sysReadlink(link,p,4096);
+    if n<=0 || n>=4096 { rt_fail(ptr("cannot resolve path through /proc")); }
+    store(p-8,n);
+    return p;
+}
+fn executable() -> Int { return linkPath(ptr("/proc/self/exe")); }
+fn rt_hostReal(dir: Int) -> Int {
+    let fd=sysOpen(dir,2162688,0);
+    if fd<0 { rt_fail(rt_concat(ptr("cannot resolve "),dir)); }
+    let path=linkPath(rt_concat(ptr("/proc/self/fd/"),rt_digits(fd)));
+    sysClose(fd);
+    return path;
+}
+fn rt_hostKind(path: Int) -> Int {
+    let stat=alloc(160,0);
+    let result=sysLstat(path,stat);
+    if result==-2 { return ptr(""); }
+    if result==0 {
+        let mode=octet(stat+25)/16;
+        if mode==4 { return ptr("dir"); }
+        if mode==8 { return ptr("file"); }
+    }
+    return ptr("other");
+}
+fn rt_hostMkdir(dir: Int) -> Int {
+    if sysMkdir(dir,448)==0 { return ptr(""); }
+    return rt_concat(ptr("cannot create directory "),dir);
+}
+fn rt_hostEnter(dir: Int) -> Int {
+    if sysChdir(dir)==0 { return ptr(""); }
+    return rt_concat(ptr("cannot enter directory "),dir);
+}
+fn enumerate(items: Int,dir: Int) -> Bool {
+    let fd=sysOpen(dir,65536,0);
+    if fd<0 { return false; }
+    let buf=alloc(32768,0);
+    var n=sysEntries(fd,buf,32768);
+    while n>0 {
+        var i=0;
+        while i<n {
+            let p=buf+i;
+            let size=octet(p+16)+256*octet(p+17);
+            if size<20 || i+size>n { sysClose(fd); return false; }
+            fileName(items,dir,slice(p+19,lengthZ(p+19)));
+            i+=size;
+        }
+        n=sysEntries(fd,buf,32768);
+    }
+    sysClose(fd);
+    return n==0;
+}
+fn launch(hex: Int, test: Bool) -> Int {
+    let dir=rt_concat(ptr("/tmp/gran-run-"),rt_digits(pid()));
+    if sysMkdir(dir,448)!=0 { rt_fail(ptr("cannot create private run directory")); }
+    let path=rt_concat(dir,ptr("/program"));
+    rt_saveHex(path,hex);
+    let args=alloc(16,0);
+    store(args,path);
+    let child=sysFork();
+    if child==0 {
+        if test { sysAlarm(30); }
+        sysExec(path,args,load(state()+48)+8*(load(state()+40)+1));
+        terminate(127);
+    }
+    let status=alloc(8,0);
+    var result=-1;
+    if child>0 {
+        result=sysWait(child,status,0,0);
+        while result==-4 { result=sysWait(child,status,0,0); }
+    }
+    sysUnlink(path);
+    sysRmdir(dir);
+    if result<0 || octet(status)!=0 { return 1; }
+    return octet(status+1);
+}
+
+fn now() -> Int {
+    let clock=state()+160;
+    if sysTime(1,clock)!=0 { rt_fail(ptr("monotonic clock failed")); }
+    return load(clock)*1000+load(clock+8)/1000000;
+}
+fn rt_hostSleep(ms: Int) {
+    if ms<=0 { return; }
+    let delay=state()+160;
+    store(delay,ms/1000);
+    store(delay+8,(ms%1000)*1000000);
+    while sysSleep(delay,delay)==-4 {}
+}
+
+fn workerBuffer(dest: Int,n: Int) -> Int {
+    let region=sysMap(0,n,3,33,-1,0);
+    if region<=0 { rt_fail(ptr("cannot allocate worker buffer")); }
+    return region;
+}
+fn finishBuffer(src: Int,dest: Int,n: Int) {
+    copy(dest,src,n);
+    sysUnmap(src,n);
+}
+fn spawnRange(job: Int) -> Int {
+    let child=sysFork();
+    if child==0 { terminate(mapRange(job)); }
+    return child;
+}
+fn joinRange(child: Int) -> Bool {
+    if child<1 { return false; }
+    let status=alloc(8,0);
+    var result=sysWait(child,status,0,0);
+    while result== -4 { result=sysWait(child,status,0,0); }
+    return result==child && load(status)==0;
+}

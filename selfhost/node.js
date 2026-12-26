@@ -12,6 +12,7 @@ function rt_readText(file) {
     return text;
 }
 function rt_saveText(file, text) { fs.writeFileSync(file, text, {flag:"wx"}); }
+function rt_runtimeFree() { return false; }
 function rt_independent() { return false; }
 function rt_machineTarget() {
     if (process.arch!=="x64") return "";
@@ -40,9 +41,9 @@ function rt_saveBinary(file, data) {
     }));
     fs.writeFileSync(file,bytes,{flag:"wx",mode:0o700});
 }
+const rt_resourceRoot = path.resolve(process.env.GRAN_HOME || process.cwd());
 function rt_resource(file) {
-    const root = process.env.GRAN_HOME || process.cwd();
-    return rt_readText(path.join(root, file)).replaceAll("\r\n", "\n");
+    return rt_readText(path.join(rt_resourceRoot, file)).replaceAll("\r\n", "\n");
 }
 // Keep stdin available to console::stdin_text. Running from a file also
 // avoids the command-line size limit for programs using bundled modules.

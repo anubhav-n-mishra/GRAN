@@ -1,0 +1,28 @@
+// Native RESP2 operations share the 64-slot connection table.
+async fn exchange(port: Int, op: Str, key: Str, value: Str) -> Result<Table,String> {
+    let ticket=hostRedisStart(port,op,key,value);
+    if hasKey(ticket,"error") { return Err(lookup(ticket,"error")); }
+    let id=number(lookup(ticket,"id"));
+    while true {
+        let reply=hostRedisPoll(id);
+        if hasKey(reply,"error") { return Err(lookup(reply,"error")); }
+        if !hasKey(reply,"pending") { return Ok(reply); }
+        await tasks::sleep(2);
+    }
+    return Err("missing Redis reply");
+}
+// One loopback RESP2 request per call. An absent key is distinct from "".
+async fn get(port: Int, key: Str) -> Result<Option<Str>,String> {
+    let reply = await exchange(port,"GET",key,"")?;
+    let missing: Option<Str> = None;
+    if hasKey(reply,"nil") { return Ok(missing); }
+    return Ok(Some(lookup(reply,"value")));
+}
+async fn set(port: Int, key: Str, value: Str) -> Result<Bool,String> {
+    let reply = await exchange(port,"SET",key,value)?;
+    return Ok(true);
+}
+async fn delete(port: Int, key: Str) -> Result<Bool,String> {
+    let reply = await exchange(port,"DEL",key,"")?;
+    return Ok(lookup(reply,"value") == "1");
+}

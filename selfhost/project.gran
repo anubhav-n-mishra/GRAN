@@ -1,0 +1,255 @@
+// Flat package graph and project commands shared by the native and seed compilers.
+// Each source is read once. Compile the bytes we verified, never a second read.
+fn ok(message: Str) {
+    if message != "" { fail(message); }
+}
+fn join(dir: Str, file: Str) -> Str { return cat(dir,"/",file); }
+fn listing(dir: Str) -> Table {
+    let entries = dictionary();
+    ok(hostEntries(entries,dir));
+    return entries;
+}
+fn base(path: Str) -> Str {
+    var i = bytes(path);
+    while i > 0 && byteAt(path,i-1) != 47 && byteAt(path,i-1) != 92 { i -= 1; }
+    return cut(path,i,bytes(path));
+}
+fn sourceFile(path: Str) -> Bool {
+    return bytes(path) >= 5 && cut(path,bytes(path)-5,bytes(path)) == ".gran" && hostKind(path) == "file";
+}
+fn valid(name: Str) -> Bool {
+    if !letter(byteAt(name,0)) { return false; }
+    var i = 1;
+    while i < bytes(name) {
+        if !letter(byteAt(name,i)) && !digit(byteAt(name,i)) { return false; }
+        i += 1;
+    }
+    return true;
+}
+fn directory(path: Str) {
+    if hostKind(path) == "" { ok(hostMkdir(path)); }
+    if hostKind(path) != "dir" { fail(concat("expected real directory ",path)); }
+}
+fn init(dir: Str) {
+    // Create missing ancestors, including paths with spaces, in order.
+    var at = 0;
+    while at < bytes(dir) {
+        let b = byteAt(dir,at);
+        if at > 0 && (b == 47 || (b == 92 && machineTarget()=="--windows-x64")) && byteAt(dir,at-1)!=58 {
+            let parent = cut(dir,0,at);
+            if hostKind(parent)=="" { directory(parent); }
+        }
+        at += 1;
+    }
+    directory(dir);
+    if lookup(listing(dir),"length") != "0" { fail("init needs an empty directory"); }
+    let name = base(hostReal(dir));
+    var id = "pkg_";
+    var i = 0;
+    while i < bytes(name) {
+        let b = byteAt(name,i);
+        if letter(b) || digit(b) { id = concat(id,cut(name,i,i+1)); }
+        else { id = concat(id,"_"); }
+        i += 1;
+    }
+    directory(join(dir,"tests"));
+    saveText(join(dir,"gran.json"),cat("{\n  \"name\": \"",id,"\",\n  \"dependencies\": {}\n}\n"));
+    saveText(join(dir,"main.gran"),"mod math;\nfn main() { print(math::double(21)); }\n");
+    saveText(join(dir,"math.gran"),"fn double(n: Int) -> Int { return n*2; }\n");
+    saveText(join(dir,"tests/math.gran"),"mod math;\nfn main() { if math::double(21) != 42 { fail(\"double\"); } }\n");
+}
+fn field(doc: Table, id: Int, name: Str) -> Str {
+    let child = json::get(doc,id,name);
+    if json::kind(doc,child) != "string" { fail(concat("expected string field ",name)); }
+    return json::value(doc,child);
+}
+fn pinned(version: Str, url: Str, hash: Str) -> Bool {
+    let parts = strings::split(version,".");
+    if strings::size(parts) != 3 || bytes(hash) != 64 { return false; }
+    var i = 0;
+    while i < 3 {
+        let part = strings::get(parts,i);
+        if part == "" || (bytes(part)>1 && byteAt(part,0)==48) { return false; }
+        var j = 0;
+        while j < bytes(part) {
+            if !digit(byteAt(part,j)) { return false; }
+            j += 1;
+        }
+        i += 1;
+    }
+    i = 0;
+    while i < 64 {
+        let b = byteAt(hash,i);
+        if !digit(b) && (b<97 || b>102) { return false; }
+        i += 1;
+    }
+    if !strings::matches(url,0,"https://") || bytes(url)<=8 || byteAt(url,8)==47 { return false; }
+    i = 8;
+    while i < bytes(url) {
+        let b = byteAt(url,i);
+        if b<=32 || b==127 || b==92 || b==34 || b==35 || b==63 || b==64 { return false; }
+        i += 1;
+    }
+    return true;
+}
+fn register(g: Table, name: Str, identity: Str, hash: Str) {
+    let index = lookup(g,"length");
+    put(g,index,name);
+    put(g,"length",digits(number(index)+1));
+    put(g,key("id",name),identity);
+    put(g,key("hash",name),hash);
+}
+fn remote(g: Table, doc: Table, id: Int, name: Str) {
+    if json::kind(doc,id)!="object" || json::size(doc,id)!=3 { fail(concat("expected pinned dependency ",name)); }
+    let version = field(doc,id,"version");
+    let url = field(doc,id,"url");
+    let hash = field(doc,id,"sha256");
+    if !pinned(version,url,hash) { fail(concat("expected exact version, HTTPS URL and lowercase sha256 for ",name)); }
+    let identity = cat(cat(url," ",version)," ",hash);
+    if hasKey(g,key("id",name)) {
+        if lookup(g,key("id",name))!=identity { fail(concat("conflicting package ",name)); }
+        return;
+    }
+    register(g,name,identity,hash);
+    put(g,key("url",name),url);
+}
+fn packageSource(g: Table, root: Str, name: Str, fetch: Bool) {
+    let hash = lookup(g,key("hash",name));
+    let parent = join(root,".gran");
+    let cache = join(parent,"packages");
+    if fetch && hostKind(parent)=="" { directory(parent); }
+    if hostKind(parent)=="" { fail(cat("missing ",name,", run gran fetch")); }
+    if hostKind(parent)!="dir" { fail("invalid package cache directory"); }
+    if fetch && hostKind(cache)=="" { directory(cache); }
+    if hostKind(cache)=="" { fail(cat("missing ",name,", run gran fetch")); }
+    if hostKind(cache)!="dir" { fail("invalid package cache directory"); }
+    let path = join(cache,concat(hash,".gran"));
+    let kind = hostKind(path);
+    var text = "";
+    if kind=="file" { text=hostReadSmall(path); }
+    else if kind!="" { fail("invalid package cache entry"); }
+    else if !fetch { fail(cat("missing ",name,", run gran fetch")); }
+    else if lookup(g,"mirror")!="" {
+        // Only the pinned digest determines the filename. No URL fallback.
+        let local=join(lookup(g,"mirror"),concat(hash,".gran"));
+        if hostKind(local)!="file" { fail(concat("missing or invalid offline package ",name)); }
+        text=hostReadSmall(local);
+    }
+    else {
+        let response = hostFetch(lookup(g,key("url",name)));
+        ok(lookup(response,"error"));
+        if lookup(response,"status")!="200" { fail(cat("cannot fetch ",name,concat(" HTTP ",lookup(response,"status")))); }
+        text=lookup(response,"body");
+    }
+    if bytes(text)==0 || bytes(text)>1048576 { fail(concat("empty or oversized package ",name)); }
+    if hostSha256(text)!=hash { fail(concat("checksum mismatch for ",name)); }
+    if kind=="" { ok(hostReplace(path,text)); }
+    if fetch { print(cat("verified ",name,concat(" ",hash))); }
+    put(g,key("source",name),text);
+    put(g,key("file",name),path);
+}
+fn visit(g: Table, dir: Str, expected: Str, depth: Int) {
+    if depth>64 { fail("dependency graph too deep"); }
+    let real = hostReal(dir);
+    if hasKey(g,key("id",expected)) {
+        if lookup(g,key("active",expected))=="yes" { fail(concat("dependency cycle at ",real)); }
+        if lookup(g,key("id",expected))!=real { fail(concat("conflicting package ",expected)); }
+        return;
+    }
+    let file = join(real,"gran.json");
+    let raw = hostReadSmall(file);
+    var doc = dictionary();
+    match json::parse(raw) {
+        Ok(data)=>{ doc=data; },
+        Err(e)=>{ fail(cat(file,": ",e)); }
+    }
+    let name = field(doc,0,"name");
+    if !valid(name) || (expected!="" && expected!=name) { fail(concat("invalid or mismatched package name in ",file)); }
+    let digest = dictionary();
+    pushText(digest,raw);
+    if expected!="" {
+        let files = listing(real);
+        var i = 0;
+        while i<number(lookup(files,"length")) {
+            let path = lookup(files,digits(i));
+            if sourceFile(path) {
+                let text = readText(path);
+                pushText(digest,cat("[",json::quote(base(path)),","));
+                pushText(digest,cat(digits(bytes(text)),"]",text));
+                if base(path)=="lib.gran" {
+                    put(g,key("source",name),text);
+                    put(g,key("file",name),path);
+                }
+            }
+            i += 1;
+        }
+        if !hasKey(g,key("source",name)) { fail(concat("missing lib.gran in ",real)); }
+    } else if !sourceFile(join(real,"main.gran")) { fail(concat("missing main.gran in ",real)); }
+    register(g,name,real,hostSha256(finish(digest)));
+    put(g,key("active",name),"yes");
+    let deps = json::get(doc,0,"dependencies");
+    if deps>=0 {
+        if json::kind(doc,deps)!="object" { fail(concat("expected dependency map in ",file)); }
+        let order = json::ordered(doc,deps,0,json::size(doc,deps));
+        var j = 0;
+        while j<len(order) {
+            let child = json::keyAt(doc,deps,order[j]);
+            if !valid(child) || child=="main" { fail(concat("invalid library name ",child)); }
+            let id = json::at(doc,deps,order[j]);
+            if json::kind(doc,id)=="string" {
+                let relative = json::value(doc,id);
+                if relative=="" || byteAt(relative,0)==47 || byteAt(relative,0)==92 || strings::find(relative,":")>=0 {
+                    fail(concat("expected relative directory for ",child));
+                }
+                visit(g,join(real,relative),child,depth+1);
+            } else { remote(g,doc,id,child); }
+            j += 1;
+        }
+    }
+    put(g,key("active",name),"no");
+}
+fn resolve(root: Str, command: Str) -> Table {
+    return resolveFrom(root,command,"");
+}
+fn resolveFrom(root: Str, command: Str, mirror: Str) -> Table {
+    let graph = dictionary();
+    put(graph,"mirror",mirror);
+    put(graph,"length","0");
+    visit(graph,root,"",0);
+    let out = dictionary();
+    pushText(out,"{\n  \"format\": 1,\n  \"packages\": {\n");
+    var i = 0;
+    while i<number(lookup(graph,"length")) {
+        let name = lookup(graph,digits(i));
+        if i>0 {
+            pushText(out,",\n");
+            if hostKind(join(root,concat(name,".gran")))!="" { fail(concat("module conflicts with package ",name)); }
+        }
+        if hasKey(graph,key("url",name)) { packageSource(graph,root,name,command=="fetch"); }
+        pushText(out,cat("    \"",name,"\": \""));
+        pushText(out,concat(lookup(graph,key("hash",name)),"\""));
+        i += 1;
+    }
+    pushText(out,"\n  }\n}\n");
+    let data = finish(out);
+    let lock = join(root,"gran.lock");
+    if command=="lock" || command=="init" {
+        if hostKind(lock)!="" && hostKind(lock)!="file" { fail("invalid gran.lock"); }
+        ok(hostReplace(lock,data));
+    } else if command!="fetch" && (hostKind(lock)!="file" || hostReadSmall(lock)!=data) {
+        fail("missing or stale gran.lock, inspect dependencies and run gran lock");
+    }
+    return graph;
+}
+fn bind(t: Table, graph: Table) -> Str {
+    let out = dictionary();
+    var i = 1;
+    while i<number(lookup(graph,"length")) {
+        let name = lookup(graph,digits(i));
+        put(t,key("dependency",name),lookup(graph,key("source",name)));
+        put(t,key("dependencyFile",name),lookup(graph,key("file",name)));
+        pushText(out,cat("\nmod ",name,";\n"));
+        i += 1;
+    }
+    return finish(out);
+}

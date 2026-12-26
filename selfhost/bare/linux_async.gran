@@ -1,0 +1,92 @@
+// One isolated transport process per DNS/TLS job. Only the bounded parent
+// read end is nonblocking. The pipe gives the producer backpressure when
+// the consuming task is suspended. The 3-byte prefix is the HTTP status.
+fn cleanTransport(dir: Int) {
+    sysUnlink(rt_concat(dir,ptr("/transport")));
+    sysUnlink(rt_concat(dir,ptr("/url")));
+    sysUnlink(rt_concat(dir,ptr("/body")));
+    sysRmdir(dir);
+}
+fn openRemote(c: Int,method: Int,url: Int,body: Int,seconds: Int) -> Bool {
+    let dir=rt_concat(rt_concat(ptr("/tmp/gran-http-"),rt_digits(pid())),rt_concat(ptr("-"),rt_digits(load(c+8))));
+    if sysMkdir(dir,448)!=0 { return false; }
+    let path=rt_concat(dir,ptr("/transport"));
+    if !write(path,transportImage(),1) || !write(rt_concat(dir,ptr("/url")),url,1) ||
+        !write(rt_concat(dir,ptr("/body")),body,1) { cleanTransport(dir); return false; }
+    let fds=alloc(16,0);
+    if sysPipe(fds,524288)!=0 { cleanTransport(dir); return false; }
+    let reader=load(fds)%4294967296;
+    let writer=load(fds+4);
+    if reader<=2 || writer<=2 || !nonblocking(reader) {
+        sysClose(reader);
+        sysClose(writer);
+        cleanTransport(dir);
+        return false;
+    }
+    let args=alloc(48,0);
+    store(args,path);
+    store(args+8,dir);
+    store(args+16,method);
+    store(args+24,rt_digits(seconds));
+    store(args+32,ptr("0"));
+    let child=sysFork();
+    if child==0 {
+        if sysDup(writer,1)!=1 { terminate(127); }
+        sysClose(reader);
+        sysClose(writer);
+        sysAlarm(seconds+2);
+        sysExec(path,args,load(state()+48)+8*(load(state()+40)+1));
+        terminate(127);
+    }
+    sysClose(writer);
+    if child<0 { sysClose(reader); cleanTransport(dir); return false; }
+    let job=rt_record(ptr("iirii"));
+    store(job+8,child);
+    store(job+16,reader);
+    store(job+24,dir);
+    store(c+144,job);
+    return true;
+}
+fn reapRemote() {}
+fn releaseRemote(c: Int) -> Bool {
+    let job=load(c+144);
+    sysClose(load(job+16));
+    let child=load(job+8);
+    if child>0 {
+        let status=alloc(8,0);
+        sysKill(child,9);
+        while sysWait(child,status,0,0)== -4 {}
+    }
+    cleanTransport(load(job+24));
+    return true;
+}
+fn remotePart(c: Int) -> Int {
+    let job=load(c+144);
+    let reader=load(job+16);
+    if load(job+32)<3 {
+        let got=sysRead(reader,job+40+load(job+32),3-load(job+32));
+        if got== -11 || got== -4 { return 0; }
+        if got<=0 { return -1; }
+        store(job+32,load(job+32)+got);
+        if load(job+32)<3 { return 0; }
+        let status=httpNumber(job+40,3,10);
+        if status<100 || status>599 || (load(c+24)==6 && (status<200 || status>=300)) { return -1; }
+        rt_put(load(c+48),ptr("status"),rt_digits(status));
+    }
+    if !socketReady(reader,false,0) { return 0; }
+    let data=text(16384);
+    let n=sysRead(reader,data,16384);
+    if n== -11 || n== -4 { return 0; }
+    if n<0 { return -1; }
+    if n==0 {
+        let status=alloc(8,0);
+        let result=sysWait(load(job+8),status,1,0);
+        if result==0 || result== -4 { return 0; }
+        store(job+8,0);
+        if result<0 || load(status)!=0 { return -1; }
+        return -2;
+    }
+    store(data-8,n);
+    store(c+104,load(c+104)+n);
+    return data;
+}

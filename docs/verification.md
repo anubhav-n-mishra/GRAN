@@ -1,6 +1,163 @@
 # GRAN verification record
 
-## Local 1.0 readiness review
+## Freestanding beta.4-dev local verification
+
+**Windows release hold.** The December 23 Windows freestanding `tests/portable.cjs` run and a repeat both stopped on the fourth executable, generated from [core_trace.gran](../examples/core_trace.gran). That program prints the integer expression `2 + 3 * 4`. Node reported `spawnSync ... UNKNOWN`. Direct execution reported a Windows virus or unwanted software block. Defender recorded `Trojan:Win32/Bearfoos.A!ml` and a quarantine action with intelligence version 1.467.143.0 and engine 1.1.26110.10. The previous development compiler’s output for the same input was also blocked. The detection remains unresolved. Successful compilation and reproducible builds cannot establish that a binary is safe.
+
+The [Windows investigation](windows-investigation.md) records the local bootstrap comparison and the one sample hash verified against Defender telemetry. Keep protections enabled and the quarantined output isolated. Hold distribution pending an independent review of the compiler source, bootstrap provenance, emitted program and detection report. Seek vendor review through an approved channel before treating this as a false positive. Retest the unchanged suite under normal protections and record the result before lifting the hold. No sample has been submitted externally.
+
+### Windows runtime and interoperability results
+
+All 15 native suites passed on the local Windows x64 machine across multiple invocations. This includes the unchanged portable regression suite, scheduler, projects, services, standard library, Redis, package handling, primitive vectors, HTTPS client and server, freestanding runtime, image imports, async networking, documentation examples and installer. The package test caught a generic error for a response above 1 MiB. The Windows fetcher now reports an oversized response and the regression passed. The junction and installer tests required normal filesystem and PowerShell module access. Both installer profiles used private PATH files. No real user PATH was changed.
+
+Three compiler generations matched on Windows. The full compiler SHA-256 was `59c19b004d784949100a0a92effd3d45be2a7d79d9ffe118252a1cff09d5d4fe`. The standalone compiler produced `3522a5d73705fdf4f7c0c830a716b6a652a167680021493aa292f82339a23021`. See the [incident follow-up](windows-investigation.md#current-build-retest) for the difference between these results and the historical quarantine.
+
+The [Java interoperability harness](../tests/jsse.mjs) runs a separate [JSSE peer](../tests/TlsInterop.java) and JCA signature checks. On Windows, SunJSSE negotiated TLS 1.3 and 1.2 with GRAN in both roles. Java confirmed the fixture issuer signatures, detected a modified CRL signature and agreed on expiry and revoked serials. Run `node tests/jsse.mjs target/freestanding` with a JDK 17 or newer on PATH. Java is a test dependency only.
+
+On Windows and Linux the [HTTPS suite](../tests/https.mjs) checked automatic CRL retrieval using a private three-level hierarchy. Successful requests fetched both DER lists. Untrusted paths and unauthorized origins produced no lookups. Revocation, bad signatures, incorrect issuers, stale or unsupported lists, oversized replies, malformed data, outages and redirects blocked application data. The tests passed with CPU dispatch and with software crypto forced on. These are functional tests against independent implementations. An external security review of the implementation, trust policy and key management is still required.
+
+### Follow-up networking and standalone checks
+
+Local verification on Alpine Linux x86-64 under WSL passed all 15 native suites in the commands below. Three identical compiler generations and the explicit source rebuild produced SHA-256 `64d3b2782c3b7d1d6ee60581ef455e91931dd46f0635f29171c33c8b3f6eca57`. The standalone rebuild produced `5c3f4975fb02ae03ab615a0932cbb073fba81b0ed839996b63fbecd60d43b99d`. These identify local development outputs only. In the previous standalone dashboard check the client printed `Health {"ok":true}` and `Home status 200` against the standalone dashboard. No transfer directory remained after normal shutdown.
+
+The JS-only portable, standard, project, service, Redis, async, language evolution, gateway, package and tooling suites passed. Archive signature and VS Code extension checks passed. The historical checks below refer to different builds.
+
+The [async network fixture](../tests/async-network.mjs) runs without tools on PATH. It checks that a standalone compiler preserves its configuration after rebuilding, rejects SQLite and returns an explicit transport error for HTTPS. A fixture holds a 4 MiB upload until a second request arrives. Another pauses a 4 MiB response and checks that a new client can receive a reply before the slow reader resumes. The tests also cover compressed and expanded IPv6 loopback URLs, bad address syntax, offline imports with missing and modified sources, all five HTTP methods, interim responses, malformed addresses, cancellation and stale handles.
+
+On Alpine Linux under WSL, the [async suite](../tests/async.cjs) repeats its binary download and concurrent requests through an ephemeral HTTPS server with a disposable trusted certificate. The peer withholds the remainder of the body until the client reads its first byte and starts two more requests. The [Redis fixture](../tests/redis.cjs) waits for two concurrent GETs before sending fragmented replies. The [image checks](../tests/native-imports.mjs) inspect the PE imports and ELF headers of 28 images across both profiles and targets. The checks verify the entry point, ASLR and NX flags, section boundaries and the absence of writable executable sections. The Linux resolver helper lists libc as its only direct shared library. The Linux HTTPS listener has no dynamic imports. Both Windows listener builds import `BCryptGenRandom` for entropy and omit CNG signing, key agreement and encryption APIs. Full Windows clients and the compiler import Winsock, Crypt32 and BCrypt. The combined client and listener fixture checks linkage in the same image. The checks reject WinHTTP, Mbed, GnuTLS and OpenSSL library imports. Static inspection does not exercise Windows networking, thread lifetime or installer behavior.
+
+The [primitive checks](../tests/crypto.mjs) compile an isolated copy of the private runtime. They compare SHA-1 and SHA-2 across padding boundaries, check a published AES-128 block vector, compare AES-GCM output against Node, reject modified tags and check P-256 and P-384 coordinates and invalid points. Both automatic CPU selection and forced software mode run the vectors, including TLS 1.2 record headers, empty plaintext and a modified sequence number. The forced software build also ran client and server interoperability tests. This caught a five-second deadline interrupting a progressing 4 MiB reply. After optimizing software GCM and bounding final responses by both idle time and total time, the slow-reader fixture passed. Physical older x64 hardware remains untested. These are correctness checks. They do not establish security against side channels or replace independent review.
+
+The [native HTTPS fixture](../tests/https.mjs) uses disposable certificates for `localhost` and `127.0.0.1`. With an empty executable search path, the client rejects untrusted, expired, client-only and wrong-identity certificates. Both RSA and ECDSA identities work. A three-level chain with a P-384 intermediate succeeds. A locally anchored path also succeeds with a redundant cross-certificate. A different key with the same issuer name fails. Negative fixtures cover an invalid issuer signature, a missing intermediate, a non-CA issuer, incorrect key usage, path-length and name constraints, and an unknown critical extension. TLS 1.2-only RSA and ECDSA peers succeed. A wrong TLS 1.2 identity fails. A valid pair of signed CRLs passes. Revoked leaves, revoked intermediates, absent, incomplete, duplicate, stale, modified and delta lists fail before HTTP. The server observes no application request on these failures. Positive checks verify the Host header, DNS SNI, a chunked body and a redirect returned to the caller. A short response with a larger declared length fails. A separate [public example](https://raw.githubusercontent.com/anubhav-n-mishra/GRAN/v0.1.0-beta.1/examples/core_rates.gran) and [example.com](https://example.com/) both returned HTTP 200 with system trust and no custom bundle on the final run. Earlier public checks exposed a timeout and a redundant cross-certificate. The helper now bounds non-final connection attempts, and the verifier checks local trust before following additional issuer certificates. The [documented server and client](native-services.md#serve-https-on-loopback) returned HTTP 200 and `hello GRAN` over loopback. These checks do not certify all public certificate chains or Windows TLS behavior.
+
+The [server fixture](../tests/tls-server.mjs) passed on musl without Mbed Crypto or Mbed X.509. It requires TLS 1.3 with direct P-256 or a retry, TLS 1.2 streaming and multi-record uploads, rejection of unsupported TLS 1.2 suites and HTTP/2-only clients, HTTP/1.1 ALPN selection, rejection of missing or mismatched credentials, isolation of malformed clients, a five-second handshake timeout, eight concurrent Unicode uploads, a GRAN client streaming round trip, a 4 MiB slow reader with a second responsive connection, and a listener restart alongside SQLite. It also launches a standalone listener and checks its encrypted streaming route. The same suite passed on Windows x64. Earlier hosted C checks used the kernel digest provider. The current freestanding checks use GRAN hashing. Clean glibc and clean Windows installation trials remain outstanding.
+
+The [SQL tests](../tests/sql.gran) cover a format 1 upgrade, rollback without rewriting the file, a three-table commit and reopen, the 32-table limit and rejection of a 33rd table, one-to-many inner joins, unmatched left joins, ambiguous columns, incompatible keys, duplicate table rejection, constraints, rollback on close, signed integers, rejected extra statements, stale snapshots, duplicate file keys and foreign database rejection. The same [service fixture](../tests/services.cjs) exercises the persistent REST API with both storage engines. The standalone installer test runs the ledger again after uninstall to verify the detached executable and data. The local Linux offline pair was tested with a private prefix containing a space and a temporary shell profile. Exact comparisons caught an extra blank line after uninstall. After correction, the Linux installers for both profiles passed checks with empty profiles, missing final newlines, multiple trailing newlines, repeated installation and later user edits. Both Linux packages reproduced the installed compiler byte-for-byte. After uninstall, the orders application reopened its database and the detached HTTP client reached the local dashboard. The full compiler also passed the HTTPS fixture when copied out of the kit. The archive signature fixture uses a disposable test key. It provides no release signature.
+
+### Candidate rehearsal
+
+The [standalone application suite](../tests/candidate-apps.mjs) passed with the Windows and Linux standalone kits from fresh working directories with empty tool paths. Orders survived a database reopen. Ledger retained both transactions. Pressroom served its embedded HTML and handled successful quotes, malformed JSON, out-of-range orders and missing routes.
+
+On both systems, `node tests/install.mjs STANDALONE_KIT FULL_KIT` installed the first build, upgraded to the second, rejected an incorrect checksum without replacing the active compiler, restored the original bytes and uninstalled. Temporary profile storage kept user settings unchanged. This trial changed compiler profiles at the same version.
+
+The [local rehearsal tool](../scripts/rehearse-release.mjs) takes a new output directory followed by full Windows, standalone Windows, full Linux and standalone Linux kit directories. It requires Node and Python. It packages the kits, compares embedded compiler digests, generates the offline installers and verifies detached Ed25519 signatures over each archive, installer and SHA-256 manifest. The disposable private key exists only during that run. Its public key cannot establish publisher identity. The four packages stay local pending publisher signing, independent review and release approval.
+
+The [native comparison](../benchmarks/native/README.md) includes measurements, sources and a reproducible workload generator. The [migration guide](migration-1.md) describes application compatibility checks and recovery.
+
+### Earlier checks before the networking changes
+
+These results apply to local development binaries on Windows x64 and Alpine Linux x86-64 under WSL. The public beta.1 assets are different. Hosted CI for this revision, clean-machine trials, signature verification and release approval remain outstanding. See the [release criteria](stability.md) and [implementation details](internals/freestanding.md).
+
+| Check | Observed result |
+| --- | --- |
+| Self-reproduction | The native compiler produced identical second and third generations with an empty tool PATH on both systems. An explicit `rebuild --from` against the trusted checkout matched too. The producer used the checked JavaScript seed. Each native compiler also built the other platform’s compiler from the checkout. Both cross-built compilers matched the corresponding native builds byte for byte. |
+| Image inspection | The Windows compiler import list contained KERNEL32, ADVAPI32 and WINHTTP. Pressroom used WS2_32 in place of WINHTTP. The Linux compiler, counter and Pressroom had no dynamic section. The [import test](../tests/native-imports.mjs) originally built ten images and reads their PE import tables and ELF program headers directly. It limits SQLite imports to the database example and checks that the Windows worker and counter use only KERNEL32 and ADVAPI32. |
+| Compiler and library | The final Linux compiler, standard library and project suites passed. The Windows standard library and project suites passed. The full Windows portable suite passed earlier in development and was blocked on the final run as described above. These cover malformed programs, UTF-8, JSON, CSV, bytes, loopback HTTP, lock drift, dependency cycles and failing tests. |
+| Runtime isolation | The standalone suite rejected private memory operations, checked the SQLite binding, ignored stray runtime source and refused to overwrite an output. Suspended values survived 150,000 dictionary updates. Stream checks covered EOF, invalid data, stale handles and a 262,155-byte binary copy. |
+| Services | Windows and Alpine Linux ran the [native service examples](native-services.md). Tests covered rollback, signed parameters, persistence across REST API restarts, RESP2, partial requests, cancellation, malformed upgrades, fragmented WebSocket text, ping/pong and concurrent streamed transfers. The Redis suite used its disposable loopback fixture. |
+| Storage and workers | The counter persisted across two processes. Tests checked rollback, stale commits, Unicode, deleted and empty values, and invalid database files. Ordered output and input preservation passed for 12,000 elements with 1, 2, 4, 8, 16 and 32 workers. |
+| Applications | Chrome exercised the Windows live dashboard and Pressroom API before the final Linux loader adjustment. Earlier beta.3-dev checks compared both cross-built Pricebook apps and tested Pressroom. The current freestanding suite builds both examples and checks that a detached Pricebook works without a compiler. |
+| Dependency transfer | Both systems fetched a pinned public GRAN example with an empty tool PATH and returned HTTP 200 for a separate HTTPS request. Linux tested a disposable HTTPS peer, rejection of an untrusted certificate, an explicit local CA, POST and HTTP 201, redirects, oversize rejection, digest mismatch, offline re-use and changed cache data. |
+| Installation | Windows PowerShell 5.1, PowerShell 7 and a Linux shell exercised offline installation with temporary PATH storage or a private profile. Upgrade, incorrect digest, removal and detached application tests passed. The final Windows distribution archive was withheld after the executable detection. The first Windows PowerShell run exposed early evaluation of the script directory. The corrected installer resolves the archive after parameter binding. |
+| Hosted compatibility | Both platforms reproduced the hosted compiler and verified the hosted native kit, including negative inventory tests and isolated install checks. Earlier Linux sanitizer checks cover the hosted C implementation. They do not instrument the freestanding machine code. |
+
+### Reproduce native checks
+
+Use a fresh output directory in a trusted checkout with Node 24+. The harness uses Node to compare binaries and launch tests. Native rebuilds use their own embedded source. Run these commands on Linux. Keep public Windows distribution on hold pending review.
+
+~~~sh
+node scripts/bootstrap.mjs --js-only
+node scripts/freestanding.mjs target/freestanding
+node tests/freestanding.mjs target/freestanding
+node tests/native-imports.mjs target/freestanding
+node tests/async-network.mjs target/freestanding
+node tests/crypto.mjs --interop
+node tests/https.mjs target/freestanding
+node tests/tls-server.mjs target/freestanding
+node tests/doc-examples.mjs target/freestanding
+node tests/install.mjs target/freestanding
+node scripts/freestanding.mjs --standalone target/standalone
+node tests/install.mjs target/standalone
+node tests/doc-examples.mjs target/standalone
+~~~
+
+The [tutorial test](../tests/doc-examples.mjs) extracts the GRAN examples directly from the [first app guide](first-app.md). It checks boundary cases, the final executable and a deliberate test failure. Run `node scripts/audit-docs.mjs` to check local file links and section references.
+
+On Linux, select only the freestanding driver inside a subshell. The [fixture](../tests/tls-fixture.cjs) creates a disposable certificate and key using the Node test harness. The Linux primitive suite uses a temporary copy of the runtime to force software AES-GCM. Use `--interop` to exercise both TLS versions through this path. The standalone profile supports TLS listeners, numeric outbound HTTP and offline package import. The SQLite tests require the OS engine. Use `readelf` from binutils for the optional inspection.
+
+~~~sh
+(
+  set -e
+  export GRAN_BARE_DRIVER="$PWD/target/freestanding/gran"
+  node tests/portable.cjs
+  node tests/standard.cjs
+  node tests/projects.cjs
+  node tests/services.cjs
+  node tests/async.cjs
+  node tests/redis.cjs
+  node tests/packages.cjs
+)
+readelf -d target/freestanding/gran
+~~~
+
+For authorized Windows verification, use PowerShell and restore any previous override after testing. If GNU binutils is installed, use `objdump -p target/freestanding/gran.exe | Select-String 'DLL Name:'` for inspection.
+
+~~~powershell
+$previous = $env:GRAN_BARE_DRIVER
+try {
+    $env:GRAN_BARE_DRIVER = (Resolve-Path .\target\freestanding\gran.exe).Path
+    foreach ($tls in 'https','tls-server','native-imports') {
+        node "tests/$tls.mjs" target/freestanding
+        if ($LASTEXITCODE) { throw "$tls failed" }
+    }
+    foreach ($suite in 'portable','standard','projects','services','async','redis','packages') {
+        node "tests/$suite.cjs"
+        if ($LASTEXITCODE) { throw "$suite failed" }
+    }
+} finally {
+    $env:GRAN_BARE_DRIVER = $previous
+}
+~~~
+
+Follow the [application instructions](freestanding.md#ship-an-application) to run Pricebook and Pressroom. To compare host output, build Pricebook once with `--linux-x64` and once with `--windows-x64` on each host. Compare hashes across hosts for each target separately. Copy each cross-built executable to its destination and run it with `tea 3`. On Linux restore execute permission after transfer if needed.
+
+### Reproduce package transfer
+
+Create a clean directory named `client`. Save the following as `client/gran.json` using UTF-8. Review the public tagged example and verify the digest independently before trusting the dependency.
+
+~~~json
+{
+  "name": "client",
+  "dependencies": {
+    "rates": {
+      "version": "0.1.0",
+      "url": "https://raw.githubusercontent.com/anubhav-n-mishra/GRAN/v0.1.0-beta.1/examples/core_rates.gran",
+      "sha256": "5b00183ac626b3a14a7d9f6940fdb26c5b51bf0534e296504b9615994809e899"
+    }
+  }
+}
+~~~
+
+Save the following as `client/main.gran`.
+
+~~~gran
+fn main() {
+    match rates::ratio(6.0, 3.0) {
+        Ok(x) => { print(x); },
+        Err(e) => { fail(e); }
+    }
+}
+~~~
+
+The full Linux compiler fetched and locked the tagged dependency above. The standalone compiler checked the project, printed `2` and rejected a modified cache with `checksum mismatch for rates`. A second run fetched and locked the project on Windows. The Linux standalone compiler ran the copied project offline, printed `2` and rejected the altered cache.
+
+To reproduce the transfer in a Windows test environment, run `gran fetch client` on Windows with network access. Run `gran lock client` and inspect `client/gran.lock`. Copy the entire project, including the hidden `.gran/packages` directory, without converting line endings. Run `gran check client` followed by `gran run client` offline on Linux. Expect `2`. In a disposable copy append one newline to the cached file named after the digest. The next check should report `checksum mismatch for rates`. Discard the modified copy.
+
+### What remains unverified
+
+A private PATH store does not exercise a real Windows user registry, Explorer notification or shell policy. The Linux checks used musl. The glibc dynamic loader path, other kernels, containers and clean desktop installations still need separate verification. The single-executable profile needs further service work and independent runtime review. The following historical record belongs to the earlier hosted and compatibility paths.
+
+## Earlier local 1.0 readiness review
 
 The review started from the tree merged as `7c5b292`. Results here include local runtime, package and verification changes. The previous commit's CI result does not cover those changes. The [release decision](stability.md) remains open.
 

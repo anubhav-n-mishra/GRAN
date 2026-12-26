@@ -1,0 +1,92 @@
+// RFC 8017. Restrict RSA moduli to full-width 2048..8192-bit values.
+fn positive(r: Int) -> Int {
+    let b=derValue(r,2);
+    let n=rt_bytes(b);
+    if n==0 || octet(b)>=128 || (n>1 && octet(b)==0 && octet(b+1)<128) {
+        store(r+8,-1); return ptr("");
+    }
+    if n>1 && octet(b)==0 { return slice(b+1,n-1); }
+    return b;
+}
+fn rsaWidth(n: Int) -> Bool {
+    let size=rt_bytes(n);
+    return size>=256 && size<=1024 && size%16==0 && octet(n)>=128 && octet(n+size-1)%2==1;
+}
+fn rsaPublic(n: Int,e: Int,signature: Int) -> Int {
+    let size=rt_bytes(n);
+    if !rsaWidth(n) || rt_bytes(signature)!=size || rt_bytes(e)<1 || rt_bytes(e)>4 ||
+        octet(e+rt_bytes(e)-1)%2==0 || (rt_bytes(e)==1 && octet(e)<3) { return 0; }
+    let f=modulus(n);
+    let x=reversed(signature,size);
+    if !inRange(f,x) { return 0; }
+    return coordinate(f,expMod(f,toMont(f,x),e,false));
+}
+fn pssMask(db: Int,h: Int,n: Int) {
+    var i=0;
+    while i<n {
+        let mask=tlsHash(rt_concat(h,be(i/32,4)));
+        var j=0;
+        while j<32 && i+j<n {
+            storeByte(db+i+j,xorByte(octet(db+i+j),octet(mask+j)));
+            j+=1;
+        }
+        i+=32;
+    }
+    storeByte(db,wordAnd(octet(db),127));
+}
+fn pssEncode(hash: Int,salt: Int,size: Int) -> Int {
+    let h=tlsHash(triple(text(8),hash,salt));
+    let out=text(size);
+    storeByte(out+size-66,1);
+    copy(out+size-65,salt,32);
+    pssMask(out,h,size-33);
+    copy(out+size-33,h,32); storeByte(out+size-1,188);
+    return out;
+}
+fn rsaCheck(n: Int,e: Int,scheme: Int,hash: Int,signature: Int) -> Bool {
+    let decoded=rsaPublic(n,e,signature);
+    if decoded==0 { return false; }
+    let size=rt_bytes(n);
+    if scheme==2052 {
+        let db=slice(decoded,size-33);
+        pssMask(db,slice(decoded+size-33,32),size-33);
+        return sameBytes(decoded,pssEncode(hash,slice(db+size-65,32),size));
+    }
+    // PKCS#1 v1.5 is restricted to issuer signatures, never CertificateVerify.
+    var prefix=ptr("");
+    if scheme==1025 { prefix=hexBytes(ptr("3031300d060960864801650304020105000420")); }
+    else if scheme==1281 { prefix=hexBytes(ptr("3041300d060960864801650304020205000430")); }
+    else if scheme==1537 { prefix=hexBytes(ptr("3051300d060960864801650304020305000440")); }
+    else { return false; }
+    let expected=text(size);
+    storeByte(expected+1,1);
+    let tail=rt_concat(prefix,hash);
+    var i=2;
+    while i<size-rt_bytes(tail)-1 { storeByte(expected+i,255); i+=1; }
+    copy(expected+i+1,tail,rt_bytes(tail));
+    return sameBytes(expected,decoded);
+}
+fn verifyIssuer(publicKey: Int,scheme: Int,hash: Int,signature: Int) -> Bool {
+    let encoded=cursor(publicKey);
+    let top=cursor(derValue(encoded,48));
+    let algorithm=derValue(top,48);
+    let data=derValue(top,3);
+    if left(encoded)!=0 || left(top)!=0 || rt_bytes(data)<2 || octet(data)!=0 { return false; }
+    let raw=slice(data+1,rt_bytes(data)-1);
+    if scheme==1027 || scheme==1283 || scheme==1539 {
+        let p256=hexBytes(ptr("06072a8648ce3d020106082a8648ce3d030107"));
+        if sameBytes(algorithm,p256) { return verifyEC(32,raw,hash,signature); }
+        let p384=hexBytes(ptr("06072a8648ce3d020106052b81040022"));
+        if scheme!=1027 && sameBytes(algorithm,p384) { return verifyEC(48,raw,hash,signature); }
+        return false;
+    }
+    if !sameBytes(algorithm,hexBytes(ptr("06092a864886f70d0101010500"))) { return false; }
+    let bits=cursor(raw);
+    let pub=cursor(derValue(bits,48));
+    let n=positive(pub); let e=positive(pub);
+    if left(bits)!=0 || left(pub)!=0 { return false; }
+    return rsaCheck(n,e,scheme,hash,signature);
+}
+fn verifyDigest(publicKey: Int,scheme: Int,hash: Int,signature: Int) -> Bool {
+    return (scheme==2052 || scheme==1027) && verifyIssuer(publicKey,scheme,hash,signature);
+}

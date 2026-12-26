@@ -1,0 +1,719 @@
+// Small relational SQL store. File format and API are independent of SQLite.
+// A connection retains the committed bytes and a private working snapshot.
+// Parse each statement into a temporary table so failed edits cannot leak.
+fn pair(a: Str,b: Str,c: Str) -> Str { return concat(concat(a,b),c); }
+fn letter(b: Int) -> Bool { return b==95 || (b>=65 && b<=90) || (b>=97 && b<=122); }
+fn digit(b: Int) -> Bool { return b>=48 && b<=57; }
+fn identifier(s: Str) -> Bool {
+    if !letter(byteAt(s,0)) || bytes(s)>64 { return false; }
+    var i=1;
+    while i<bytes(s) {
+        let b=byteAt(s,i);
+        if !letter(b) && !digit(b) { return false; }
+        i+=1;
+    }
+    return true;
+}
+fn tail(s: Str) -> Str { return cut(s,1,bytes(s)); }
+fn validInt(s: Str) -> Bool {
+    match numbers::integer(s) { Ok(n)=>{return s==digits(n);}, Err(e)=>{return false;} }
+}
+fn bind(params: Table,tag: Str,value: Str) { strings::push(params,concat(tag,value)); }
+fn text(params: Table,value: Str) { bind(params,"t",value); }
+fn integer(params: Table,value: Int) { bind(params,"i",digits(value)); }
+fn null(params: Table) { bind(params,"n",""); }
+fn validValue(v: Str) -> Bool {
+    return v=="n" || byteAt(v,0)==116 || (byteAt(v,0)==105 && validInt(tail(v)));
+}
+// Literal values have a distinct token prefix. Bound text never enters the lexer.
+fn tokens(s: Str,args: Table) -> Result<Table,String> {
+    if bytes(s)>65536 { return Err("SQL exceeds 64 KiB"); }
+    let t=dictionary();
+    put(t,"pos","0");
+    var i=0;
+    var arg=0;
+    while i<bytes(s) {
+        let start=i;
+        let b=byteAt(s,i);
+        i+=1;
+        if b==32 || b==9 || b==10 || b==13 {}
+        else if letter(b) {
+            while letter(byteAt(s,i)) || digit(byteAt(s,i)) { i+=1; }
+            let word=strings::lower(cut(s,start,i));
+            if !identifier(word) { return Err("invalid identifier"); }
+            strings::push(t,word);
+        } else if b==63 {
+            if arg>=strings::size(args) { return Err("missing SQL parameter"); }
+            let v=strings::get(args,arg);
+            if !validValue(v) { return Err("invalid parameter"); }
+            strings::push(t,concat(":",v));
+            arg+=1;
+        } else if b==39 {
+            let value=dictionary();
+            var closed=false;
+            var at=i;
+            while i<bytes(s) && !closed {
+                if byteAt(s,i)==39 {
+                    pushText(value,cut(s,at,i));
+                    if byteAt(s,i+1)==39 { pushText(value,"'"); i+=1; at=i+1; }
+                    else { closed=true; }
+                }
+                i+=1;
+            }
+            if !closed { return Err("unterminated SQL string"); }
+            strings::push(t,concat(":t",finish(value)));
+        } else if digit(b) || b==45 {
+            while digit(byteAt(s,i)) { i+=1; }
+            let literal=cut(s,start,i);
+            if !validInt(literal) { return Err("invalid SQL integer"); }
+            strings::push(t,concat(":i",literal));
+        } else if b==40 || b==41 || b==44 || b==42 || b==46 || b==61 || b==59 {
+            strings::push(t,cut(s,start,i));
+        } else { return Err(concat("unexpected SQL byte at ",digits(start))); }
+        if strings::size(t)>512 { return Err("too many SQL tokens"); }
+    }
+    if arg!=strings::size(args) { return Err("extra SQL parameter"); }
+    return Ok(t);
+}
+fn peek(t: Table) -> Str { return lookup(t,lookup(t,"pos")); }
+fn take(t: Table) -> Str {
+    let s=peek(t);
+    put(t,"pos",digits(number(lookup(t,"pos"))+1));
+    return s;
+}
+fn eat(t: Table,s: Str) -> Bool {
+    if peek(t)!=s { return false; }
+    take(t);
+    return true;
+}
+fn done(t: Table) -> Bool { eat(t,";"); return peek(t)==""; }
+fn literal(t: Table) -> Result<Str,String> {
+    if eat(t,"null") { return Ok("n"); }
+    if byteAt(peek(t),0)!=58 { return Err("expected a literal or ?"); }
+    return Ok(tail(take(t)));
+}
+
+// Column descriptors begin with p (integer key), t or i. Uppercase means NOT NULL.
+fn column(data: Table,i: Int) -> Str { return tail(strings::get(data,i)); }
+fn cell(row: Int,col: Str) -> Str { return pair(digits(row),":",col); }
+fn checkValue(data: Table,col: Str,v: Str) -> Bool {
+    let tag=lookup(data,concat("type:",col));
+    if v=="n" { return tag=="i" || tag=="t"; }
+    if !validValue(v) { return false; }
+    if tag=="p" { return byteAt(v,0)==105; }
+    return strings::lower(tag)==cut(v,0,1);
+}
+fn define(data: Table,name: Str,tag: Str) -> Result<Bool,String> {
+    let key=concat("type:",name);
+    if !identifier(name) || name!=strings::lower(name) || hasKey(data,key) || strings::size(data)>=32 {
+        return Err("invalid, duplicate or excess column");
+    }
+    if tag=="p" {
+        if hasKey(data,"pk") { return Err("multiple primary keys"); }
+        put(data,"pk",name);
+    } else if tag!="t" && tag!="T" && tag!="i" && tag!="I" { return Err("unknown column type"); }
+    strings::push(data,concat(tag,name));
+    put(data,key,tag);
+    return Ok(true);
+}
+fn decode(data: Table,raw: Str) -> Result<Bool,String> {
+    put(data,"rows","0");
+    if raw=="" { return Ok(true); }
+    let doc=json::parse(raw)?;
+    let magic=json::at(doc,0,0);
+    let title=json::at(doc,0,1);
+    let fields=json::at(doc,0,2);
+    let records=json::at(doc,0,3);
+    let name=json::value(doc,title);
+    if json::kind(doc,0)!="array" || json::size(doc,0)!=4 || json::kind(doc,magic)!="string" || json::value(doc,magic)!="gran-sql-1" ||
+        json::kind(doc,title)!="string" || !identifier(name) || name!=strings::lower(name) || json::kind(doc,fields)!="array" || json::kind(doc,records)!="array" {
+        return Err("expected GRAN SQL format 1");
+    }
+    put(data,"name",name);
+    var i=0;
+    while i<json::size(doc,fields) {
+        let item=json::at(doc,fields,i);
+        let spec=json::value(doc,item);
+        if json::kind(doc,item)!="string" || bytes(spec)<2 { return Err("invalid SQL schema"); }
+        let added=define(data,tail(spec),cut(spec,0,1))?;
+        i+=1;
+    }
+    let count=json::size(doc,records);
+    if !hasKey(data,"pk") || count*strings::size(data)>10000 { return Err("invalid table size or key"); }
+    var r=0;
+    var previous=0;
+    while r<count {
+        let row=json::at(doc,records,r);
+        if json::kind(doc,row)!="array" || json::size(doc,row)!=strings::size(data) { return Err("invalid SQL row"); }
+        var j=0;
+        while j<strings::size(data) {
+            let col=column(data,j);
+            let item=json::at(doc,row,j);
+            let v=json::value(doc,item);
+            if json::kind(doc,item)!="string" || !checkValue(data,col,v) { return Err("invalid stored column"); }
+            if col==lookup(data,"pk") {
+                let id=number(tail(v));
+                if r>0 && id<=previous { return Err("unordered or duplicate key"); }
+                previous=id;
+            }
+            put(data,cell(r,col),v);
+            j+=1;
+        }
+        r+=1;
+    }
+    put(data,"rows",digits(count));
+    return Ok(true);
+}
+fn rows(result: Table) -> Int { return number(lookup(result,"rows")); }
+fn encode(data: Table) -> Result<Str,String> {
+    if rows(data)*strings::size(data)>10000 { return Err("table exceeds 10000 cells"); }
+    let out=dictionary();
+    pushText(out,pair("[\"gran-sql-1\",",json::quote(lookup(data,"name")),",["));
+    var i=0;
+    while i<strings::size(data) {
+        if i>0 { pushText(out,","); }
+        pushText(out,json::quote(strings::get(data,i)));
+        i+=1;
+    }
+    pushText(out,"],[");
+    var r=0;
+    var used=0;
+    while r<rows(data) {
+        if r>0 { pushText(out,","); }
+        pushText(out,"[");
+        var j=0;
+        while j<strings::size(data) {
+            if j>0 { pushText(out,","); }
+            let v=json::quote(lookup(data,cell(r,column(data,j))));
+            used+=bytes(v);
+            if used>1048576 { return Err("database exceeds 1 MiB"); }
+            pushText(out,v);
+            j+=1;
+        }
+        pushText(out,"]");
+        r+=1;
+    }
+    pushText(out,"]]\n");
+    let raw=finish(out);
+    if bytes(raw)>1048576 { return Err("database exceeds 1 MiB"); }
+    return Ok(raw);
+}
+
+// A single table keeps format 1. Format 2 wraps complete format 1
+// tables in one array so a commit replaces all tables together.
+fn catalog(raw: Str) -> Result<Table,String> {
+    let tables=dictionary();
+    if raw=="" { return Ok(tables); }
+    let doc=json::parse(raw)?;
+    let tag=json::at(doc,0,0);
+    if json::value(doc,tag)=="gran-sql-1" {
+        let table=dictionary();
+        let ok=decode(table,raw)?;
+        let name=lookup(table,"name");
+        strings::push(tables,name);
+        put(tables,concat("table:",name),raw);
+        return Ok(tables);
+    }
+    let list=json::at(doc,0,1);
+    let count=json::size(doc,list);
+    if json::kind(doc,0)!="array" || json::size(doc,0)!=2 || json::kind(doc,tag)!="string" ||
+        json::value(doc,tag)!="gran-sql-2" || json::kind(doc,list)!="array" || count<1 || count>32 {
+        return Err("invalid GRAN SQL catalog");
+    }
+    var i=0;
+    while i<count {
+        let out=dictionary();
+        let encoded=json::encode(doc,json::at(doc,list,i),out,0)?;
+        let text=finish(out);
+        let data=dictionary();
+        let checked=decode(data,text)?;
+        let name=lookup(data,"name");
+        let key=concat("table:",name);
+        if hasKey(tables,key) { return Err("duplicate table in catalog"); }
+        strings::push(tables,name);
+        put(tables,key,text);
+        i+=1;
+    }
+    return Ok(tables);
+}
+fn tableData(tables: Table,name: Str) -> Result<Table,String> {
+    let data=dictionary();
+    let raw=lookup(tables,concat("table:",name));
+    if raw=="" { return Err(concat("unknown table ",name)); }
+    let checked=decode(data,raw)?;
+    return Ok(data);
+}
+fn replaceTable(tables: Table,data: Table) -> Result<Str,String> {
+    let name=lookup(data,"name");
+    let key=concat("table:",name);
+    if !hasKey(tables,key) {
+        if strings::size(tables)>=32 { return Err("database exceeds 32 tables"); }
+        strings::push(tables,name);
+    }
+    let raw=encode(data)?;
+    if strings::size(tables)==1 { return Ok(raw); }
+    put(tables,key,raw);
+    let out=dictionary();
+    pushText(out,"[\"gran-sql-2\",[");
+    var i=0;
+    while i<strings::size(tables) {
+        if i>0 { pushText(out,","); }
+        pushText(out,lookup(tables,concat("table:",strings::get(tables,i))));
+        i+=1;
+    }
+    pushText(out,"]]\n");
+    let contents=finish(out);
+    if bytes(contents)>1048576 { return Err("database exceeds 1 MiB"); }
+    return Ok(contents);
+}
+
+fn open(path: Str) -> Result<Table,String> {
+    if path=="" { return Err("expected database path"); }
+    var raw="";
+    if path!=":memory:" {
+        let disk=kv::snapshot(path)?;
+        raw=disk;
+    }
+    let valid=catalog(raw)?;
+    let db=dictionary();
+    put(db,"path",path);
+    put(db,"original",raw);
+    put(db,"data",raw);
+    put(db,"last","0");
+    put(db,"state","open");
+    return Ok(db);
+}
+fn begin(db: Table) -> Result<Int,String> {
+    if lookup(db,"state")!="open" { return Err("closed database or active transaction"); }
+    put(db,"state","active");
+    put(db,"saved",lookup(db,"last"));
+    return Ok(0);
+}
+fn persist(db: Table,raw: Str) -> Result<Bool,String> {
+    let path=lookup(db,"path");
+    if path!=":memory:" {
+        let current=kv::snapshot(path)?;
+        if current!=lookup(db,"original") { return Err("database changed, reopen the connection"); }
+        if raw!=current {
+            let error=hostReplace(path,raw);
+            if error!="" { return Err(error); }
+        }
+    }
+    put(db,"original",raw);
+    return Ok(true);
+}
+fn commit(db: Table) -> Result<Int,String> {
+    if lookup(db,"state")!="active" { return Err("no active transaction"); }
+    let saved=persist(db,lookup(db,"data"))?;
+    put(db,"state","open");
+    return Ok(0);
+}
+fn rollback(db: Table) -> Result<Int,String> {
+    if lookup(db,"state")!="active" { return Err("no active transaction"); }
+    put(db,"data",lookup(db,"original"));
+    put(db,"last",lookup(db,"saved"));
+    put(db,"state","open");
+    return Ok(0);
+}
+fn close(db: Table) -> Result<Bool,String> {
+    if lookup(db,"state")=="active" { let undone=rollback(db)?; }
+    if lookup(db,"state")!="open" { return Err("database closed"); }
+    put(db,"state","closed");
+    put(db,"data","");
+    put(db,"original","");
+    return Ok(true);
+}
+fn readData(db: Table) -> Result<Table,String> {
+    if lookup(db,"state")!="open" && lookup(db,"state")!="active" { return Err("database closed"); }
+    return catalog(lookup(db,"data"));
+}
+fn createTable(t: Table,data: Table) -> Result<Int,String> {
+    if !eat(t,"table") { return Err("expected TABLE"); }
+    let optional=eat(t,"if");
+    if optional && (!eat(t,"not") || !eat(t,"exists")) { return Err("expected IF NOT EXISTS"); }
+    let name=take(t);
+    if !identifier(name) || !eat(t,"(") { return Err("expected table name and columns"); }
+    let old=lookup(data,"name");
+    if old!="" && (!optional || name!=old) { return Err("table already exists"); }
+    let schema=dictionary();
+    var more=true;
+    while more {
+        let col=take(t);
+        var tag="";
+        if eat(t,"integer") { tag="i"; }
+        else if eat(t,"text") { tag="t"; }
+        else { return Err("expected INTEGER or TEXT"); }
+        if eat(t,"primary") {
+            if tag!="i" || !eat(t,"key") { return Err("expected INTEGER PRIMARY KEY"); }
+            tag="p";
+        } else if eat(t,"not") {
+            if !eat(t,"null") { return Err("expected NOT NULL"); }
+            tag=strings::upper(tag);
+        }
+        let added=define(schema,col,tag)?;
+        if old=="" { let registered=define(data,col,tag)?; }
+        else if strings::get(data,strings::size(schema)-1)!=concat(tag,col) { return Err("schema mismatch"); }
+        more=eat(t,",");
+    }
+    if !eat(t,")") || !hasKey(schema,"pk") || strings::size(data)!=strings::size(schema) {
+        return Err("expected matching schema with integer primary key");
+    }
+    put(data,"name",name);
+    return Ok(0);
+}
+fn copyRow(data: Table,from: Int,to: Int) {
+    var j=0;
+    while j<strings::size(data) {
+        let col=column(data,j);
+        put(data,cell(to,col),lookup(data,cell(from,col)));
+        j+=1;
+    }
+}
+fn insertRow(t: Table,data: Table) -> Result<Int,String> {
+    if !eat(t,"into") || !eat(t,lookup(data,"name")) { return Err("expected INTO and table name"); }
+    let fields=dictionary();
+    if eat(t,"(") {
+        var more=true;
+        while more {
+            let col=take(t);
+            if !hasKey(data,concat("type:",col)) || hasKey(fields,concat("seen:",col)) { return Err("unknown or duplicate column"); }
+            put(fields,concat("seen:",col),"1");
+            strings::push(fields,col);
+            more=eat(t,",");
+        }
+        if !eat(t,")") { return Err("expected )"); }
+    } else {
+        var j=0;
+        while j<strings::size(data) { strings::push(fields,column(data,j)); j+=1; }
+    }
+    if !eat(t,"values") || !eat(t,"(") { return Err("expected VALUES"); }
+    let values=dictionary();
+    var k=0;
+    while k<strings::size(fields) {
+        if k>0 && !eat(t,",") { return Err("missing value"); }
+        let v=literal(t)?;
+        put(values,strings::get(fields,k),v);
+        k+=1;
+    }
+    if !eat(t,")") { return Err("expected end of VALUES"); }
+    let pk=lookup(data,"pk");
+    let count=rows(data);
+    if !hasKey(values,pk) {
+        var last=0;
+        if count>0 { last=number(tail(lookup(data,cell(count-1,pk)))); }
+        if last==9223372036854775807 { return Err("primary key overflow"); }
+        put(values,pk,concat("i",digits(last+1)));
+    }
+    if !checkValue(data,pk,lookup(values,pk)) { return Err("invalid primary key"); }
+    let id=number(tail(lookup(values,pk)));
+    var dest=count;
+    while dest>0 && number(tail(lookup(data,cell(dest-1,pk))))>id {
+        copyRow(data,dest-1,dest);
+        dest-=1;
+    }
+    if dest>0 && lookup(data,cell(dest-1,pk))==lookup(values,pk) { return Err("duplicate primary key"); }
+    var i=0;
+    while i<strings::size(data) {
+        let col=column(data,i);
+        if !hasKey(values,col) { put(values,col,"n"); }
+        let v=lookup(values,col);
+        if !checkValue(data,col,v) { return Err(concat("invalid value for ",col)); }
+        put(data,cell(dest,col),v);
+        i+=1;
+    }
+    put(data,"rows",digits(count+1));
+    put(data,"last",digits(id));
+    return Ok(1);
+}
+// A qualified reference must be exactly table.column. Never interpret
+// punctuation inside bound values as identifiers.
+fn reference(t: Table) -> Result<Str,String> {
+    let name=take(t);
+    if !identifier(name) { return Err("expected column name"); }
+    if !eat(t,".") { return Ok(name); }
+    let field=take(t);
+    if !identifier(field) { return Err("expected qualified column"); }
+    return Ok(pair(name,".",field));
+}
+fn bareName(name: Str) -> Str {
+    let dot=strings::find(name,".");
+    if dot<0 { return name; }
+    return cut(name,dot+1,bytes(name));
+}
+fn resolveColumn(data: Table,name: Str) -> Result<Str,String> {
+    var key=name;
+    if hasKey(data,"joined") {
+        if strings::find(key,".")<0 {
+            key=lookup(data,concat("short:",name));
+            if key=="-" { return Err(concat("ambiguous column ",name)); }
+        }
+    } else if strings::find(key,".")>=0 {
+        if !strings::matches(key,0,concat(lookup(data,"name"),".")) { return Err("unknown qualifier"); }
+        key=bareName(key);
+    }
+    if !hasKey(data,concat("type:",key)) { return Err(concat("unknown column ",name)); }
+    return Ok(key);
+}
+fn joinSchema(result: Table,source: Table) {
+    var j=0;
+    while j<strings::size(source) {
+        let field=column(source,j);
+        let name=pair(lookup(source,"name"),".",field);
+        let tag=lookup(source,concat("type:",field));
+        put(result,concat("type:",name),tag);
+        strings::push(result,concat(tag,name));
+        let alias=concat("short:",field);
+        if hasKey(result,alias) { put(result,alias,"-"); }
+        else { put(result,alias,name); }
+        j+=1;
+    }
+}
+fn joinedRow(out: Table,dest: Int,source: Table,row: Int) {
+    var j=0;
+    while j<strings::size(source) {
+        let field=column(source,j);
+        let name=pair(lookup(source,"name"),".",field);
+        var value="n";
+        if row>=0 { value=lookup(source,cell(row,field)); }
+        put(out,cell(dest,name),value);
+        j+=1;
+    }
+}
+// Hash the right column into linked lists of row offsets. Traverse from
+// the end during indexing to preserve ascending key order for equal values.
+fn joinTables(t: Table,tables: Table,left: Table,outer: Bool) -> Result<Table,String> {
+    let right=tableData(tables,take(t))?;
+    let a=lookup(left,"name");
+    let b=lookup(right,"name");
+    if a==b || !eat(t,"on") { return Err("expected distinct tables and ON"); }
+    let lhs=reference(t)?;
+    if !eat(t,"=") { return Err("JOIN requires equality"); }
+    let rhs=reference(t)?;
+    var x=lhs;
+    var y=rhs;
+    if strings::matches(lhs,0,concat(b,".")) { x=rhs; y=lhs; }
+    if !strings::matches(x,0,concat(a,".")) || !strings::matches(y,0,concat(b,".")) {
+        return Err("qualify both JOIN columns with their table names");
+    }
+    let first=resolveColumn(left,x)?;
+    let second=resolveColumn(right,y)?;
+    let lt=strings::lower(lookup(left,concat("type:",first)));
+    let rt=strings::lower(lookup(right,concat("type:",second)));
+    if (lt=="t")!=(rt=="t") { return Err("incompatible JOIN types"); }
+    let index=dictionary();
+    var j=rows(right);
+    while j>0 {
+        j-=1;
+        let v=lookup(right,cell(j,second));
+        if v!="n" {
+            put(index,digits(j),lookup(index,v));
+            put(index,v,digits(j));
+        }
+    }
+    let data=dictionary();
+    put(data,"joined","1");
+    put(data,"pk",pair(a,".",lookup(left,"pk")));
+    joinSchema(data,left);
+    joinSchema(data,right);
+    var i=0;
+    var n=0;
+    while i<rows(left) {
+        var row=lookup(index,lookup(left,cell(i,first)));
+        if outer && row=="" { row="-1"; }
+        while row!="" {
+            if (n+1)*strings::size(data)>10000 { return Err("joined table exceeds 10000 cells"); }
+            joinedRow(data,n,left,i);
+            joinedRow(data,n,right,number(row));
+            row=lookup(index,row);
+            n+=1;
+        }
+        i+=1;
+    }
+    put(data,"rows",digits(n));
+    return Ok(data);
+}
+
+fn filterRows(t: Table,data: Table) -> Result<Bool,String> {
+    if !eat(t,"where") { return Ok(true); }
+    let name=reference(t)?;
+    let col=resolveColumn(data,name)?;
+    put(t,"filter",col);
+    if eat(t,"is") && eat(t,"null") { put(t,"equals","n"); return Ok(true); }
+    if !eat(t,"=") { return Err("expected = or IS NULL"); }
+    let value=literal(t)?;
+    if !checkValue(data,col,value) || value=="n" { return Err("incorrect filter type, use IS NULL for null"); }
+    put(t,"equals",value);
+    return Ok(true);
+}
+fn matches(t: Table,data: Table,r: Int) -> Bool {
+    return !hasKey(t,"filter") || lookup(data,cell(r,lookup(t,"filter")))==lookup(t,"equals");
+}
+fn editRows(t: Table,data: Table,remove: Bool) -> Result<Int,String> {
+    if remove && !eat(t,"from") { return Err("expected FROM"); }
+    if !eat(t,lookup(data,"name")) { return Err("unknown table"); }
+    var col="";
+    var value="";
+    if !remove {
+        if !eat(t,"set") { return Err("expected SET"); }
+        col=take(t);
+        if col==lookup(data,"pk") || !hasKey(data,concat("type:",col)) || !eat(t,"=") { return Err("expected writable column and ="); }
+        let v=literal(t)?;
+        if !checkValue(data,col,v) { return Err("incorrect update type"); }
+        value=v;
+    }
+    let parsed=filterRows(t,data)?;
+    var r=0;
+    var changed=0;
+    while r<rows(data) {
+        if matches(t,data,r) {
+            if !remove { put(data,cell(r,col),value); }
+            changed+=1;
+        } else if remove && changed>0 { copyRow(data,r,r-changed); }
+        r+=1;
+    }
+    if remove { put(data,"rows",digits(rows(data)-changed)); }
+    return Ok(changed);
+}
+fn mutate(t: Table,data: Table) -> Result<Int,String> {
+    if eat(t,"create") { return createTable(t,data); }
+    if !hasKey(data,"name") { return Err("create a table first"); }
+    if eat(t,"insert") { return insertRow(t,data); }
+    if eat(t,"update") { return editRows(t,data,false); }
+    if eat(t,"delete") { return editRows(t,data,true); }
+    return Err("expected CREATE, INSERT, UPDATE or DELETE");
+}
+fn exec(db: Table,s: Str,args: Table) -> Result<Int,String> {
+    let t=tokens(s,args)?;
+    let tables=readData(db)?;
+    // Inspect the target before mutation. The statement parser still validates
+    // every token before the tentative table can replace the original.
+    var index=2;
+    if peek(t)=="update" { index=1; }
+    if peek(t)=="create" && strings::get(t,2)=="if" { index=5; }
+    let name=strings::get(t,index);
+    if !identifier(name) { return Err("expected table name"); }
+    let data=dictionary();
+    let checked=decode(data,lookup(tables,concat("table:",name)))?;
+    let changes=mutate(t,data)?;
+    if !done(t) || lookup(data,"name")!=name { return Err("unexpected trailing SQL"); }
+    let raw=replaceTable(tables,data)?;
+    if lookup(db,"state")=="open" { let saved=persist(db,raw)?; }
+    put(db,"data",raw);
+    if hasKey(data,"last") { put(db,"last",lookup(data,"last")); }
+    return Ok(changes);
+}
+
+fn get(result: Table,row: Int,name: Str) -> Str {
+    let v=lookup(result,cell(row,strings::lower(name)));
+    if v=="" { return ""; }
+    return tail(v);
+}
+fn is_null(result: Table,row: Int,name: Str) -> Bool {
+    return lookup(result,cell(row,strings::lower(name)))=="n";
+}
+fn query(db: Table,s: Str,args: Table) -> Result<Table,String> {
+    let tables=readData(db)?;
+    var data=dictionary();
+    let t=tokens(s,args)?;
+    if !eat(t,"select") { return Err("expected SELECT"); }
+    let fields=dictionary();
+    let result=dictionary();
+    let star=eat(t,"*");
+    if !star {
+        var more=true;
+        while more {
+            var col="";
+            var alias="";
+            if peek(t)=="last_insert_rowid" && strings::get(t,number(lookup(t,"pos"))+1)=="(" {
+                take(t);
+                take(t);
+                if !eat(t,")") { return Err("expected last_insert_rowid()"); }
+                col=concat(":i",lookup(db,"last"));
+            } else if byteAt(peek(t),0)==58 || peek(t)=="null" {
+                let v=literal(t)?;
+                col=concat(":",v);
+            } else {
+                let field=reference(t)?;
+                col=field;
+                alias=bareName(field);
+            }
+            if eat(t,"as") { alias=take(t); }
+            if !identifier(alias) || hasKey(fields,concat("used:",alias)) { return Err("missing or duplicate result name"); }
+            put(fields,concat("used:",alias),"1");
+            put(fields,concat("alias:",digits(strings::size(fields))),alias);
+            strings::push(fields,col);
+            more=eat(t,",");
+        }
+    }
+    let source=eat(t,"from");
+    var count=1;
+    var desc=false;
+    var limit=10000;
+    if source {
+        let left=tableData(tables,take(t))?;
+        data=left;
+        let outer=eat(t,"left");
+        let inner=!outer && eat(t,"inner");
+        if eat(t,"join") {
+            let merged=joinTables(t,tables,left,outer)?;
+            data=merged;
+        } else if outer || inner { return Err("expected JOIN"); }
+        if star {
+            var j=0;
+            while j<strings::size(data) { strings::push(fields,column(data,j)); j+=1; }
+        }
+        count=rows(data);
+        let parsed=filterRows(t,data)?;
+        if eat(t,"order") {
+            if !eat(t,"by") { return Err("expected BY"); }
+            let name=reference(t)?;
+            let sort=resolveColumn(data,name)?;
+            if sort!=lookup(data,"pk") { return Err("ORDER BY requires the primary key"); }
+            desc=eat(t,"desc");
+            if !desc { eat(t,"asc"); }
+        }
+        if eat(t,"limit") {
+            let value=literal(t)?;
+            if byteAt(value,0)!=105 || number(tail(value))<0 { return Err("invalid LIMIT"); }
+            limit=number(tail(value));
+        }
+    }
+    if !done(t) || strings::size(fields)==0 { return Err("unexpected or incomplete SELECT"); }
+    let width=strings::size(fields);
+    var f=0;
+    while f<width {
+        let item=strings::get(fields,f);
+        if byteAt(item,0)!=58 {
+            if !source { return Err("expected FROM"); }
+            let resolved=resolveColumn(data,item)?;
+            put(fields,digits(f),resolved);
+        }
+        f+=1;
+    }
+    var r=0;
+    var found=0;
+    var size=0;
+    while r<count && found<limit {
+        var idx=r;
+        if desc { idx=count-r-1; }
+        if matches(t,data,idx) {
+            if (found+1)*width>10000 { return Err("result exceeds 10000 cells"); }
+            var i=0;
+            while i<width {
+                let col=strings::get(fields,i);
+                var alias=lookup(fields,concat("alias:",digits(i)));
+                if alias=="" { alias=col; }
+                var v=lookup(data,cell(idx,col));
+                if byteAt(col,0)==58 { v=tail(col); }
+                size+=bytes(v);
+                if size>1048576 { return Err("result exceeds 1 MiB"); }
+                put(result,cell(found,alias),v);
+                i+=1;
+            }
+            found+=1;
+        }
+        r+=1;
+    }
+    put(result,"rows",digits(found));
+    return Ok(result);
+}

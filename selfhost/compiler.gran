@@ -4,7 +4,34 @@ mod elf;
 struct Expr { kind: Str, code: Str }
 mod machine;
 mod image;
+mod project;
+mod freestanding;
 
+// Preserve the provider policy across rebuilds and project tests.
+fn standaloneDriver() -> Bool {
+    if runtimeFree() { return resource("gran/profile")=="standalone"; }
+    return false;
+}
+// Raw runtime sources must come from the embedded kit or an explicitly
+// selected, trusted checkout. Never discover a toolchain in the app folder.
+fn kit(t: Table, path: Str) -> Str {
+    let root=lookup(t,"sourceRoot");
+    if root=="" { return resource(path); }
+    let text=readText(cat(root,"/",path));
+    let out=dictionary();
+    var start=0;
+    var i=0;
+    while i<bytes(text) {
+        if byteAt(text,i)==13 && byteAt(text,i+1)==10 {
+            pushText(out,cut(text,start,i));
+            start=i+1;
+        }
+        i+=1;
+    }
+    if start==0 { return text; }
+    pushText(out,cut(text,start,i));
+    return finish(out);
+}
 fn x64(t: Table) -> Bool { return lookup(t,"machine")=="yes" && !parsingTemplate(t); }
 
 fn cat(a: Str, b: Str, c: Str) -> Str { return concat(concat(a, b), c); }
@@ -341,20 +368,24 @@ fn standard(t: Table, name: Str, n: Int, host: Bool) -> Int {
     }
     if host { put(t,"io","yes"); }
     let path = cat("selfhost/std/", name, ".gran");
-    lex(t, path, resource(path));
+    lex(t, path, kit(t,path));
     put(t, key("module", name), "yes");
     return scan(t, path, concat(name, "::"), n, false);
 }
 fn standardLibrary(t: Table, start: Int) -> Int {
     var n = standard(t, "redis", start, true);
+    n = standard(t, "async_redis", n, true);
     n = standard(t, "channel", n, true);
     n = standard(t, "parallel", n, true);
     n = standard(t, "desktop", n, true);
     n = standard(t, "async_io", n, true);
     n = standard(t, "ws", n, true);
     n = standard(t, "http_stream", n, true);
+    if hasKey(t,"freestanding") { n = standard(t,"https",n,true); }
     n = standard(t, "server", n, true);
     n = standard(t, "network", n, true);
+    n = standard(t, "sql", n, true);
+    n = standard(t, "kv", n, true);
     n = standard(t, "sqlite", n, true);
     n = standard(t, "streams", n, true);
     n = standard(t, "json", n, false);
@@ -414,6 +445,11 @@ fn library(t: Table) {
         builtin(t, "ui::path", "Str", "");
         builtin(t, "ui::navigate", "Unit", "Str:");
     } else {
+        if hasKey(t,"freestanding") {
+            builtin(t,"hostTLSListen","Table","Int:Str:Str:");
+            builtin(t, "hostRedisStart", "Table", "Int:Str:Str:Str:");
+            builtin(t, "hostRedisPoll", "Table", "Int:");
+        }
         builtin(t, "hostRedis", "Table", "Int:Str:Str:Str:");
         builtin(t, "hostParallel", "Ints", "Ints:IntFn:Int:");
         builtin(t, "hostExchange", "Str", "Str:");
@@ -436,6 +472,15 @@ fn library(t: Table) {
         builtin(t, "hostWrite", "Str", "Str:Str:Bool:");
         builtin(t, "hostWriteBytes", "Str", "Str:Ints:Bool:");
         builtin(t, "hostEntries", "Str", "Table:Str:");
+        builtin(t, "hostKind", "Str", "Str:");
+        builtin(t, "hostMkdir", "Str", "Str:");
+        builtin(t, "hostEnter", "Str", "Str:");
+        builtin(t, "hostReal", "Str", "Str:");
+        builtin(t, "hostSha256", "Str", "Str:");
+        builtin(t, "hostReplace", "Str", "Str:Str:");
+        builtin(t, "hostRunTest", "Int", "Str:Str:");
+        builtin(t, "hostFetch", "Table", "Str:");
+        builtin(t, "hostReadSmall", "Str", "Str:");
         builtin(t, "hostHttp", "Table", "Str:Str:Str:Int:");
         builtin(t, "hostError", "Unit", "Str:");
         builtin(t, "hostArgc", "Int", "");
@@ -444,6 +489,7 @@ fn library(t: Table) {
         builtin(t, "saveBinary", "Unit", "Str:Ints:");
         builtin(t, "saveHex", "Unit", "Str:Str:");
         builtin(t, "independent", "Bool", "");
+        builtin(t, "runtimeFree", "Bool", "");
         builtin(t, "machineTarget", "Str", "");
         builtin(t, "runImage", "Unit", "Str:");
         builtin(t, "argument", "Str", "Int:");
@@ -666,9 +712,16 @@ fn scan(t: Table, file: Str, space: Str, index: Int, inlineBody: Bool) -> Int {
             let prefix = concat(label, "::");
             if accept(t, ";") {
                 let save = lookup(t, "pos");
-                let path = sibling(file, label);
-                if file == path { error(t, "cannot import current file"); }
-                lex(t, path, readText(path));
+                var path = sibling(file, label);
+                if file==lookup(t,"testEntry") { path=concat(label,".gran"); }
+                if hasKey(t,key("dependency",label)) {
+                    path=lookup(t,key("dependencyFile",label));
+                    lex(t,path,lookup(t,key("dependency",label)));
+                } else {
+                    if file == path { error(t, "cannot import current file"); }
+                    if hasKey(t,"compilerSources") { lex(t,path,kit(t,path)); }
+                    else { lex(t, path, readText(path)); }
+                }
                 n = scan(t, path, prefix, n, false);
                 put(t, "pos", save);
             } else {
@@ -990,9 +1043,12 @@ fn call(t: Table, original: Str, receiver: Expr, token: Str) -> Expr {
     if lookup(t, key("builtin", name)) != "" {
         if bytes(name) >= 4 && cut(name,0,4) == "host" {
             put(t,"io","yes");
+            if name=="hostTLSListen" { put(t,"serverHost","yes"); put(t,"tlsHost","yes"); }
             if name == "hostListen" || name == "hostPoll" || name == "hostReply" || name == "hostStop" || name == "hostChannel" { put(t,"serverHost","yes"); }
             if name == "hostLaunch" || name == "hostJob" || name == "hostSleep" { put(t,"networkHost","yes"); }
-            if name == "hostRedis" { put(t,"redisHost","yes"); }
+            if name == "hostFetch" { put(t,"fetchHost","yes"); }
+            if name == "hostHttp" { put(t,"httpHost","yes"); }
+            if name == "hostRedis" || name=="hostRedisStart" || name=="hostRedisPoll" { put(t,"redisHost","yes"); }
             if name == "hostParallel" { put(t,"parallelHost","yes"); }
             if name == "hostDownload" || name == "hostReceive" { put(t,"downloadHost","yes"); }
             if name == "hostDatabase" { put(t,"sqliteHost","yes"); }
@@ -1004,6 +1060,11 @@ fn call(t: Table, original: Str, receiver: Expr, token: Str) -> Expr {
         }
     }
     if x64(t) {
+        if name=="resource" { put(t,"kitResource","yes"); }
+        if name=="runtimeFree" {
+            if hasKey(t,"freestanding") { return machine::literal(t,"Bool","true"); }
+            return machine::literal(t,"Bool","false");
+        }
         if lookup(t,key("struct",name))!="" { return machine::construct(t,name,values); }
         if lookup(t,key("builtin",name))!="" {
             callee=concat("gran_",name);
@@ -1573,7 +1634,7 @@ fn statement(t: Table) -> Bool {
             top=machine::label(t);
             exitLoop=machine::label(t);
             machine::place(t,top);
-            machine::branch(t,"call ","gran_collect");
+            if !hasKey(t,"raw") { machine::branch(t,"call ","gran_collect"); }
         }
         emit(t, "while (true) {");
         if native(t) { emit(t, "rt_collect();"); }
@@ -1786,8 +1847,7 @@ fn extensions(t: Table, suffix: Str) -> Str {
     let workers = concat(extension(t,"parallel",suffix),extension(t,"redis",suffix));
     return cat(cat(io,workers,extension(t,"download",suffix)),service,extension(t,"scheduler",suffix));
 }
-fn compile(file: Str, mode: Str, css: Str, source: Str, debug: Bool) -> Str {
-    let t = dictionary();
+fn compile(file: Str, mode: Str, css: Str, source: Str, debug: Bool, t: Table) -> Str {
     if debug { put(t,"debugFile",file); }
     if mode=="--asm-x64-linux" || mode=="--linux-x64" || mode=="--windows-x64" { put(t,"machine","yes"); }
     if mode=="--linux-x64" || mode=="--windows-x64" { put(t,"imageOS",mode); put(t,"image","yes"); image::start(t); }
@@ -1815,7 +1875,17 @@ fn compile(file: Str, mode: Str, css: Str, source: Str, debug: Bool) -> Str {
         put(t, "pos", "0");
     }
     library(t);
-    let declarations = scan(t, file, "", 0, false);
+    var declarations = scan(t, file, "", 0, false);
+    // Parse injected modules separately so scripts keep their implicit main
+    // and all input file positions remain accurate.
+    if hasKey(t,"imports") {
+        lex(t,file,lookup(t,"imports"));
+        declarations = scan(t,file,"",declarations,false);
+    }
+    if hasKey(t,"assets") {
+        lex(t,"<embedded assets>",cat("mod assets {\n",lookup(t,"assets"),"}"));
+        declarations = scan(t,"<embedded assets>","",declarations,false);
+    }
     let n = standardLibrary(t, declarations);
     if lookup(t, "fn:main") != "Unit" || lookup(t, "params:main") != "" {
         error(t, "expected fn main()");
@@ -1827,6 +1897,7 @@ fn compile(file: Str, mode: Str, css: Str, source: Str, debug: Bool) -> Str {
         body(t, name);
         i += 1;
     }
+    if hasKey(t,"freestanding") { return freestanding::link(t); }
     if machine::binary(t) { return image::link(t); }
     if x64(t) { return concat(finish(t),".section .note.GNU-stack,\"\",@progbits\n"); }
     var run = "g_main();";
@@ -1858,47 +1929,133 @@ fn compile(file: Str, mode: Str, css: Str, source: Str, debug: Bool) -> Str {
     return cat(cat("\"use strict\";\n", shared, "\n"), concat(node,extensions(t,".js")), concat("\n", finish(t)));
 }
 
-// One checked client and one checked server share the declarations verbatim.
-// Quote the rendered page as data, including JS escapes and Unicode text.
-fn fullstack(dir: Str) -> Str {
-    let shared=concat(readText(concat(dir,"/shared.gran")),"\n");
-    let client=concat(dir,"/client.gran");
-    let html=compile(client,"--web",concat(dir,"/client.css"),concat(shared,readText(client)),false);
-    let out=dictionary();
-    pushText(out,shared);
-    pushText(out,"fn clientPage() -> Str { return \"");
+fn embedded(out: Table, text: Str) {
     var i=0;
     var start=0;
-    while i<bytes(html) {
-        let b=byteAt(html,i);
+    while i<bytes(text) {
+        let b=byteAt(text,i);
         if b==34 || b==92 || b<32 {
-            pushText(out,cut(html,start,i));
+            pushText(out,cut(text,start,i));
             if b==34 { pushText(out,"\\\""); }
             else if b==92 { pushText(out,"\\\\"); }
             else if b==10 { pushText(out,"\\n"); }
             else if b==13 { pushText(out,"\\r"); }
             else if b==9 { pushText(out,"\\t"); }
-            else { fail("unsupported control character in client"); }
+            else { fail("unsupported control character in embedded text"); }
             start=i+1;
         }
         i+=1;
     }
-    pushText(out,cut(html,start,i));
+    pushText(out,cut(text,start,i));
     pushText(out,"\"; }\n");
+}
+
+// One checked client and one checked server share the declarations verbatim.
+// Quote the rendered page as data, including JS escapes and Unicode text.
+fn fullstack(dir: Str) -> Str {
+    let shared=concat(readText(concat(dir,"/shared.gran")),"\n");
+    let client=concat(dir,"/client.gran");
+    let html=compile(client,"--web",concat(dir,"/client.css"),concat(shared,readText(client)),false,dictionary());
+    let out=dictionary();
+    pushText(out,shared);
+    pushText(out,"fn clientPage() -> Str { return \"");
+    embedded(out,html);
     pushText(out,readText(concat(dir,"/portable.gran")));
     return finish(out);
+}
+
+fn projectTests(dir: Str, nativeTests: Bool) {
+    var mode = "--js";
+    if independent() { mode=machineTarget(); }
+    else if nativeTests { mode="--native"; }
+    var failed = 0;
+    project::ok(hostEnter(dir));
+    let graph = project::resolve(".","test");
+    let entries = project::listing("tests");
+    var count = 0;
+    var i = 0;
+    while i<number(lookup(entries,"length")) {
+        let path = lookup(entries,digits(i));
+        if project::sourceFile(path) {
+            let t = dictionary();
+            let source = readText(path);
+            put(t,"imports",project::bind(t,graph));
+            put(t,"testEntry",path);
+            if runtimeFree() { put(t,"freestanding","yes"); }
+            if standaloneDriver() { put(t,"standalone","yes"); }
+            print(concat("RUN ",path));
+            let code = compile(path,mode,"",source,false,t);
+            if hostRunTest(code,mode)==0 { print(concat("PASS ",path)); }
+            else { failed+=1; hostError(concat("FAIL ",path)); }
+            count += 1;
+        }
+        i += 1;
+    }
+    if count==0 { fail("no GRAN test programs"); }
+    if failed>0 { fail(cat(digits(failed)," of ",concat(digits(count)," failed"))); }
 }
 
 fn main() {
     let command = argument(1);
     if command == "--version" {
-        print("GRAN self-hosted 0.1.0-beta.1");
+        if standaloneDriver() { print("GRAN self-hosted 0.1.0-beta.4-dev (standalone)"); }
+        else if runtimeFree() { print("GRAN self-hosted 0.1.0-beta.4-dev (freestanding)"); }
+        else { print("GRAN self-hosted 0.1.0-beta.4-dev"); }
         return;
     }
     if command == "--help" || command == "" {
-        print("gran check|run FILE.gran");
+        print("gran rebuild [--standalone] [--from TRUSTED_CHECKOUT] -o OUTPUT");
+        print("gran init|lock|test [DIR]");
+        print("gran fetch [DIR] [--from PACKAGE_DIRECTORY]");
+        print("gran check|run FILE.gran|DIR");
+        print("gran build DIR -o OUTPUT [--embed NAME FILE]");
         print("gran build --fullstack DIR -o OUTPUT");
-        print("gran build [--js|--web|--c|--native|--elf-x64-linux|--asm-x64-linux|--linux-x64|--windows-x64] FILE.gran -o OUTPUT [--css FILE]");
+        print("gran build --freestanding [--standalone] [--linux-x64|--windows-x64] FILE -o OUTPUT");
+        print("--standalone excludes SQLite, outbound DNS and HTTPS. Local HTTPS listeners are supported.");
+        if runtimeFree() { print("gran build [--native|--web|--windows-x64|--linux-x64] FILE.gran -o OUTPUT"); }
+        else { print("gran build [--js|--web|--c|--native|--elf-x64-linux|--asm-x64-linux|--linux-x64|--windows-x64] FILE.gran -o OUTPUT [--css FILE]"); }
+        return;
+    }
+    if command=="rebuild" {
+        var flag=2;
+        var root="";
+        var strict=standaloneDriver();
+        if argument(flag)=="--standalone" { strict=true; flag+=1; }
+        if argument(flag)=="--from" {
+            root=argument(flag+1);
+            if root=="" { fail("--from requires a trusted source directory"); }
+            flag+=2;
+        }
+        if argument(flag)!="-o" || argument(flag+1)=="" || argument(flag+2)!="" { fail("usage: gran rebuild [--standalone] [--from TRUSTED_CHECKOUT] -o OUTPUT"); }
+        let target=machineTarget();
+        if target=="" { fail("rebuild requires Windows or Linux x64"); }
+        let context=dictionary();
+        put(context,"freestanding","yes");
+        put(context,"compilerSources","yes");
+        if strict { put(context,"standalone","yes"); }
+        put(context,"sourceRoot",root);
+        let entry="selfhost/compiler.gran";
+        saveHex(argument(flag+1),compile(entry,target,"",kit(context,entry),false,context));
+        return;
+    }
+    if command=="init" || command=="lock" || command=="fetch" || command=="test" {
+        var dir = argument(2);
+        if dir=="" { dir="."; }
+        if command=="fetch" && (dir=="--from" || argument(3)=="--from") {
+            var flag=3;
+            if dir=="--from" { dir="."; flag=2; }
+            let source=argument(flag+1);
+            if source=="" || argument(flag+2)!="" || hostKind(source)!="dir" {
+                fail("usage: gran fetch [DIR] --from PACKAGE_DIRECTORY");
+            }
+            let fetched=project::resolveFrom(dir,command,source);
+            return;
+        }
+        if command=="test" && dir=="--native" && argument(3)=="" { projectTests(".",true); return; }
+        if argument(3)!="" && !(command=="test" && argument(3)=="--native" && argument(4)=="") { fail("unexpected project arguments"); }
+        if command=="test" { projectTests(dir,argument(3)=="--native"); return; }
+        if command=="init" { project::init(dir); }
+        let graph = project::resolve(dir,command);
         return;
     }
     if command != "build" && command != "check" && command != "run" && command != "debug" {
@@ -1911,11 +2068,30 @@ fn main() {
     var css = "";
     var stdin = false;
     var app = false;
+    var bare = false;
+    var standalone = standaloneDriver();
+    var explicitTarget=false;
+    let assets = dictionary();
     var i = 2;
     while argument(i) != "" {
         let flag = argument(i);
         if flag == "--web" || flag == "--js" || flag == "--native" || flag == "--c" || flag == "--elf-x64-linux" || flag == "--asm-x64-linux" || flag == "--linux-x64" || flag=="--windows-x64" {
             mode = flag;
+            explicitTarget=true;
+        } else if flag == "--standalone" {
+            standalone=true;
+            bare=true;
+        } else if flag == "--freestanding" {
+            bare=true;
+        } else if flag == "--embed" {
+            let name = argument(i+1);
+            let path = argument(i+2);
+            if !project::valid(name) || path=="" { fail("--embed requires NAME FILE"); }
+            if hasKey(assets,name) { fail(concat("duplicate asset ",name)); }
+            put(assets,name,path);
+            pushText(assets,cat("fn ",name,"() -> Str { return \""));
+            embedded(assets,hostReadSmall(path));
+            i += 2;
         } else if flag == "--fullstack" {
             app=true;
         } else if flag == "--stdin" {
@@ -1935,25 +2111,41 @@ fn main() {
         }
         i += 1;
     }
+    if file=="" && !stdin && !app && hostKind("gran.json")=="file" { file="."; }
     if file == "" { fail("missing source path"); }
-    if independent() && mode=="--native" { mode=machineTarget(); }
+    if (bare && (mode=="--native" || !explicitTarget)) || (independent() && mode=="--native") { mode=machineTarget(); }
+    if runtimeFree() && (mode=="--js" || mode=="--c" || command=="debug") { fail("this target requires the hosted compiler"); }
+    if bare && mode!="--windows-x64" && mode!="--linux-x64" { fail("--freestanding needs a native x64 target"); }
     if css != "" && mode != "--web" { fail("--css needs --web"); }
     if command == "build" && dest == "" { fail("build requires -o OUTPUT"); }
     if command != "build" && dest != "" { fail("-o requires build"); }
     if command == "run" && mode != "--js" && mode!=machineTarget() { fail("run requires JS or the current native platform"); }
     if command == "debug" && mode != "--js" { fail("debug uses JS"); }
     var source = "";
+    let state = dictionary();
+    if bare || (runtimeFree() && (mode=="--windows-x64" || mode=="--linux-x64")) { put(state,"freestanding","yes"); }
+    if standalone { put(state,"standalone","yes"); }
+    let extra = finish(assets);
+    if extra!="" {
+        if stdin || mode=="--web" || mode=="--elf-x64-linux" { fail("incompatible --embed target"); }
+        put(state,"assets",extra);
+    }
     if app {
         if stdin || css!="" || mode=="--web" || command=="debug" { fail("incompatible full-stack flags"); }
         source=fullstack(file);
         file=concat(file,"/portable.gran");
     } else if stdin {
         if command != "check" { fail("--stdin requires check"); }
-        let state = dictionary();
         source = hostRead(state,"",true);
         if hasKey(state,"error") { fail(lookup(state,"error")); }
+    } else if hostKind(file)=="dir" {
+        if mode=="--elf-x64-linux" { fail("ELF subset requires a single file"); }
+        let graph = project::resolve(file,command);
+        file=concat(file,"/main.gran");
+        source=readText(file);
+        put(state,"imports",project::bind(state,graph));
     } else { source = readText(file); }
-    let output = compile(file, mode, css,source,command == "debug");
+    let output = compile(file, mode, css,source,command == "debug",state);
     if mode == "--elf-x64-linux" { elf::generate(file,source,dest); return; }
     if command == "check" { return; }
     if mode=="--linux-x64" || mode=="--windows-x64" {

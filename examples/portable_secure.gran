@@ -1,0 +1,34 @@
+// secure chain.pem key.pem [port]   (port 0 chooses a free loopback port)
+fn route(req: Table) -> Result<Bool,String> {
+    let path=server::path(req);
+    if path=="/echo" && server::method(req)=="POST" {
+        return server::text(req,200,server::body(req));
+    }
+    if path=="/stream" {
+        let started=server::begin_stream(req,200,"text/plain")?;
+        let first=server::chunk(req,"hello ")?;
+        let second=server::chunk(req,"GRAN")?;
+        return server::end_stream(req);
+    }
+    if path=="/" { return server::text(req,200,concat("GRAN over ",https::version(req))); }
+    return server::text(req,404,"not found");
+}
+fn serve() -> Result<Bool,String> {
+    var port=8443;
+    if argument(3)!="" { let parsed=numbers::integer(argument(3))?; port=parsed; }
+    let bound=https::listen(port,argument(1),argument(2))?;
+    print(concat("Listening on https://127.0.0.1:",digits(bound)));
+    while true {
+        let req=server::poll(100)?;
+        if server::ready(req) {
+            match route(req) {
+                Ok(sent)=>{},
+                Err(message)=>{ console::error(message); }
+            }
+        }
+    }
+    return Ok(true);
+}
+fn main() {
+    match serve() { Ok(done)=>{}, Err(message)=>{ fail(message); } }
+}

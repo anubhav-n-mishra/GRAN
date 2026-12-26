@@ -1,0 +1,82 @@
+// Launch the embedded GRAN transport in a private directory. The main
+// compiler stays static. Only explicit online requests use this path.
+fn fetchError(msg: Int) -> Int {
+    let result=rt_dictionary();
+    rt_put(result,ptr("error"),msg);
+    return result;
+}
+fn transfer(dir: Int,method: Int,seconds: Int,limit: Int) -> Int {
+    let path=rt_concat(dir,ptr("/transport"));
+    let args=alloc(48,0);
+    store(args,path);
+    store(args+8,dir);
+    store(args+16,method);
+    store(args+24,rt_digits(seconds));
+    store(args+32,rt_digits(limit));
+    let child=sysFork();
+    if child==0 {
+        sysAlarm(seconds+2);
+        sysExec(path,args,load(state()+48)+8*(load(state()+40)+1));
+        terminate(127);
+    }
+    if child<0 { return -1; }
+    let status=alloc(8,0);
+    var waited=sysWait(child,status,0,0);
+    while waited== -4 { waited=sysWait(child,status,0,0); }
+    if waited!=child || octet(status)!=0 { return -1; }
+    return octet(status+1);
+}
+fn secureRequest(method: Int,url: Int,body: Int,seconds: Int,limit: Int) -> Int {
+    if rt_bytes(url)<=8 || rt_bytes(url)>16384 || !rt_eq(slice(url,8),ptr("https://")) ||
+        rt_bytes(body)>8388608 || seconds<1 || seconds>120 { return fetchError(ptr("invalid HTTPS request")); }
+    let dir=rt_concat(ptr("/tmp/gran-fetch-"),rt_digits(pid()));
+    if sysMkdir(dir,448)!=0 { return fetchError(ptr("cannot create private HTTPS directory")); }
+    let path=rt_concat(dir,ptr("/transport"));
+    let input=rt_concat(dir,ptr("/body"));
+    let target=rt_concat(dir,ptr("/url"));
+    let output=rt_concat(dir,ptr("/response"));
+    let code=transportImage();
+    var result=fetchError(ptr("HTTPS request failed, check certificates, CA and CRL bundles and executable /tmp"));
+    if write(path,code,1) && write(input,body,1) && write(target,url,1) {
+        let status=transfer(dir,method,seconds,limit);
+        if status==0 {
+            result=rt_dictionary();
+            let data=read(result,output,0,false,limit+3);
+            if rt_bytes(data)>=3 {
+                rt_put(result,ptr("status"),slice(data,3));
+                rt_put(result,ptr("body"),slice(data+3,rt_bytes(data)-3));
+            } else if !rt_hasKey(result,ptr("error")) { result=fetchError(ptr("invalid HTTPS response")); }
+        } else if status==2 { result=fetchError(ptr("oversized HTTPS response")); }
+    }
+    sysUnlink(output);
+    sysUnlink(target);
+    sysUnlink(input);
+    sysUnlink(path);
+    sysRmdir(dir);
+    return result;
+}
+fn rt_hostFetch(url: Int) -> Int { return secureRequest(ptr("GET"),url,ptr(""),15,1048576); }
+
+fn transportImage() -> Int {
+    // The ELF writer reserves a 56-byte PT_INTERP field immediately
+    // after the program headers. Select musl on musl-only systems, even
+    // when the compiler or HTTPS application came from a glibc host.
+    let code=slice(transportAddress(),transportSize());
+    let musl=ptr("/lib/ld-musl-x86_64.so.1");
+    if rt_eq(rt_hostKind(ptr("/lib64/ld-linux-x86-64.so.2")),ptr("")) && !rt_eq(rt_hostKind(musl),ptr("")) {
+        clear(code+456,56);
+        copy(code+456,musl,rt_bytes(musl));
+        // On musl libc and the interpreter are the same library.
+        let name=ptr("libc.so.6");
+        var i=512;
+        while i+10<=rt_bytes(code) {
+            if octet(code+i)==108 && octet(code+i+9)==0 && rt_eq(code+i,name) {
+                storeByte(code+i+7,0);
+                return code;
+            }
+            i+=1;
+        }
+        rt_fail(ptr("missing resolver import"));
+    }
+    return code;
+}

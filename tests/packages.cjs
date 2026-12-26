@@ -5,17 +5,23 @@ const {once}=require("node:events"),https=require("node:https");
 const {createHash}=require("node:crypto");
 const temp=fs.mkdtempSync(path.join(require("node:os").tmpdir(),"gran packages "));
 const cli=path.resolve(__dirname,"../selfhost/cli.cjs");
-const run=async(...args)=>(await require("node:util").promisify(execFile)(process.execPath,[cli,...args],{
-    cwd:temp,timeout:30000,env:{...process.env,NODE_EXTRA_CA_CERTS:path.join(temp,"cert.pem")}})).stdout;
+const direct=!!process.env.GRAN_BARE_DRIVER || process.argv.includes("--direct");
+const bin=direct?process.env.GRAN_BARE_DRIVER||path.resolve(__dirname,"../target/portable/gran-x64"):process.execPath;
+const run=async(...args)=>(await require("node:util").promisify(execFile)(bin,direct?args:[cli,...args],{
+    cwd:temp,timeout:30000,env:{...process.env,GRAN_CRL_ORIGINS:undefined,GRAN_CRL_BUNDLE:undefined,GRAN_CA_BUNDLE:undefined,CURL_CA_BUNDLE:path.join(temp,"cert.pem"),NODE_EXTRA_CA_CERTS:path.join(temp,"cert.pem")}})).stdout;
 const source='fn answer()->Int {return 42;}\n';
 const hash=createHash("sha256").update(source).digest("hex");
 let peer;
 async function test() {
-    execFileSync(process.env.OPENSSL||"openssl",["req","-x509","-newkey","rsa:2048","-nodes","-days","1",
-        "-subj","/CN=localhost","-addext","subjectAltName=IP:127.0.0.1","-keyout","key.pem","-out","cert.pem"],
-        {cwd:temp,stdio:"pipe"});
+    require("./tls-fixture.cjs")(temp);
     let requests=0;
     peer=https.createServer({cert:fs.readFileSync(path.join(temp,"cert.pem")),key:fs.readFileSync(path.join(temp,"key.pem"))},(req,res)=>{
+        if(req.url==="/echo" && req.method==="POST") {
+            const chunks=[];
+            req.on("data",b=>chunks.push(b));
+            req.on("end",()=>res.writeHead(201).end(Buffer.concat(chunks)));
+            return;
+        }
         requests++;
         if (req.url==="/redirect") return res.writeHead(302,{Location:"/source"}).end();
         if (req.url==="/large") return res.end("x".repeat(1048577));
@@ -55,6 +61,19 @@ async function test() {
     fs.unlinkSync(packages);
     assert.deepEqual(fs.readdirSync(other),[]);
     assert.equal(requests,0);
+    if(process.env.GRAN_BARE_DRIVER) {
+        // The fixture CA is absent from the system store. Rejection must
+        // happen before any HTTP request reaches the peer.
+        const env={...process.env,PATH:path.join(temp,"empty")};
+        delete env.GRAN_CA_BUNDLE;
+        delete env.CURL_CA_BUNDLE;
+        delete env.SSL_CERT_FILE;
+        await assert.rejects(require("node:util").promisify(execFile)(bin,["fetch","app"],{cwd:temp,env,timeout:30000}),/HTTPS/);
+        assert.equal(requests,0);
+        fs.writeFileSync(path.join(temp,"echo.gran"),'fn main(){match http::post("'+origin+
+            '/echo","tea 🍵"){ Ok(r)=>{print(http::status(r));print(http::body(r));},Err(e)=>{fail(e);} }}');
+        assert.equal((await run("run","echo.gran")).trim(),"201\ntea 🍵");
+    }
     manifest({sha256:"0".repeat(64)});
     await assert.rejects(run("fetch","app"),/checksum mismatch/);
     manifest({url:origin+"/redirect"});

@@ -134,10 +134,10 @@ async function tasks(app,[bin,...args],db) {
 }
 
 async function main() {
-    for (const mode of process.argv.includes("--direct") ? [ext?"windows-x64":"linux-x64"] : process.argv.includes("--js-only") ? ["js"] : ["js","native"]) {
+    for (const mode of (process.env.GRAN_BARE_DRIVER || process.argv.includes("--direct")) ? [ext?"windows-x64":"linux-x64"] : process.argv.includes("--js-only") ? ["js"] : ["js","native"]) {
         const js=mode==="js";
         const [driver,...prefix]=js ? [process.execPath,join(root,"target/portable/gran.cjs")] :
-            [join(root,(mode.endsWith("-x64")?"target/portable/gran-x64":"target/portable/gran")+ext)];
+            [process.env.GRAN_BARE_DRIVER || join(root,(mode.endsWith("-x64")?"target/portable/gran-x64":"target/portable/gran")+ext)];
         const compile=(...args)=>execFileSync(driver,[...prefix,...args],{...opts,timeout:60000,stdio:"pipe"});
         for (const name of ["network","streams","sqlite","server"]) {
             const file=join(dir,name+".gran");
@@ -150,7 +150,31 @@ async function main() {
             return js ? [process.execPath,out] : [out];
         }
         await fixture(build("tests/services"));
-        await tasks(build("examples/portable_tasks"),build("examples/portable_parallel"),mode+".sqlite3");
+        const parallel=build("examples/portable_parallel");
+        await tasks(build("examples/portable_tasks"),parallel,mode+".sqlite3");
+        if(js || process.env.GRAN_BARE_DRIVER) {
+            const flags=js?["--js"]:["--standalone"];
+            function sqlBuild(src,name) {
+                const out=join(dir,name+(js?".cjs":ext));
+                compile("build",...flags,src,"-o",out);
+                return js?[process.execPath,out]:[out];
+            }
+            const [bin,...args]=sqlBuild(join(root,"tests/sql.gran"),"sql");
+            assert.equal((await run(bin,args,{...opts,timeout:30000})).stdout.trim(),"SQL passed");
+            // Exercise exactly the same API routes against both storage modules.
+            const native=join(dir,"tasks-gran.gran");
+            const {standaloneTasks}=await import("../scripts/kit-files.mjs");
+            fs.writeFileSync(native,standaloneTasks());
+            await tasks(sqlBuild(native,"gran-api"),parallel,mode+".gsql");
+            const [ledger,...prefix]=sqlBuild(join(root,"examples/portable_ledger.gran"),"ledger");
+            await run(ledger,[...prefix,"ledger.gsql","Coffee","25"],opts);
+            const result=await run(ledger,[...prefix,"ledger.gsql","Tea","-2"],opts);
+            assert.equal(result.stdout.trim().replaceAll("\r",""),"Tea -2\nCoffee 25");
+            const [orders,...flags2]=sqlBuild(join(root,"examples/portable_orders.gran"),"orders");
+            for(let i=0;i<2;i++)
+                assert.equal((await run(orders,flags2,opts)).stdout.trim(),"Mira ordered Espresso");
+            console.log(mode,"GRAN SQL transactions, restart and REST compatibility passed");
+        }
         console.log(mode,"streams, SQLite, concurrent HTTP and persistent tasks API passed");
     }
 }

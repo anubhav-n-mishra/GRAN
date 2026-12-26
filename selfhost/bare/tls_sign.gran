@@ -1,0 +1,82 @@
+// PKCS#8 PrivateKeyInfo with a two-prime RSAPrivateKey payload.
+fn signKey(der: Int) -> Int {
+    let input=cursor(der);
+    let info=cursor(derValue(input,48));
+    if left(input)!=0 || !sameBytes(positive(info),be(0,1)) ||
+        !sameBytes(derValue(info,48),hexBytes(ptr("06092a864886f70d0101010500"))) { return 0; }
+    let octets=cursor(derValue(info,4));
+    let fields=cursor(derValue(octets,48));
+    if left(info)!=0 || left(octets)!=0 || !sameBytes(positive(fields),be(0,1)) { return 0; }
+    let n=positive(fields); let e=positive(fields); let d=positive(fields);
+    let p=positive(fields); let q=positive(fields);
+    let dp=positive(fields); let dq=positive(fields); let inv=positive(fields);
+    let half=rt_bytes(n)/2;
+    if left(fields)!=0 || !rsaWidth(n) || rt_bytes(p)!=half || rt_bytes(q)!=half ||
+        octet(p)<128 || octet(q)<128 || octet(p+half-1)%2==0 || octet(q+half-1)%2==0 ||
+        rt_bytes(dp)>half || rt_bytes(dq)>half || rt_bytes(inv)>half || rt_bytes(d)>half*2 { return 0; }
+    clear(d,rt_bytes(d));
+    let pk=rt_record(ptr("rrrrrrr"));
+    store(pk+8,n); store(pk+16,e); store(pk+24,p); store(pk+32,q);
+    store(pk+40,dp); store(pk+48,dq); store(pk+56,inv);
+    return pk;
+}
+fn releaseKey(pk: Int) {
+    var i=24;
+    while i<=56 { let b=load(pk+i); clear(b,rt_bytes(b)); i+=8; }
+}
+fn wideProduct(x: Int,y: Int) -> Int {
+    let n=rt_bytes(x); let m=rt_bytes(y);
+    let out=text(n+m);
+    var i=0;
+    while i<n {
+        var carry=0; var j=0;
+        while j<m {
+            carry=macWord(out+i+j,load(x+i),load(y+j),carry);
+            j+=8;
+        }
+        store(out+i+m,carry);
+        i+=8;
+    }
+    return out;
+}
+// Blind each CRT exponent by an independent random multiple of prime-1.
+fn privatePower(f: Int,encoded: Int,power: Int,random: Int) -> Int {
+    let n=load(f);
+    let low=reversed(slice(encoded+n,n),n);
+    let high=reversed(slice(encoded,n),n);
+    reduceOnce(f,low,low,0); reduceOnce(f,high,high,0);
+    let base=toMont(f,sumMod(f,low,toMont(f,high)));
+    let minus=text(n);
+    subLimbs(minus,load(f+8),load(f+48),n);
+    let blind=wideProduct(minus,random);
+    let exp=reversed(power,n+16);
+    addLimbs(blind,blind,exp,n+16);
+    let big=reversed(blind,n+16);
+    let result=fromMont(f,expMod(f,base,big,true));
+    clear(blind,n+16); clear(exp,n+16); clear(big,n+16); clear(minus,n);
+    return result;
+}
+fn signDigest(pk: Int,digest: Int) -> Int {
+    let salt=tlsRandom(); let random=tlsRandom();
+    if salt==0 || random==0 { return 0; }
+    let size=rt_bytes(load(pk+8));
+    let n=size/2;
+    let encoded=pssEncode(digest,salt,size);
+    let p=modulus(load(pk+24)); let q=modulus(load(pk+32));
+    let a=privatePower(p,encoded,load(pk+40),slice(random,16));
+    let b=privatePower(q,encoded,load(pk+48),slice(random+16,16));
+    let reduced=text(n);
+    reduceOnce(p,reduced,b,0);
+    let delta=diffMod(p,a,reduced);
+    let h=product(p,toMont(p,delta),reversed(load(pk+56),n));
+    let full=wideProduct(load(q+8),h);
+    let padded=text(size);
+    copy(padded,b,n);
+    addLimbs(full,full,padded,size);
+    let signature=reversed(full,size);
+    clear(random,32); clear(a,n); clear(b,n); clear(h,n); clear(delta,n); clear(padded,size);
+    // Never release a CRT result without verifying the public operation.
+    let check=rsaPublic(load(pk+8),load(pk+16),signature);
+    if check==0 || !sameBytes(check,encoded) { return 0; }
+    return signature;
+}

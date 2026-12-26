@@ -1,0 +1,301 @@
+// HTTP and WebSocket peers are multiplexed by rt_hostPoll.
+fn lowerHeader(value: Int) -> Int {
+    let n=rt_bytes(value);
+    let out=text(n);
+    var i=0;
+    while i<n {
+        var b=octet(value+i);
+        if b>=65 && b<=90 { b+=32; }
+        storeByte(out+i,b);
+        i+=1;
+    }
+    return out;
+}
+fn upgradeToken(value: Int) -> Bool {
+    let s=lowerHeader(value);
+    let n=rt_bytes(s);
+    var i=0;
+    while i<n {
+        while i<n && octet(s+i)==32 { i+=1; }
+        let start=i;
+        while i<n && octet(s+i)!=44 { i+=1; }
+        var end=i;
+        while end>start && octet(s+end-1)==32 { end-=1; }
+        if rt_eq(slice(s+start,end-start),ptr("upgrade")) { return true; }
+        i+=1;
+    }
+    return false;
+}
+fn alphabet() -> Int { return ptr("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"); }
+fn validKey(key: Int) -> Bool {
+    if rt_bytes(key)!=24 || octet(key+22)!=61 || octet(key+23)!=61 { return false; }
+    var i=0;
+    while i<22 {
+        var k=0;
+        while k<64 && octet(alphabet()+k)!=octet(key+i) { k+=1; }
+        if k==64 || (i==21 && k%16!=0) { return false; }
+        i+=1;
+    }
+    return true;
+}
+fn handshake(key: Int) -> Int {
+    let hash=alloc(21,0);
+    if !handshakeHash(rt_concat(key,ptr("258EAFA5-E914-47DA-95CA-C5AB0DC85B11")),hash) { return 0; }
+    let out=text(28);
+    var i=0;
+    while i<21 {
+        let v=octet(hash+i)*65536+octet(hash+i+1)*256+octet(hash+i+2);
+        let pos=out+i/3*4;
+        storeByte(pos,octet(alphabet()+v/262144));
+        storeByte(pos+1,octet(alphabet()+v/4096%64));
+        storeByte(pos+2,octet(alphabet()+v/64%64));
+        storeByte(pos+3,octet(alphabet()+v%64));
+        i+=3;
+    }
+    storeByte(out+27,61);
+    return rt_concat(rt_concat(ptr("HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: "),out),ptr("\r\n\r\n"));
+}
+fn event(c: Int,kind: Int,data: Int) -> Int {
+    let t=rt_dictionary();
+    rt_put(t,ptr("id"),rt_digits(load(c+8)));
+    rt_put(t,ptr("event"),kind);
+    rt_put(t,ptr("body"),data);
+    rt_put(t,ptr("path"),rt_lookup(load(c+48),ptr("path")));
+    return t;
+}
+fn sendFrame(c: Int,op: Int,data: Int) -> Bool {
+    let n=rt_bytes(data);
+    var size=2;
+    if n>65535 { size=10; } else if n>125 { size=4; }
+    let header=text(size);
+    storeByte(header,128+op);
+    if size==2 { storeByte(header+1,n); }
+    else {
+        if size==10 { storeByte(header+1,127); } else { storeByte(header+1,126); }
+        var v=n;
+        var pos=size;
+        while pos>2 { pos-=1; storeByte(header+pos,v%256); v=v/256; }
+    }
+    return enqueue(c,rt_concat(header,data),false);
+}
+fn endSocket(c: Int,code: Int) -> Int {
+    if code>0 {
+        let payload=text(2);
+        storeByte(payload,code/256);
+        storeByte(payload+1,code%256);
+        sendFrame(c,8,payload);
+    }
+    let result=event(c,ptr("close"),ptr(""));
+    if load(c+120)!=0 { store(c+24,7); }
+    else { detach(c); }
+    return result;
+}
+fn consume(packet: Int,n: Int) {
+    let left=load(packet+32)-n;
+    let p=load(packet+24);
+    copy(p,p+n,left);
+    store(packet+32,left);
+    store(p-8,left);
+}
+fn wsFrame(c: Int) -> Int {
+    let packet=load(c+40);
+    let p=load(packet+24);
+    let n=load(packet+32);
+    if n<2 { return 0; }
+    let op=octet(p)%128;
+    let final=octet(p)>=128;
+    if op>10 || (op>2 && op<8) || octet(p+1)<128 { return endSocket(c,1002); }
+    var size=octet(p+1)%128;
+    if op>=8 && (!final || size>125) { return endSocket(c,1002); }
+    var i=2;
+    if size>=126 {
+        var end=4;
+        if size==127 { end=10; }
+        if n<end { return 0; }
+        size=0;
+        while i<end {
+            size=size*256+octet(p+i);
+            if size>1048576 { return endSocket(c,1009); }
+            i+=1;
+        }
+        if size<126 || (end==10 && size<65536) { return endSocket(c,1002); }
+    }
+    if n<i+4+size { return 0; }
+    let data=text(size);
+    var j=0;
+    while j<size {
+        storeByte(data+j,xorByte(octet(p+i+j%4),octet(p+i+4+j)));
+        j+=1;
+    }
+    consume(packet,i+4+size);
+    if op==8 {
+        if size==1 { return endSocket(c,1002); }
+        if size>1 {
+            let code=octet(data)*256+octet(data+1);
+            if code<1000 || code==1004 || code==1005 || code==1006 || (code>1014 && code<3000) || code>=5000 { return endSocket(c,1002); }
+            if !valid(slice(data+2,size-2)) { return endSocket(c,1007); }
+        }
+        sendFrame(c,8,data);
+        return endSocket(c,0);
+    }
+    if op==9 || op==10 {
+        if op==9 && !sendFrame(c,10,data) { return endSocket(c,0); }
+        return 0;
+    }
+    if op==2 { return endSocket(c,1003); }
+    if (op==0)!=(load(c+88)!=0) { return endSocket(c,1002); }
+    let body=load(c+56);
+    if load(body+32)+size>1048576 { return endSocket(c,1009); }
+    rt_pushText(body,data);
+    if !final { store(c+88,1); return 0; }
+    let result=rt_finish(body);
+    store(c+56,rt_dictionary());
+    store(c+88,0);
+    if !valid(result) { return endSocket(c,1007); }
+    return event(c,ptr("text"),result);
+}
+fn rejectPeer(c: Int,tooBig: Bool) -> Int {
+    var status=ptr("400 Bad Request");
+    if tooBig { status=ptr("413 Content Too Large"); }
+    if !enqueue(c,payload(rt_concat(ptr("HTTP/1.1 "),status),ptr("")),true) { detach(c); }
+    return 0;
+}
+fn pollRequest(c: Int) -> Int {
+    if now()>load(c+32) || pull(c)<0 || load(c+96)!=0 { detach(c); return 0; }
+    let ready=parseHead(c,false);
+    if ready<0 { return rejectPeer(c,false); }
+    if ready==0 { return 0; }
+    let want=load(c+72);
+    if want>65536 { return rejectPeer(c,true); }
+    let packet=load(c+40);
+    let start=load(c+80);
+    let n=load(packet+32)-start;
+    if n<want { return 0; }
+    let req=load(c+48);
+    if rt_hasKey(req,ptr("upgrade")) {
+        if want!=0 || !rt_eq(rt_lookup(req,ptr("method")),ptr("GET")) ||
+            !rt_eq(lowerHeader(rt_lookup(req,ptr("upgrade"))),ptr("websocket")) ||
+            !upgradeToken(rt_lookup(req,ptr("connection"))) ||
+            !rt_eq(rt_lookup(req,ptr("sec-websocket-version")),ptr("13")) ||
+            !validKey(rt_lookup(req,ptr("sec-websocket-key"))) { return rejectPeer(c,false); }
+        rt_put(req,ptr("event"),ptr("upgrade"));
+    } else if n!=want { return rejectPeer(c,false); }
+    let body=slice(load(packet+24)+start,want);
+    if !valid(body) { return rejectPeer(c,false); }
+    consume(packet,start+want);
+    store(c+24,2);
+    store(c+32,now()+30000);
+    rt_put(req,ptr("id"),rt_digits(load(c+8)));
+    rt_put(req,ptr("body"),body);
+    rt_put(req,ptr("tls-version"),secureVersion(c));
+    return req;
+}
+fn rt_hostStop() {
+    let table=slots();
+    var i=0;
+    while i<64 {
+        let c=load(table+i*8);
+        if c!=0 && (load(c+24)<5 || load(c+24)==7 || load(c+24)==10) { detach(c); }
+        i+=1;
+    }
+    secureStop();
+    if load(state()+216)!=0 { disconnect(load(state()+216)-1); store(state()+216,0); }
+}
+fn rt_hostPoll(ms: Int) -> Int {
+    let listener=load(state()+216)-1;
+    if ms<0 || ms>60000 || listener<0 { return problem(ptr("invalid poll")); }
+    let deadline=now()+ms;
+    let table=slots();
+    while true {
+        progressIO();
+        if socketReady(listener,false,0) {
+            let fd=acceptPeer(listener);
+            if fd>=0 {
+                if nonblocking(fd) {
+                    let peer=attach(fd,1,now()+5000);
+                    if peer!=0 && !secureAccept(peer) { detach(peer); }
+                } else { disconnect(fd); }
+            }
+        }
+        var i=0;
+        while i<64 {
+            let index=(load(state()+224)+i)%64;
+            let c=load(table+index*8);
+            if c!=0 {
+                let mode=load(c+24);
+                var answer=0;
+                if mode==10 { secureHandshake(c); }
+                else if mode==1 { answer=pollRequest(c); }
+                else if mode==4 {
+                    // Consume coalesced frames before adding another packet.
+                    let before=load(load(c+40)+32);
+                    answer=wsFrame(c);
+                    if answer==0 && before==load(load(c+40)+32) {
+                        if pull(c)<0 || load(c+96)!=0 { answer=endSocket(c,0); }
+                        else { answer=wsFrame(c); }
+                    }
+                } else if mode<4 && now()>load(c+32) { detach(c); }
+                if answer!=0 { store(state()+224,(index+1)%64); return answer; }
+            }
+            i+=1;
+        }
+        if now()>=deadline { return rt_dictionary(); }
+        rt_hostSleep(1);
+    }
+    return rt_dictionary();
+}
+fn responseHead(status: Int,mime: Int) -> Int {
+    return rt_concat(rt_concat(ptr("HTTP/1.1 "),rt_digits(status)),rt_concat(ptr(" Response\r\nContent-Type: "),mime));
+}
+fn rt_hostReply(id: Int,status: Int,mime: Int,body: Int) -> Int {
+    let c=connection(id);
+    if c==0 || load(c+24)!=2 { return ptr("missing request"); }
+    if status<200 || status>599 || !clean(mime) { return ptr("invalid HTTP response"); }
+    if !enqueue(c,payload(responseHead(status,mime),body),true) { detach(c); return ptr("HTTP write failed"); }
+    return ptr("");
+}
+fn hexCount(n: Int) -> Int {
+    var v=n;
+    var out=ptr("");
+    while v>0 {
+        out=rt_concat(slice(ptr("0123456789abcdef")+v%16,1),out);
+        v=v/16;
+    }
+    return out;
+}
+fn rt_hostChannel(op: Int,id: Int,status: Int,data: Int) -> Int {
+    let c=connection(id);
+    if c==0 { return ptr("missing request"); }
+    let mode=load(c+24);
+    var wire=ptr("");
+    var done=false;
+    if mode==2 && rt_eq(op,ptr("accept")) {
+        let key=rt_lookup(load(c+48),ptr("sec-websocket-key"));
+        if !rt_eq(rt_lookup(load(c+48),ptr("event")),ptr("upgrade")) || !validKey(key) { return ptr("invalid WebSocket upgrade"); }
+        wire=handshake(key);
+        if wire==0 { return ptr("WebSocket handshake failed"); }
+        store(c+24,4);
+    } else if mode==4 && rt_eq(op,ptr("send")) {
+        if rt_bytes(data)>1048576 { return ptr("WebSocket message too large"); }
+        if sendFrame(c,1,data) { return ptr(""); }
+        detach(c);
+        return ptr("WebSocket write failed");
+    } else if mode==4 && rt_eq(op,ptr("close")) {
+        endSocket(c,1000);
+        return ptr("");
+    } else if mode==2 && rt_eq(op,ptr("begin")) {
+        if status<200 || status>599 || status==204 || status==304 || !clean(data) { return ptr("invalid stream headers"); }
+        wire=rt_concat(responseHead(status,data),ptr("\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n"));
+        store(c+24,3);
+    } else if mode==3 && rt_eq(op,ptr("chunk")) {
+        if rt_bytes(data)==0 { return ptr(""); }
+        wire=rt_concat(rt_concat(hexCount(rt_bytes(data)),ptr("\r\n")),rt_concat(data,ptr("\r\n")));
+    } else if mode==3 && rt_eq(op,ptr("end")) {
+        wire=ptr("0\r\n\r\n");
+        done=true;
+    } else { return ptr("invalid channel operation"); }
+    let ok=enqueue(c,wire,done);
+    if !ok { detach(c); } else if !done { store(c+32,now()+30000); }
+    if !ok { return ptr("channel write failed"); }
+    return ptr("");
+}

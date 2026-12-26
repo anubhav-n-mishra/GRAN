@@ -1,0 +1,118 @@
+// Little-endian 64-bit limbs. A modulus descriptor owns its temporary
+// buffers. Inputs and outputs at protocol boundaries are big-endian.
+fn reversed(data: Int,n: Int) -> Int {
+    let dest=text(n);
+    var i=0;
+    while i<n && i<rt_bytes(data) {
+        storeByte(dest+i,octet(data+rt_bytes(data)-1-i)); i+=1;
+    }
+    return dest;
+}
+fn addLimbs(out: Int,a: Int,b: Int,n: Int) -> Int {
+    var carry=0; var j=0;
+    while j<n { carry=adcWord(out+j,load(a+j),load(b+j),carry); j+=8; }
+    return carry;
+}
+fn subLimbs(out: Int,a: Int,b: Int,n: Int) -> Int {
+    var borrow=0; var j=0;
+    while j<n { borrow=sbbWord(out+j,load(a+j),load(b+j),borrow); j+=8; }
+    return borrow;
+}
+fn pick(out: Int,a: Int,b: Int,bit: Int,n: Int) {
+    let mask=wordSub(0,bit);
+    var i=0;
+    while i<n {
+        store(out+i,choose(mask,load(a+i),load(b+i))); i+=8;
+    }
+}
+fn zeroBit(a: Int,n: Int) -> Int {
+    var x=0; var i=0;
+    while i<n { x=wordOr(x,load(a+i)); i+=8; }
+    return xorByte(1,shiftR(wordOr(x,wordSub(0,x)),63));
+}
+fn reduceOnce(f: Int,out: Int,source: Int,high: Int) {
+    let n=load(f);
+    let tmp=load(f+40)+n+16;
+    let borrow=subLimbs(tmp,source,load(f+8),n);
+    pick(out,tmp,source,wordOr(high,1-borrow),n);
+}
+fn modulus(bytes: Int) -> Int {
+    let n=rt_bytes(bytes);
+    let m=reversed(bytes,n);
+    let r=text(n); let squared=text(n);
+    let word=load(m);
+    var inv=1; var i=0;
+    while i<6 { inv=wordMul(inv,wordSub(2,wordMul(word,inv))); i+=1; }
+    let f=vec(n,m,wordSub(0,inv),r,squared,alloc(2*n+16,0));
+    let one=text(n); storeByte(one,1); store(f+48,one);
+    storeByte(squared,1);
+    i=0;
+    while i<16*n {
+        let carry=addLimbs(squared,squared,squared,n);
+        reduceOnce(f,squared,squared,carry);
+        i+=1;
+        if i==8*n { copy(r,squared,n); }
+    }
+    return f;
+}
+// Coarsely integrated operand scanning. Each pass cancels the low
+// word before the exact radix division. No input-dependent carry loops.
+fn montInto(f: Int,out: Int,a: Int,b: Int) {
+    let n=load(f); let m=load(f+8); let t=load(f+40);
+    clear(t,n+8);
+    var i=0;
+    while i<n {
+        let x=load(a+i);
+        var carry=0; var j=0;
+        while j<n { carry=macWord(t+j,x,load(b+j),carry); j+=8; }
+        let hi=adcWord(t+n,load(t+n),carry,0);
+        let y=wordMul(load(t),load(f+16));
+        j=0; carry=0;
+        while j<n { carry=macWord(t+j,y,load(m+j),carry); j+=8; }
+        let top=adcWord(t+n,load(t+n),carry,0);
+        copy(t,t+8,n);
+        store(t+n,hi+top);
+        i+=8;
+    }
+    reduceOnce(f,out,t,load(t+n));
+}
+fn product(f: Int,a: Int,b: Int) -> Int {
+    let out=text(load(f)); montInto(f,out,a,b); return out;
+}
+fn sumMod(f: Int,a: Int,b: Int) -> Int {
+    let n=load(f); let out=text(n);
+    let carry=addLimbs(out,a,b,n);
+    reduceOnce(f,out,out,carry); return out;
+}
+fn diffMod(f: Int,a: Int,b: Int) -> Int {
+    let n=load(f); let out=text(n); let temp=load(f+40);
+    let borrow=subLimbs(out,a,b,n);
+    addLimbs(temp,out,load(f+8),n);
+    pick(out,temp,out,borrow,n); return out;
+}
+fn toMont(f: Int,x: Int) -> Int { return product(f,x,load(f+32)); }
+fn fromMont(f: Int,x: Int) -> Int { return product(f,x,load(f+48)); }
+fn inRange(f: Int,a: Int) -> Bool {
+    return subLimbs(load(f+40),a,load(f+8),load(f))==1;
+}
+fn expMod(f: Int,base: Int,exponent: Int,secret: Bool) -> Int {
+    let n=load(f); let acc=slice(load(f+24),n); let tmp=text(n);
+    var i=0;
+    while i<8*rt_bytes(exponent) {
+        let bit=wordAnd(shiftR(octet(exponent+i/8),7-i%8),1);
+        montInto(f,acc,acc,acc);
+        if secret {
+            montInto(f,tmp,acc,base);
+            pick(acc,tmp,acc,bit,n);
+        } else if bit==1 { montInto(f,acc,acc,base); }
+        i+=1;
+    }
+    clear(tmp,n);
+    return acc;
+}
+fn inversePrime(f: Int,x: Int) -> Int {
+    let power=reversed(load(f+8),load(f));
+    let end=power+load(f)-1;
+    storeByte(end,octet(end)-2);
+    return expMod(f,x,power,false);
+}

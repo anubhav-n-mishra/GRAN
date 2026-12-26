@@ -1,0 +1,11 @@
+// Use a trusted HTTPS URL. The full compiler profile supplies TLS.
+async fn fetch(url: Str) -> Result<Bool,String> {
+    if !strings::matches(url,0,"https://") { return Err("expected an https:// URL"); }
+    let response=await async_io::get(url)?;
+    print(digits(http::status(response)));
+    print(http::body(response));
+    return Ok(true);
+}
+async fn main() {
+    match await fetch(argument(1)) { Ok(ok)=>{},Err(e)=>{fail(e);} }
+}

@@ -14,14 +14,22 @@ const opts={cwd,windowsHide:true,env:{...process.env,GRAN_HOME:root,NO_PROXY:hos
 const ext=process.platform==="win32" ? ".exe" : "";
 const browserOnly=process.argv.includes("--browser");
 
-async function fixture([bin,...args]) {
-    for (const [arg,reason] of [["invalid-delay",/task delay/],["full-queue",/too many active tasks/]]) {
+async function fixture([bin,...args],tls=false) {
+    if (!tls) for (const [arg,reason] of [["invalid-delay",/task delay/],["full-queue",/too many active tasks/]]) {
         await assert.rejects(run(bin,[...args,arg],{...opts,timeout:10000}),reason);
     }
     let stream,left,right;
     const bytes=Buffer.alloc(1048589);
     for (let i=0;i<bytes.length;i++) bytes[i]=i%251;
-    const peer=http.createServer((req,res)=>{
+    const env={...opts.env};
+    delete env.GRAN_CRL_ORIGINS; delete env.GRAN_CRL_BUNDLE;
+    let peer;
+    if (tls) {
+        require("./tls-fixture.cjs")(cwd);
+        env.GRAN_CA_BUNDLE=join(cwd,"cert.pem");
+        peer=require("node:https").createServer({cert:fs.readFileSync(env.GRAN_CA_BUNDLE),key:fs.readFileSync(join(cwd,"key.pem"))});
+    } else peer=http.createServer();
+    peer.on("request",(req,res)=>{
         if (req.url==="/download") {
             stream=res;
             res.write(Buffer.from([255]));
@@ -39,8 +47,8 @@ async function fixture([bin,...args]) {
     peer.listen(0,host);
     await once(peer,"listening");
     try {
-        const url="http://"+host+":"+peer.address().port;
-        const {stdout}=await run(bin,[...args,url],{...opts,timeout:25000});
+        const url=(tls?"https://":"http://")+host+":"+peer.address().port;
+        const {stdout}=await run(bin,[...args,url],{...opts,env,timeout:25000});
         assert.deepEqual(stdout.trim().split(/\r?\n/),["scheduler passed","transfers passed"]);
     } finally { peer.close(); peer.closeAllConnections(); }
 }
@@ -106,6 +114,18 @@ async function frames(url) {
     } finally { sock.destroy(); }
 }
 
+async function badHandshake(url) {
+    const sock=net.connect(Number(new URL(url).port),host);
+    sock.setTimeout(5000,()=>sock.destroy(Error("upgrade timeout")));
+    try {
+        await once(sock,"connect");
+        sock.write("GET /echo HTTP/1.1\r\nHost: localhost\r\nConnection: Upgrade\r\n"+
+            "Upgrade: websocket\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: invalid\r\n\r\n");
+        const [response]=await once(sock,"data");
+        assert.match(response.toString(),/^HTTP\/1\.1 400 /);
+    } finally { sock.destroy(); }
+}
+
 async function exercise(url) {
     const signal=AbortSignal.timeout(10000);
     const stream=await fetch(url+"/events",{signal});
@@ -131,6 +151,7 @@ async function exercise(url) {
         assert.equal((await closed)[0].code,1000);
     } finally { socket.close(); }
     await frames(url);
+    if(process.env.GRAN_BARE_DRIVER) await badHandshake(url);
     for (;;) {
         const {done,value}=await reader.read();
         if (done) break;
@@ -153,11 +174,11 @@ async function browser(url) {
 }
 
 async function main() {
-    const modes=process.argv.includes("--direct") ? [ext?"windows-x64":"linux-x64"] : process.argv.includes("--js-only") ? ["js"] : ["js","native"];
+    const modes=(process.env.GRAN_BARE_DRIVER || process.argv.includes("--direct")) ? [ext?"windows-x64":"linux-x64"] : process.argv.includes("--js-only") ? ["js"] : ["js","native"];
     for (const mode of modes) {
         const js=mode==="js";
         const [driver,...prefix]=js ? [process.execPath,join(root,"target/portable/gran.cjs")] :
-            [join(root,(mode.endsWith("-x64")?"target/portable/gran-x64":"target/portable/gran")+ext)];
+            [process.env.GRAN_BARE_DRIVER || join(root,(mode.endsWith("-x64")?"target/portable/gran-x64":"target/portable/gran")+ext)];
         const compile=(...args)=>execFileSync(driver,[...prefix,...args],{...opts,timeout:60000,stdio:"pipe"});
         function build(file) {
             const out=join(cwd,file.split("/").pop()+(js?".cjs":ext));
@@ -185,7 +206,9 @@ async function main() {
             fs.writeFileSync(test,src);
             assert.throws(()=>compile("check",...flags,test),pattern);
         }
-        await fixture(build("tests/async"));
+        const client=build("tests/async");
+        await fixture(client);
+        if (process.env.GRAN_BARE_DRIVER) await fixture(client,true);
         await live(build("examples/portable_live"),exercise);
         console.log(mode,"scheduler, async HTTP, streaming and WebSocket checks passed");
     }

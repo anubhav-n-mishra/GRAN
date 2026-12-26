@@ -1,0 +1,274 @@
+// One HTTPS identity per listener. PEM input is bounded and remains local.
+fn secureStop() {
+    let cred=load(state()+600);
+    if cred!=0 { releaseKey(load(cred+8)); store(state()+600,0); }
+}
+fn identity(chain: Int,key: Int) -> Int {
+    let r=cursor(chain);
+    let entries=rt_dictionary();
+    var publicKey=0;
+    while left(r)>0 {
+        let cert=pemNext(r,ptr("CERTIFICATE"));
+        if cert!=0 {
+            if publicKey==0 { publicKey=spki(cert); }
+            rt_pushText(entries,wrap(cert,3));
+            rt_pushText(entries,be(0,2));
+        }
+    }
+    if left(r)!=0 || publicKey==0 || rt_bytes(publicKey)==0 { return 0; }
+    let input=cursor(key);
+    let der=pemNext(input,ptr("PRIVATE KEY"));
+    while left(input)>0 && octet(load(input))<=32 { field(input,1); }
+    if der==0 || left(input)!=0 { return 0; }
+    let pk=signKey(der);
+    clear(der,rt_bytes(der));
+    if pk==0 { return 0; }
+    let hash=tlsHash(ptr("GRAN TLS identity check"));
+    let proof=signDigest(pk,hash);
+    if proof==0 || !verifyDigest(publicKey,2052,hash,proof) { releaseKey(pk); return 0; }
+    let cred=rt_record(ptr("rr"));
+    store(cred+8,pk);
+    store(cred+16,msg(11,rt_concat(be(0,1),wrap(rt_finish(entries),3))));
+    return cred;
+}
+fn rt_hostTLSListen(port: Int,cert: Int,key: Int) -> Int {
+    if load(state()+216)!=0 { return problem(ptr("listener already active")); }
+    if rt_bytes(cert)==0 || rt_bytes(key)==0 || lengthZ(cert)!=rt_bytes(cert) || lengthZ(key)!=rt_bytes(key) {
+        return problem(ptr("HTTPS requires certificate and private key paths"));
+    }
+    let status=rt_dictionary();
+    let chain=read(status,cert,0,false,131072);
+    let secret=read(status,key,0,false,16384);
+    let cred=identity(chain,secret);
+    clear(secret,rt_bytes(secret));
+    if cred==0 { return problem(ptr("cannot load PEM certificate chain and matching RSA PKCS#8 private key")); }
+    let bound=rt_hostListen(port);
+    if rt_hasKey(bound,ptr("error")) { releaseKey(load(cred+8)); }
+    else { store(state()+600,cred); }
+    return bound;
+}
+fn secureAccept(c: Int) -> Bool {
+    if load(state()+600)!=0 { store(c+152,tlsSession()); store(c+24,10); }
+    return true;
+}
+// RFC 8446 section 4.1.3, SHA-256 of the ASCII HelloRetryRequest label.
+fn retryRandom() -> Int {
+    return tlsHash(ptr("HelloRetryRequest"));
+}
+fn serverHello(random: Int,id: Int,share: Int) -> Int {
+    let ex=rt_concat(extn(43,be(772,2)),extn(51,share));
+    let head=triple(be(771,2),random,wrap(id,1));
+    return msg(2,triple(head,rt_concat(be(4865,2),be(0,1)),wrap(ex,2)));
+}
+fn startFlight(s: Int,hello: Int) -> Bool {
+    if octet(hello)!=1 || rt_bytes(load(s+64))!=0 { return false; }
+    let r=cursor(slice(hello+4,rt_bytes(hello)-4));
+    if field(r,2)!=771 { return false; }
+    let random=take(r,32);
+    let id=vector(r,1);
+    let suites=vector(r,2);
+    if rt_bytes(id)>32 || field(r,2)!=256 { return false; }
+    let ex=extensionList(r);
+    if ex==0 || !containsCode(unbox(ex,10,2),23) ||
+        !containsCode(unbox(ex,13,2),2052) || rt_hasKey(ex,ptr("42")) { return false; }
+    var negotiated=ptr("");
+    if rt_hasKey(ex,ptr("16")) {
+        let protocols=cursor(unbox(ex,16,2));
+        while left(protocols)>0 {
+            let protocol=vector(protocols,1);
+            if sameBytes(protocol,ptr("http/1.1")) { negotiated=alpn11(); }
+        }
+        if left(protocols)!=0 || rt_bytes(negotiated)==0 { return false; }
+    }
+    if !containsCode(unbox(ex,43,1),772) {
+        if load(s+80)!=0 || load(s+104)!=0 || !containsCode(suites,49199) { return false; }
+        if rt_hasKey(ex,ptr("43")) && !containsCode(unbox(ex,43,1),771) { return false; }
+        if !rt_hasKey(ex,ptr("23")) || rt_bytes(rt_lookup(ex,ptr("23")))!=0 { return false; }
+        if rt_hasKey(ex,ptr("65281")) {
+            if !sameBytes(rt_lookup(ex,ptr("65281")),be(0,1)) { return false; }
+        } else if !containsCode(suites,255) { return false; }
+        store(s+96,random); transcript(s,hello);
+        return server12(s,negotiated);
+    }
+    if !containsCode(suites,4865) { return false; }
+    let encoded=rt_lookup(ex,ptr("51"));
+    if rt_bytes(encoded)<2 || u16(encoded)!=rt_bytes(encoded)-2 { return false; }
+    let shares=cursor(unbox(ex,51,2));
+    var peer=0;
+    while left(shares)>0 {
+        let group=field(shares,2);
+        let point=vector(shares,2);
+        if group==23 {
+            if peer!=0 || rt_bytes(point)!=65 || octet(point)!=4 { return false; }
+            peer=point;
+        }
+    }
+    if left(shares)!=0 { return false; }
+    if load(s+80)==1 {
+        if !sameBytes(id,load(s+88)) || !sameBytes(random,load(s+96)) || peer==0 { return false; }
+    }
+    if peer==0 {
+        // Replace ClientHello1 by the synthetic message_hash (RFC 8446 section 4.4.1).
+        let retry=serverHello(retryRandom(),id,be(23,2));
+        transcript(s,msg(254,tlsHash(hello)));
+        transcript(s,retry);
+        store(s+48,plainRecord(22,retry));
+        store(s+80,1); store(s+88,id); store(s+96,random);
+        return true;
+    }
+    let fresh=tlsRandom();
+    if fresh==0 { return false; }
+    let point=text(65);
+    let ctx=ephemeral(point);
+    if ctx==0 { return false; }
+    let shared=agree(ctx,peer);
+    if shared==0 { return false; }
+    let reply=serverHello(fresh,id,extn(23,point));
+    transcript(s,hello); transcript(s,reply);
+    tlsSchedule(s,shared,true);
+    let cred=load(state()+600);
+    let extensions=msg(8,wrap(negotiated,2));
+    let cert=load(cred+16);
+    transcript(s,extensions); transcript(s,cert);
+    let proof=signDigest(load(cred+8),certDigest(s));
+    if proof==0 { return false; }
+    let signature=msg(15,extn(2052,proof));
+    transcript(s,signature);
+    let finish=finished(s,true);
+    transcript(s,finish);
+    let flight=rt_concat(extensions,triple(cert,signature,finish));
+    let out=rt_dictionary();
+    rt_pushText(out,plainRecord(22,reply));
+    var offset=0;
+    while offset<rt_bytes(flight) {
+        var size=rt_bytes(flight)-offset;
+        if size>16384 { size=16384; }
+        let record=seal(s,22,slice(flight+offset,size));
+        if record==0 { return false; }
+        rt_pushText(out,record);
+        offset+=size;
+    }
+    store(s+48,rt_finish(out)); store(s+80,2);
+    return true;
+}
+fn drainRecord(s: Int,fd: Int) -> Int {
+    let data=load(s+48);
+    let offset=load(s+56);
+    let n=transmit(fd,data+offset,rt_bytes(data)-offset);
+    if n== -11 || n== -4 { return 0; }
+    if n<=0 { return -1; }
+    if offset+n<rt_bytes(data) { store(s+56,offset+n); return 0; }
+    store(s+48,0); store(s+56,0); return 1;
+}
+fn secureHandshake(c: Int) {
+    let s=load(c+152);
+    let fd=load(c+16);
+    if now()>=load(c+32) { detach(c); return; }
+    if load(s+48)!=0 {
+        if drainRecord(s,fd)<0 { detach(c); }
+        return;
+    }
+    if load(s+112)==12 { advance12(c,s,fd); return; }
+    let hello=nextMessage(s,fd);
+    if hello== -11 { return; }
+    if hello==0 { detach(c); return; }
+    if load(s+80)<2 {
+        if !startFlight(s,hello) { detach(c); }
+    } else if rt_bytes(load(s+64))==0 && sameBytes(hello,finished(s,false)) {
+        applicationKeys(s,true); store(c+24,1); store(c+32,now()+5000);
+    } else { detach(c); }
+}
+fn secureRelease(c: Int) {
+    let s=load(c+152);
+    if s!=0 {
+        if load(c+24)!=10 && load(s+48)==0 {
+            let alert=seal(s,21,be(256,2));
+            if alert!=0 { transmit(load(c+16),alert,rt_bytes(alert)); }
+        }
+        tlsForget(s); store(c+152,0);
+    }
+}
+fn secureVersion(c: Int) -> Int {
+    if load(c+152)==0 { return ptr(""); }
+    if load(load(c+152)+112)==12 { return ptr("TLS1.2"); }
+    return ptr("TLS1.3");
+}
+fn peerRead(c: Int,p: Int,n: Int) -> Int {
+    if load(c+152)==0 { return receive(load(c+16),p,n); }
+    return applicationRead(load(c+152),load(c+16),p,n);
+}
+fn peerWrite(c: Int,p: Int,n: Int) -> Int {
+    let s=load(c+152);
+    if s==0 { return transmit(load(c+16),p,n); }
+    if load(s+48)==0 {
+        var size=n;
+        if size>16384 { size=16384; }
+        let out=seal(s,23,slice(p,size));
+        if out==0 { return -1; }
+        store(s+48,out); store(c+160,size);
+    }
+    let rc=drainRecord(s,load(c+16));
+    if rc==0 { return -11; }
+    if rc<0 { return -1; }
+    return load(c+160);
+}
+
+fn server12(s: Int,alpn: Int) -> Bool {
+    let random=tlsRandom();
+    if random==0 { return false; }
+    copy(random+24,downgrade12(),8);
+    store(s+112,12); store(s+120,random);
+    let ex=triple(extn(65281,be(0,1)),extn(23,ptr("")),alpn);
+    let head=triple(be(771,2),random,be(0,1));
+    let reply=msg(2,triple(head,rt_concat(be(49199,2),be(0,1)),wrap(ex,2)));
+    let cred=load(state()+600);
+    let chain=load(cred+16);
+    let entries=cursor(slice(chain+8,rt_bytes(chain)-8));
+    let list=rt_dictionary();
+    while left(entries)>0 {
+        rt_pushText(list,wrap(vector(entries,3),3));
+        if field(entries,2)!=0 { return false; }
+    }
+    let cert=msg(11,wrap(rt_finish(list),3));
+    let point=text(65);
+    let scalar=ephemeral(point);
+    if scalar==0 { return false; }
+    store(s+128,scalar);
+    let params=triple(be(3,1),be(23,2),wrap(point,1));
+    let proof=signDigest(load(cred+8),tlsHash(triple(load(s+96),random,params)));
+    if proof==0 { return false; }
+    let exchange=msg(12,rt_concat(params,extn(2052,proof)));
+    let flight=rt_concat(reply,triple(cert,exchange,msg(14,ptr(""))));
+    transcript(s,flight);
+    let out=rt_dictionary();
+    var i=0;
+    while i<rt_bytes(flight) {
+        var n=rt_bytes(flight)-i;
+        if n>16384 { n=16384; }
+        rt_pushText(out,plainRecord(22,slice(flight+i,n))); i+=n;
+    }
+    store(s+48,rt_finish(out)); store(s+80,4);
+    return true;
+}
+fn advance12(c: Int,s: Int,fd: Int) {
+    if load(s+80)==6 {
+        store(c+24,1); store(c+32,now()+5000); return;
+    }
+    let m=nextMessage(s,fd);
+    if m== -11 { return; }
+    if m==0 || rt_bytes(load(s+64))!=0 { detach(c); return; }
+    if load(s+80)==4 {
+        if octet(m)!=16 || rt_bytes(m)!=70 || octet(m+4)!=65 { detach(c); return; }
+        let shared=agree(load(s+128),slice(m+5,65));
+        store(s+128,0);
+        if shared==0 { detach(c); return; }
+        transcript(s,m); schedule12(s,shared,true);
+        store(s+80,5); return;
+    }
+    if load(s+104)!=1 || !sameBytes(m,finish12(s,false)) { detach(c); return; }
+    transcript(s,m);
+    let finalRecord=seal(s,22,finish12(s,true));
+    if finalRecord==0 { detach(c); return; }
+    store(s+48,rt_concat(plainRecord(20,be(1,1)),finalRecord));
+    done12(s); store(s+80,6);
+}

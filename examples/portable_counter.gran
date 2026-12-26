@@ -1,0 +1,20 @@
+// Run this executable twice in the same directory. A successful run commits
+// one increment. The file is created on first commit.
+fn increment() -> Result<Int,String> {
+    let tx = kv::begin("counter.json")?;
+    let previous = kv::get(tx,"visits")?;
+    var count = 0;
+    match previous {
+        Some(text) => { let parsed = numbers::integer(text)?; count = parsed; },
+        None => { count = 0; }
+    }
+    let saved = kv::set(tx,"visits",digits(count+1))?;
+    let committed = kv::commit(tx)?;
+    return Ok(count+1);
+}
+fn main() {
+    match increment() {
+        Ok(n) => { print(n); },
+        Err(error) => { fail(error); }
+    }
+}
