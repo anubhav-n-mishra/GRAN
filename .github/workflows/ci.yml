@@ -70,7 +70,7 @@ jobs:
           sh target/install-gran.sh
           "$HOME/.local/share/gran/current/kit/gran" --version
           sh target/install-gran.sh --uninstall
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: runner.os == 'Linux'
         with:
           name: testing-linux
@@ -225,7 +225,7 @@ jobs:
           test "$(gran run demo)" = 42
           npm uninstall --global --prefix "$prefix" --offline --ignore-scripts @anubhav-n-mishra/gran
           test ! -e "$prefix/bin/gran"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: testing-terminal
           path: target/*.tgz
@@ -279,7 +279,7 @@ jobs:
       - run: npm ci --ignore-scripts
       - run: npm test
       - run: npx --yes @vscode/vsce@3.9.2 package --no-dependencies --out gran-language.vsix
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: gran-vscode
           path: editors/vscode/gran-language.vsix
