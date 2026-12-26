@@ -1,0 +1,25 @@
+// Build with --embed catalog examples/prices.csv. The CSV stays in the binary.
+fn quote(sku: Str, quantity: Str) -> Result<Str,String> {
+    let units = numbers::integer(quantity)?;
+    if units < 1 || units > 10000 { return Err("quantity must be 1 to 10000"); }
+    let items = csv::parse(assets::catalog())?;
+    var i = 1;
+    while i < csv::rows(items) {
+        if csv::get(items,i,0) == sku {
+            let cents = numbers::integer(csv::get(items,i,2))?;
+            if cents < 0 || cents > 100000000 { return Err("invalid unit price"); }
+            let total = units*cents;
+            let amount = concat(digits(total/100),concat(".",strings::pad_left(digits(total%100),2,"0")));
+            return Ok(concat(csv::get(items,i,1),concat("  $",amount)));
+        }
+        i += 1;
+    }
+    return Err("unknown item");
+}
+fn main() {
+    if hostArgc() != 3 { fail("usage: pricebook ITEM QUANTITY"); }
+    match quote(argument(1),argument(2)) {
+        Ok(text)=>{ print(text); },
+        Err(message)=>{ fail(message); }
+    }
+}

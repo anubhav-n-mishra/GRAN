@@ -1,0 +1,8 @@
+// No TLS imports for ordinary sockets.
+fn secureStop() {}
+fn secureAccept(c: Int) -> Bool { return true; }
+fn secureHandshake(c: Int) { detach(c); }
+fn secureRelease(c: Int) {}
+fn secureVersion(c: Int) -> Int { return ptr(""); }
+fn peerRead(c: Int,p: Int,n: Int) -> Int { return receive(load(c+16),p,n); }
+fn peerWrite(c: Int,p: Int,n: Int) -> Int { return transmit(load(c+16),p,n); }

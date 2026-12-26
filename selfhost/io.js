@@ -67,3 +67,63 @@ function rt_hostHttp(method,url,body,seconds) {
         return result;
     } catch { return error("invalid UTF-8 or NUL in text"); }
 }
+
+function rt_hostKind(file) {
+    const s=fs.lstatSync(file,{throwIfNoEntry:false});
+    return !s ? "" : s.isDirectory() ? "dir" : s.isFile() ? "file" : "other";
+}
+function rt_hostMkdir(dir) { fs.mkdirSync(dir,{mode:0o700}); return ""; }
+function rt_hostEnter(dir) { process.chdir(dir); return ""; }
+function rt_hostReal(dir) { return fs.realpathSync(dir).split(path.sep).join("/"); }
+function rt_hostReadSmall(file) {
+    if (fs.statSync(file).size>1048576) rt_fail("oversized file "+file);
+    return hostText(fs.readFileSync(file));
+}
+function rt_hostReplace(file,text) {
+    const tmp=file+".tmp."+require("node:crypto").randomUUID();
+    fs.writeFileSync(tmp,text,{flag:"wx",mode:0o600});
+    try { fs.renameSync(tmp,file); } finally { fs.rmSync(tmp,{force:true}); }
+    return "";
+}
+function rt_hostSha256(text) {
+    return require("node:crypto").createHash("sha256").update(text).digest("hex");
+}
+
+// The compiler owns test discovery and reporting. This host only executes
+// one generated program and returns its exit status.
+function rt_hostRunTest(code,mode) {
+    const dir=fs.mkdtempSync(path.join(require("node:os").tmpdir(),"gran-case-"));
+    const file=path.join(dir,mode==="--js"?"test.cjs":process.platform==="win32"?"test.exe":"test");
+    try {
+        if (mode==="--js") rt_saveText(file,code);
+        else if (mode==="--native") rt_linkNative(file,code);
+        else rt_fail("unsupported test target");
+        const [cmd,...args]=mode==="--js"?[process.execPath,file]:[file];
+        const result=spawnSync(cmd,args,{stdio:"inherit",timeout:30000,windowsHide:true});
+        if (result.error) throw result.error;
+        return BigInt(result.status??1);
+    } finally { fs.rmSync(dir,{force:true,recursive:true}); }
+}
+// Bridge synchronous GRAN to Node's HTTPS transport. The URL is data, never
+// part of the program. Keep the 1 MiB bound even without Content-Length.
+function rt_hostFetch(url) {
+    async function request() {
+        const response=await fetch(process.argv[1],{redirect:"error",credentials:"omit",signal:AbortSignal.timeout(15000)});
+        if (response.status!==200) throw Error("HTTP "+response.status);
+        let length=0;
+        for await (const chunk of response.body) {
+            length+=chunk.length;
+            if (length>1048576) throw Error("oversized package");
+            process.stdout.write(chunk);
+        }
+    }
+    const result=rt_dictionary();
+    const code="("+request.toString()+")().catch(e=>{console.error(e.message);process.exitCode=1})";
+    const child=spawnSync(process.execPath,["-e",code,"--",url],{timeout:20000,maxBuffer:1048576,windowsHide:true});
+    if (child.error || child.status!==0) rt_put(result,"error",child.stderr?.toString().trim()||"HTTPS transfer failed");
+    else {
+        rt_put(result,"status","200");
+        rt_put(result,"body",hostText(child.stdout));
+    }
+    return result;
+}

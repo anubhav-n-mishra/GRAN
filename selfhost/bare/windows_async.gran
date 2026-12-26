@@ -1,0 +1,21 @@
+fn releaseRemote(c: Int) -> Bool {
+    let job=load(c+144);
+    store(job+152,1);
+    if WaitForSingleObject(load(job+48),0)!=0 {
+        store(c+24,8);
+        store(c+8,0);
+        return false;
+    }
+    disposeWorker(job);
+    return true;
+}
+fn reapRemote() {
+    if load(state()+512)==0 { return; }
+    var i=0;
+    let table=slots();
+    while i<64 {
+        let c=load(table+i*8);
+        if c!=0 && load(c+24)==8 { detach(c); }
+        i+=1;
+    }
+}

@@ -1,0 +1,100 @@
+// Small, single-writer text database. A transaction owns one snapshot.
+// Persist only through commit. A second process must coordinate writes
+// externally because comparing the snapshot and replacing it are separate.
+fn snapshot(path: Str) -> Result<Str,String> {
+    let kind = hostKind(path);
+    if kind == "" { return Ok(""); }
+    if kind != "file" { return Err("expected a regular database file"); }
+    let data = files::read(path)?;
+    if bytes(data) == 0 || bytes(data) > 1048576 { return Err("invalid database size"); }
+    return Ok(data);
+}
+fn begin(path: Str) -> Result<Table,String> {
+    if path == "" { return Err("expected database path"); }
+    let data = snapshot(path)?;
+    let tx = dictionary();
+    put(tx,"path",path);
+    put(tx,"original",data);
+    put(tx,"active","1");
+    put(tx,"count","0");
+    if data == "" { return Ok(tx); }
+    let doc = json::parse(data)?;
+    let id = json::get(doc,0,"gran-kv-1");
+    if json::kind(doc,0) != "object" || json::size(doc,0) != 1 || id < 0 || json::kind(doc,id) != "object" {
+        return Err("expected GRAN key-value database format 1");
+    }
+    var i = 0;
+    while i < json::size(doc,id) {
+        let k = json::keyAt(doc,id,i);
+        let child = json::at(doc,id,i);
+        if json::kind(doc,child) != "string" { return Err("expected text database value"); }
+        let saved = set(tx,k,json::value(doc,child))?;
+        i += 1;
+    }
+    return Ok(tx);
+}
+fn set(tx: Table,k: Str,v: Str) -> Result<Bool,String> {
+    if lookup(tx,"active") != "1" { return Err("transaction closed"); }
+    if bytes(k) < 1 || bytes(k) > 1024 || bytes(v) > 1048576 { return Err("invalid key or value size"); }
+    let field = concat("present:",k);
+    if !hasKey(tx,field) {
+        let n = number(lookup(tx,"count"));
+        if n >= 10000 { return Err("too many keys"); }
+        put(tx,digits(n),k);
+        put(tx,"count",digits(n+1));
+    }
+    put(tx,field,"1");
+    put(tx,concat("value:",k),v);
+    return Ok(true);
+}
+fn get(tx: Table,k: Str) -> Result<Option<Str>,String> {
+    if lookup(tx,"active") != "1" { return Err("transaction closed"); }
+    let missing: Option<Str> = None;
+    if lookup(tx,concat("present:",k)) != "1" { return Ok(missing); }
+    return Ok(Some(lookup(tx,concat("value:",k))));
+}
+fn delete(tx: Table,k: Str) -> Result<Bool,String> {
+    if lookup(tx,"active") != "1" { return Err("transaction closed"); }
+    let field = concat("present:",k);
+    if lookup(tx,field) != "1" { return Ok(false); }
+    put(tx,field,"0");
+    put(tx,concat("value:",k),"");
+    return Ok(true);
+}
+fn rollback(tx: Table) -> Result<Bool,String> {
+    if lookup(tx,"active") != "1" { return Err("transaction closed"); }
+    put(tx,"active","0");
+    return Ok(true);
+}
+fn commit(tx: Table) -> Result<Bool,String> {
+    if lookup(tx,"active") != "1" { return Err("transaction closed"); }
+    let path = lookup(tx,"path");
+    let out = dictionary();
+    pushText(out,"{\"gran-kv-1\":{");
+    var i = 0;
+    var written = 0;
+    let count = number(lookup(tx,"count"));
+    while i < count {
+        let k = lookup(tx,digits(i));
+        if lookup(tx,concat("present:",k)) == "1" {
+            let key = json::quote(k);
+            let value = json::quote(lookup(tx,concat("value:",k)));
+            if written > 0 { pushText(out,","); }
+            written += bytes(key)+bytes(value)+2;
+            if written > 1048576 { return Err("database exceeds 1 MiB"); }
+            pushText(out,key);
+            pushText(out,":");
+            pushText(out,value);
+        }
+        i += 1;
+    }
+    pushText(out,"}}\n");
+    let next = finish(out);
+    if bytes(next) > 1048576 { return Err("database exceeds 1 MiB"); }
+    let current = snapshot(path)?;
+    if current != lookup(tx,"original") { return Err("database changed, reopen the transaction"); }
+    let error = hostReplace(path,next);
+    if error != "" { return Err(error); }
+    put(tx,"active","0");
+    return Ok(true);
+}

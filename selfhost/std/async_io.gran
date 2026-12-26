@@ -19,3 +19,21 @@ async fn next_request() -> Result<Table,String> {
     }
     return Err("missing request");
 }
+
+// Start several tasks before awaiting any of them to overlap exchanges.
+async fn request(method: Str,url: Str,body: Str,seconds: Int) -> Result<Table,String> {
+    let id = network::start(method,url,body,seconds)?;
+    return await response(id);
+}
+async fn post(url: Str,body: Str) -> Result<Table,String> {
+    return await request("POST",url,body,15);
+}
+async fn put_json(url: Str,body: Str) -> Result<Table,String> {
+    return await request("PUT",url,body,15);
+}
+async fn patch(url: Str,body: Str) -> Result<Table,String> {
+    return await request("PATCH",url,body,15);
+}
+async fn delete(url: Str) -> Result<Table,String> {
+    return await request("DELETE",url,"",15);
+}

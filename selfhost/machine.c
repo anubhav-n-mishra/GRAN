@@ -147,6 +147,7 @@ EXPORT(pushText); EXPORT(finish); EXPORT(magnitude); EXPORT(scalarText); EXPORT(
 EXPORT(independent); EXPORT(machineTarget); EXPORT(runImage);
 EXPORT(saveHex); EXPORT(saveText); EXPORT(resource); EXPORT(readText); EXPORT(linkNative); EXPORT(executeJS);
 EXPORT(hostRead); EXPORT(hostWrite); EXPORT(hostError); EXPORT(hostArgc); EXPORT(hostEntries);
+EXPORT(hostKind); EXPORT(hostMkdir); EXPORT(hostEnter); EXPORT(hostReal); EXPORT(hostSha256); EXPORT(hostReplace); EXPORT(hostReadSmall); EXPORT(hostRunTest); EXPORT(hostFetch);
 
 EXPORT(hostExchange); EXPORT(hostRedis); EXPORT(hostHttp);
 EXPORT(hostStream); EXPORT(hostListen); EXPORT(hostPoll); EXPORT(hostReply);

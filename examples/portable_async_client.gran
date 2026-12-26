@@ -1,0 +1,15 @@
+// Run against examples/portable_live.gran or supply its base URL.
+async fn read_pages(base: Str) -> Result<Bool,String> {
+    let home = async_io::get(concat(base,"/"));
+    let health = async_io::get(concat(base,"/health"));
+    let status = await health?;
+    let page = await home?;
+    print(concat("Health ",http::body(status)));
+    print(concat("Home status ",digits(http::status(page))));
+    return Ok(true);
+}
+async fn main() {
+    var base = argument(1);
+    if base == "" { base="http://127.0.0.1:8080"; }
+    match await read_pages(base) { Ok(v)=>{}, Err(e)=>{fail(e);} }
+}

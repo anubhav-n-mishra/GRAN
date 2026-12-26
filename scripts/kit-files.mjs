@@ -1,6 +1,6 @@
 import {readFileSync} from "node:fs";
 
-export const version="0.1.0-beta.1";
+export const version="1.0.0-testing.0";
 
 // All source entries below are UTF-8 text. Git checkout line endings
 // must not change their identity on another build host.
@@ -9,13 +9,28 @@ export function sourceText(path) {
     return decoder.decode(readFileSync(path)).replaceAll("\r\n","\n");
 }
 
+// Keep the REST routes identical across both storage providers. The
+// standalone kit gets its own filename and never opens the SQLite default.
+export function standaloneTasks() {
+    const source=sourceText(new URL("../examples/portable_tasks.gran",import.meta.url));
+    const local=source.replaceAll("sqlite::","sql::").replaceAll("db: Int","db: Table")
+        .replace("portable-tasks.sqlite3","portable-tasks.gsql");
+    if(!local.includes("sql::open(") || !local.includes("portable-tasks.gsql") || local.includes("sqlite3"))
+        throw Error("Review the standalone task database adapter");
+    return local;
+}
+
 // Keep the required inventory independent of the archive's manifest.
 export const sourceFiles = [
     "LICENSE","NOTICE","legacy/LICENSE","gran.sh","gran.cmd","docs/selfhost.md","docs/portable-library.md",
     "scripts/runtime-record.mjs","scripts/verify-archive.mjs","tests/kit.mjs","tests/archive.mjs",
+    "scripts/install.ps1","scripts/install.sh","scripts/offline-installer.mjs","tests/install.mjs","examples/pricebook.gran","examples/prices.csv",
     "docs/stability.md","docs/trial.md","docs/install.md","SECURITY.md",
-    "selfhost/compiler.gran","selfhost/elf.gran","selfhost/seed.cjs","selfhost/runtime.c",
-    "selfhost/machine.c","selfhost/machine.gran","selfhost/image.gran","selfhost/wire.js","selfhost/packages.cjs",
+    "selfhost/freestanding.gran","scripts/freestanding.mjs","tests/freestanding.mjs","tests/native-services.gran","docs/freestanding.md","docs/native-services.md","docs/internals/freestanding.md",
+    ...["core","numeric","tasks","http","wire_http","connections","channels","redis","database","streams","windows_async","linux_async","offline","windows_fetch","linux_fetch","linux_transport","tls","hashes","aes","limbs","curves","rsa","x509","tls_client","tls_sign","tls_server","plain","linux","windows","linux_socket","windows_socket"]
+        .map(name=>"selfhost/bare/"+name+".gran"),
+    "selfhost/compiler.gran","selfhost/project.gran","selfhost/elf.gran","selfhost/seed.cjs","selfhost/runtime.c",
+    "selfhost/machine.c","selfhost/machine.gran","selfhost/image.gran","selfhost/wire.js",
     "scripts/native-host.sh","scripts/windows-host.mjs","scripts/prepare-runtime.mjs","scripts/granc.sh",
     "scripts/independent.mjs","tests/independent.gran","tests/packages.cjs","docs/independent.md",
     ...["client.gran","shared.gran","portable.gran","client.css"].map(file=>"examples/pressroom/"+file),
@@ -26,12 +41,13 @@ export const sourceFiles = [
     ...["projects","tools","gateway","redis","evolution"].map(name=>"tests/"+name+".cjs"),
     "selfhost/values.js","selfhost/node.js","selfhost/io.js","selfhost/io.c",
     "docs/portable-services.md","tests/services.gran","tests/services.cjs",
-    "examples/portable_tasks.gran","examples/portable_parallel.gran",
+    "examples/portable_counter.gran","examples/portable_tasks.gran","examples/portable_parallel.gran",
+    "scripts/windows-review.ps1","docs/windows-investigation.md","docs/gran-sql.md","tests/native-imports.mjs","tests/https.mjs","tests/crypto.mjs","docs/specification/gran-1.md","docs/migration-1.md","docs/first-app.md","tests/doc-examples.mjs","tests/candidate-apps.mjs","tests/jsse.mjs","tests/TlsInterop.java","tests/tls-fixture.cjs","tests/tls-server.mjs","examples/portable_secure.gran","tests/async-network.mjs","tests/async-network.gran","tests/async-redis.gran","tests/sql.gran","examples/portable_ledger.gran","examples/portable_orders.gran","examples/portable_https.gran","examples/portable_async_client.gran",
     "docs/portable-async.md","tests/async.gran","tests/async.cjs","examples/portable_live.gran",
     ...["server","network","sqlite","streams","scheduler","channels","download","parallel","redis"]
         .flatMap(name=>["selfhost/"+name+".js","selfhost/"+name+".c"]),
     ...["strings","numbers","lists","algorithms","structures","graphs","files","console","json","csv","http",
-        "server","network","sqlite","streams","async_io","http_stream","ws","parallel","channel","desktop","redis"]
+        "https","server","network","sql","kv","sqlite","streams","async_io","async_redis","http_stream","ws","parallel","channel","desktop","redis"]
         .map(name=>"selfhost/std/"+name+".gran"),
     "granlang/core.js","granlang/browser.js",
     "tests/standard.gran","tests/standard.cjs",

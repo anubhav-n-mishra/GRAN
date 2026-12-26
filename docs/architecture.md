@@ -1,5 +1,7 @@
 # ADR 002 · A self-building GRAN front end with Rust code generation
 
+For current native compilation, see the [freestanding compiler and runtime](internals/freestanding.md) and the [hosted direct backend](independent.md).
+
 This decision describes the compatibility preview. See [the independent compiler](selfhost.md) for the GRAN front end that targets C and JavaScript directly.
 
 Accepted for the 0.4 preview on 19 December 2026.

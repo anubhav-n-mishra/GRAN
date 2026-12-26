@@ -1,0 +1,736 @@
+// The private runtime is compiled by the ordinary GRAN frontend in its own
+// namespace. Only this compilation can issue raw loads, stores and OS calls.
+fn word(n: Int) -> Str { return image::little(n,4); }
+fn pc(t: Table) -> Int { return number(lookup(t,"pc64")); }
+fn instruction(t: Table, name: Str, code: Str) {
+    image::mark(t,concat("gran_",name));
+    image::write(t,code);
+}
+fn intrinsic(t: Table, name: Str, count: Int, code: Str) {
+    var params="";
+    var i=0;
+    while i<count { params=concat(params,"Int:"); i+=1; }
+    if name=="ptr" { params="Str:"; }
+    registerFn(t,name,"Int",params);
+    image::mark(t,concat("g_",name));
+    image::write(t,code);
+}
+fn checked(t: Table, name: Str, op: Str, jump: Str) {
+    instruction(t,name,op);
+    var trap="g_overflow";
+    if byteAt(name,0)==85 || byteAt(name,0)==66 { trap="g_unsignedOverflow"; }
+    image::fix(t,jump,trap,true);
+    image::write(t,"c3");
+}
+fn division(t: Table, name: Str, signed: Bool, remainder: Bool) {
+    instruction(t,name,"4885f6");
+    image::fix(t,"0f84","g_zeroDivisor",true);
+    if signed {
+        // INT64_MIN / -1 faults in hardware. Diagnose before idiv.
+        image::write(t,"4883feff750c4889f848f7d8");
+        image::fix(t,"0f80","g_overflow",true);
+        image::write(t,"4889f8489948f7fe");
+    } else { image::write(t,"4889f831d248f7f6"); }
+    if remainder { image::write(t,"4889d0"); }
+    image::write(t,"c3");
+}
+fn primitives(t: Table) {
+    intrinsic(t,"ptr",1,"4889f8c3");
+    intrinsic(t,"state",0,"4c89f8c3");
+    intrinsic(t,"load",1,"488b07c3");
+    intrinsic(t,"asciiMask",1,"f30f6f07660fefc9660f64c1660fd7c0c3");
+    intrinsic(t,"octet",1,"0fb607c3");
+    intrinsic(t,"store",2,"488937c3");
+    intrinsic(t,"storeByte",2,"408837c3");
+    intrinsic(t,"clear",2,"4889f131c0f3aac3");
+    intrinsic(t,"copy",3,"4889d1f3a4c3");
+    intrinsic(t,"unsignedDiv",2,"4889f831d248f7f6c3");
+    intrinsic(t,"unsignedMod",2,"4889f831d248f7f64889d0c3");
+    intrinsic(t,"xorByte",2,"4889f84831f0c3");
+    intrinsic(t,"hashStep",2,"6bc72101f0c3");
+    // Bits are passed in integer registers. SSE2 performs operations on
+    // doubles, with explicit rounding and widening for F32 results.
+    let operands="66480f6ec766480f6ece";
+    let result="66480f7ec0c3";
+    intrinsic(t,"flip",1,"4889f8480fbaf83fc3");
+    intrinsic(t,"narrow",1,cat("66480f6ec7","f20f5ac0f30f5ac0",result));
+    intrinsic(t,"fpPlus",2,cat(operands,"f20f58c1",result));
+    intrinsic(t,"fpMinus",2,cat(operands,"f20f5cc1",result));
+    intrinsic(t,"fpTimes",2,cat(operands,"f20f59c1",result));
+    intrinsic(t,"fpDivide",2,cat(operands,"f20f5ec1",result));
+    intrinsic(t,"fpEqual",2,concat(operands,"660f2ec10f94c00f9bc120c80fb6c0c3"));
+    intrinsic(t,"fpAbove",2,concat(operands,"660f2ec10f97c00fb6c0c3"));
+    instruction(t,"asFloat",concat("f2480f2ac7",result));
+    instruction(t,"fneg","4889f8480fbaf83fc3");
+    intrinsic(t,"step",2,"4889f84889f7ffe0");
+    intrinsic(t,"applyFn",2,"4889f84889f7488b7010ff6008");
+    instruction(t,"apply","4889f84889f7488b7010ff6008");
+    instruction(t,"not","4889f883f001c3");
+    instruction(t,"magnitude","4889f848f7d8480f48c7c3");
+    // Inlined arithmetic branches from an aligned caller, unlike the
+    // out-of-line helpers which already have a return address.
+    image::mark(t,"trapOverflow");
+    image::fix(t,"e8","g_overflow",true);
+    image::write(t,"0f0b");
+    checked(t,"add","4889f84801f0","0f80");
+    checked(t,"sub","4889f84829f0","0f80");
+    checked(t,"neg","4889f848f7d8","0f80");
+    checked(t,"mul","4889f8480fafc6","0f80");
+    checked(t,"UInt_add","4889f84801f0","0f82");
+    checked(t,"UInt_sub","4889f84829f0","0f82");
+    checked(t,"UInt_mul","4889f848f7e6","0f82");
+    checked(t,"Byte_add","4889f84801f0483dff000000","0f87");
+    checked(t,"Byte_sub","4889f84829f0","0f82");
+    checked(t,"Byte_mul","4889f8480fafc6483dff000000","0f87");
+    division(t,"div",true,false);
+    division(t,"rem",true,true);
+    division(t,"UInt_div",false,false);
+    division(t,"UInt_rem",false,true);
+    division(t,"Byte_div",false,false);
+    division(t,"Byte_rem",false,true);
+}
+fn linuxCall(t: Table, name: Str, count: Int, number: Int) {
+    // The Linux syscall ABI uses r10 instead of rcx for argument four.
+    intrinsic(t,name,count,cat("4989cab8",word(number),"0f05c3"));
+}
+fn linux(t: Table) {
+    linuxCall(t,"sysMap",6,9);
+    linuxCall(t,"sysAdvise",3,28);
+    linuxCall(t,"sysUnmap",2,11);
+    linuxCall(t,"sysExit",1,60);
+    linuxCall(t,"sysRead",3,0);
+    linuxCall(t,"sysWrite",3,1);
+    linuxCall(t,"sysOpen",3,2);
+    linuxCall(t,"sysClose",1,3);
+    linuxCall(t,"sysReadlink",3,89);
+    linuxCall(t,"sysUnlink",1,87);
+    linuxCall(t,"sysLstat",2,6);
+    linuxCall(t,"sysFstat",2,5);
+    linuxCall(t,"sysMkdir",2,83);
+    linuxCall(t,"sysChdir",1,80);
+    linuxCall(t,"sysRename",2,82);
+    linuxCall(t,"sysPid",0,39);
+    linuxCall(t,"sysEntries",3,217);
+    linuxCall(t,"sysSocket",3,41);
+    linuxCall(t,"sysBind",3,49);
+    linuxCall(t,"sysAccept",3,43);
+    linuxCall(t,"sysAccept4",4,288);
+    linuxCall(t,"sysTime",2,228);
+    linuxCall(t,"sysSleep",2,35);
+    linuxCall(t,"sysAlarm",1,37);
+    linuxCall(t,"sysRmdir",1,84);
+    linuxCall(t,"sysFork",0,57);
+    linuxCall(t,"sysExec",3,59);
+    linuxCall(t,"sysWait",4,61);
+    if hasKey(t,"remote") {
+        linuxCall(t,"sysPipe",2,293);
+        linuxCall(t,"sysDup",2,33);
+        linuxCall(t,"sysKill",2,62);
+    }
+}
+fn win(t: Table, name: Str, count: Int) {
+    let i=lookup(t,"imports");
+    put(t,key("win",i),name);
+    put(t,"imports",digits(number(i)+1));
+    // Convert SysV arguments to Win64. Reserve shadow space plus four stack
+    // arguments. The last two are null in the supported kernel calls.
+    let seven="4889442430";
+    intrinsic(t,name,count,cat("4883ec484c894424204c894c242831c0",seven,"48894424384989c94989d04889f24889f9"));
+    image::fix(t,"ff15",concat("iat",i),true);
+    image::write(t,"4883c448c3");
+}
+fn dll(t: Table,name: Str) {
+    let i=lookup(t,"imports");
+    put(t,key("dll",i),name);
+    put(t,"libraries",digits(number(lookup(t,"libraries"))+1));
+}
+fn windows(t: Table) {
+    put(t,"imports","0");
+    put(t,"libraries","0");
+    dll(t,"KERNEL32.dll");
+    win(t,"VirtualAlloc",4);
+    win(t,"ExitProcess",1);
+    win(t,"ExitThread",1);
+    win(t,"CreateThread",6);
+    win(t,"GetExitCodeThread",2);
+    // Win64 thread entry receives RCX. Preserve nonvolatile registers,
+    // recover the read-only runtime base and call the internal SysV body.
+    intrinsic(t,"threadEntry",0,"488d0501000000c3575641574889cf4c8b7f28");
+    image::fix(t,"e8","g_mapRange",true);
+    image::write(t,"415f5e5fc3");
+    win(t,"GetStdHandle",1);
+    win(t,"WriteFile",5);
+    win(t,"ReadFile",5);
+    win(t,"GetFileSizeEx",2);
+    win(t,"GetCommandLineW",0);
+    win(t,"GetModuleFileNameW",3);
+    win(t,"MultiByteToWideChar",6);
+    win(t,"WideCharToMultiByte",6);
+    win(t,"CreateFileW",6);
+    win(t,"CloseHandle",1);
+    win(t,"DeleteFileW",1);
+    win(t,"GetFileAttributesW",1);
+    win(t,"CreateDirectoryW",2);
+    win(t,"SetCurrentDirectoryW",1);
+    win(t,"GetFullPathNameW",4);
+    win(t,"MoveFileExW",3);
+    win(t,"GetCurrentProcessId",0);
+    win(t,"FindFirstFileW",2);
+    win(t,"FindNextFileW",2);
+    win(t,"FindClose",1);
+    win(t,"GetLastError",0);
+    win(t,"GetTickCount64",0);
+    win(t,"Sleep",1);
+    win(t,"GetTempPathW",2);
+    win(t,"RemoveDirectoryW",1);
+    win(t,"WaitForSingleObject",2);
+    win(t,"GetExitCodeProcess",2);
+    win(t,"TerminateProcess",2);
+    // CreateProcessW(path,NULL,NULL,NULL,true,0,NULL,NULL,startup,process)
+    let index=lookup(t,"imports");
+    put(t,key("win",index),"CreateProcessW");
+    put(t,"imports",digits(number(index)+1));
+    intrinsic(t,"startProcess",3,"4883ec58488974244048895424484889f931d24531c04531c948c744242001000000488954242848895424304889542438");
+    image::fix(t,"ff15",concat("iat",index),true);
+    image::write(t,"4883c458c3");
+    win(t,"VirtualFree",3);
+    if hasKey(t,"fetchHost") {
+        win(t,"GetSystemTimeAsFileTime",1);
+        win(t,"GetEnvironmentVariableW",3);
+        intrinsic(t,"requestEntry",0,"488d0501000000c3575641574889cf4c8b7f28");
+        image::fix(t,"e8","g_requestWorker",true);
+        image::write(t,"415f5e5fc3");
+        dll(t,"CRYPT32.dll");
+        win(t,"CertOpenSystemStoreW",2);
+        win(t,"CertEnumCertificatesInStore",2);
+        win(t,"CertFreeCertificateContext",1);
+        win(t,"CertCloseStore",2);
+    }
+}
+fn ascii(s: Str) -> Str {
+    let out=dictionary();
+    var i=0;
+    while i<bytes(s) { pushText(out,image::pair(byteAt(s,i))); i+=1; }
+    return finish(out);
+}
+fn pad(s: Str, n: Int) -> Str {
+    if bytes(s)>n*2 { fail("invalid freestanding image layout"); }
+    return concat(s,image::little(0,n-bytes(s)/2));
+}
+fn page(n: Int) -> Int { return (n+4095)/4096*4096; }
+fn fileSize(n: Int) -> Int { return (n+511)/512*512; }
+fn section(name: Str, size: Int, rva: Int, file: Int, flags: Str) -> Str {
+    let header=cat(pad(ascii(name),8),word(size),word(rva));
+    return concat(pad(cat(header,word(fileSize(size)),word(file)),36),flags);
+}
+fn pe(t: Table, out: Table) -> Str {
+    let size=pc(t);
+    let base=4096+page(size);
+    let count=number(lookup(t,"imports"));
+    let groups=number(lookup(t,"libraries"));
+    let directorySize=((groups+1)*20+7)/8*8;
+    let table=base+directorySize;
+    let iat=table+(count+groups)*8;
+    let names=dictionary();
+    var cursor=iat+(count+groups)*8;
+    let pointers=dictionary();
+    let records=dictionary();
+    var i=0;
+    var offset=0;
+    while i<count {
+        let id=digits(i);
+        let lib=lookup(t,key("dll",id));
+        if lib!="" {
+            if i>0 { pushText(pointers,image::little(0,8)); offset+=8; }
+            pushText(records,cat(pad(word(table+offset),12),word(cursor),word(iat+offset)));
+            let width=(bytes(lib)+2)/2*2;
+            pushText(names,pad(ascii(lib),width));
+            cursor+=width;
+        }
+        image::define(t,concat("iat",id),digits(iat+offset-4096));
+        pushText(pointers,image::little(cursor,8));
+        let name=lookup(t,key("win",id));
+        let n=(bytes(name)+4)/2*2;
+        pushText(names,pad(concat("0000",ascii(name)),n));
+        cursor+=n;
+        offset+=8;
+        i+=1;
+    }
+    pushText(pointers,image::little(0,8));
+    let reloc=(cursor-base+3)/4*4;
+    let dataSize=reloc+12;
+    let descriptor=pad(finish(records),directorySize);
+    let array=finish(pointers);
+    // All references are RIP-relative. A block of ABSOLUTE padding
+    // lets the Windows loader relocate the image with no pointer edits.
+    let imports=pad(cat(descriptor,array,concat(array,finish(names))),reloc);
+    let data=pad(concat(imports,"001000000c00000000000000"),fileSize(dataSize));
+    let h=dictionary();
+    pushText(h,concat(pad("4d5a",60),pad(word(128),68)));
+    pushText(h,"5045000064860200000000000000000000000000f0002200");
+    pushText(h,cat("0b020100",word(fileSize(size)),word(fileSize(dataSize))));
+    pushText(h,"00000000001000000010000000000040010000000010000000020000");
+    pushText(h,"06000000000000000600000000000000");
+    pushText(h,word(base+page(dataSize)));
+    pushText(h,"000200000000000003006001");
+    // Reserve 16 MiB but commit 64 KiB. Large frames probe each guard page.
+    pushText(h,"0000000100000000000001000000000000001000000000000010000000000000");
+    pushText(h,"00000000100000000000000000000000");
+    pushText(h,concat(word(base),word((groups+1)*20)));
+    pushText(h,image::little(0,24));
+    pushText(h,concat(word(base+reloc),word(12)));
+    pushText(h,image::little(0,48));
+    pushText(h,concat(word(iat),word((count+groups)*8)));
+    pushText(h,image::little(0,24));
+    pushText(h,section(".text",size,4096,512,"20000060"));
+    pushText(h,section(".idata",dataSize,base,512+fileSize(size),"400000c0"));
+    let header=finish(h);
+    if bytes(header)!=944 { fail("incorrect PE header size"); }
+    pushText(out,pad(header,512));
+    return concat(image::little(0,fileSize(size)-size),data);
+}
+fn elfHeader(t: Table, out: Table) {
+    // Position-independent ET_DYN with a read/execute segment and NX stack.
+    let size=image::little(pc(t)+176,8);
+    pushText(out,"7f454c4602010100000000000000000003003e0001000000");
+    pushText(out,"b0000000000000004000000000000000000000000000000000000000");
+    pushText(out,"4000380002000000000000000100000005000000");
+    pushText(out,image::little(0,24));
+    pushText(out,concat(size,size));
+    pushText(out,"001000000000000051e5746406000000");
+    pushText(out,image::little(0,40));
+    pushText(out,"1000000000000000");
+}
+// System ABI imports are confined to SQLite applications and the optional
+// Linux DNS resolver. Other ELF images never need a dynamic loader.
+fn external(t: Table,name: Str,args: Int) {
+    if hasKey(t,"imports") { win(t,name,args); return; }
+    let i=lookup(t,"symbols");
+    put(t,key("api",i),name);
+    put(t,"symbols",digits(number(i)+1));
+    // SysV variadic functions expect the number of vector arguments in AL.
+    intrinsic(t,name,args,"31c0");
+    image::fix(t,"ff25",concat("got",i),true);
+}
+fn database(t: Table,win64: Bool) {
+    if win64 { dll(t,"winsqlite3.dll"); }
+    else { put(t,"library","libsqlite3.so.0"); put(t,"symbols","0"); }
+    external(t,"sqlite3_open",2);
+    external(t,"sqlite3_close",1);
+    external(t,"sqlite3_busy_timeout",2);
+    external(t,"sqlite3_errmsg",1);
+    external(t,"sqlite3_prepare_v2",5);
+    external(t,"sqlite3_bind_parameter_count",1);
+    external(t,"sqlite3_bind_parameter_name",2);
+    external(t,"sqlite3_bind_null",2);
+    external(t,"sqlite3_bind_text",5);
+    external(t,"sqlite3_bind_int64",3);
+    external(t,"sqlite3_step",1);
+    external(t,"sqlite3_column_count",1);
+    external(t,"sqlite3_column_name",2);
+    external(t,"sqlite3_column_type",2);
+    external(t,"sqlite3_column_bytes",2);
+    external(t,"sqlite3_column_text",2);
+    external(t,"sqlite3_finalize",1);
+    external(t,"sqlite3_total_changes",1);
+}
+fn wideWord(n: Int) -> Str { return image::little(n,8); }
+fn segmentHeader(kind: Int,flags: Int,start: Int,size: Int,align: Int) -> Str {
+    let v=wideWord(start);
+    let length=wideWord(size);
+    return concat(cat(word(kind),word(flags),cat(v,v,v)),cat(length,length,wideWord(align)));
+}
+fn tag(k: Int,v: Int) -> Str { return concat(wideWord(k),wideWord(v)); }
+fn dynamicElf(t: Table,out: Table) -> Str {
+    let count=number(lookup(t,"symbols"));
+    let end=512+pc(t);
+    let base=page(end);
+    let entries=12*16;
+    let got=base+entries;
+    let rel=got+count*8;
+    let syms=rel+count*24;
+    let hashes=syms+(count+1)*24;
+    let names=hashes+(count+4)*4;
+    let namesOut=dictionary();
+    let symbols=dictionary();
+    let reloc=dictionary();
+    let hash=dictionary();
+    pushText(hash,cat(word(1),word(count+1),word(1)));
+    pushText(hash,word(0));
+    pushText(symbols,image::little(0,24));
+    let lib=lookup(t,"library");
+    pushText(namesOut,cat("00",ascii(lib),"00"));
+    var offset=bytes(lib)+2;
+    var i=0;
+    while i<count {
+        let label=digits(i);
+        let name=lookup(t,key("api",label));
+        let address=got+i*8;
+        image::define(t,concat("got",label),digits(address-512));
+        pushText(reloc,cat(wideWord(address),concat(word(6),word(i+1)),wideWord(0)));
+        pushText(symbols,cat(word(offset),"12000000",image::little(0,16)));
+        pushText(namesOut,concat(ascii(name),"00"));
+        offset+=bytes(name)+1;
+        if i+1<count { pushText(hash,word(i+2)); } else { pushText(hash,word(0)); }
+        i+=1;
+    }
+    let size=names+offset-base;
+    let h=dictionary();
+    pushText(h,"7f454c4602010100000000000000000003003e0001000000");
+    pushText(h,concat(tag(512,64),image::little(0,12)));
+    pushText(h,"400038000700000000000000");
+    pushText(h,segmentHeader(6,4,64,392,8));
+    pushText(h,segmentHeader(3,4,456,56,1));
+    pushText(h,segmentHeader(1,5,0,end,4096));
+    pushText(h,segmentHeader(1,6,base,size,4096));
+    pushText(h,segmentHeader(2,6,base,entries,8));
+    pushText(h,segmentHeader(1685382481,6,0,0,16));
+    pushText(h,segmentHeader(1685382482,4,base,size,1));
+    var loader="/lib64/ld-linux-x86-64.so.2";
+    // The embedded transport has a stable layout on every host. Its
+    // interpreter is selected from the destination OS at fetch time.
+    if !hasKey(t,"clientHelper") && machineTarget()=="--linux-x64" && hostKind("/lib/ld-musl-x86_64.so.1")!="" && hostKind("/lib64/ld-linux-x86-64.so.2")=="" {
+        loader="/lib/ld-musl-x86_64.so.1";
+    }
+    pushText(h,pad(ascii(loader),56));
+    if bytes(finish(h))!=1024 { fail("incorrect ELF header size"); }
+    pushText(out,finish(h));
+    let data=dictionary();
+    var gap=base-end;
+    while gap>=64 { pushText(data,image::little(0,64)); gap-=64; }
+    pushText(data,image::little(0,gap));
+    pushText(data,tag(1,1));
+    pushText(data,concat(tag(4,hashes),tag(5,names)));
+    pushText(data,cat(tag(6,syms),tag(10,offset),tag(11,24)));
+    pushText(data,cat(tag(7,rel),tag(8,count*24),tag(9,24)));
+    pushText(data,cat(tag(24,0),tag(1879048187,1),tag(0,0)));
+    pushText(data,image::little(0,count*8));
+    pushText(data,finish(reloc));
+    pushText(data,finish(symbols));
+    pushText(data,finish(hash));
+    pushText(data,finish(namesOut));
+    return finish(data);
+}
+fn sockets(t: Table,win64: Bool) {
+    if win64 {
+        dll(t,"WS2_32.dll");
+        win(t,"WSAStartup",2);
+        if hasKey(t,"fetchHost") {
+            win(t,"getaddrinfo",4);
+            win(t,"freeaddrinfo",1);
+        }
+        win(t,"socket",3);
+        win(t,"setsockopt",5);
+        win(t,"bind",3);
+        win(t,"listen",2);
+        win(t,"accept",3);
+        win(t,"connect",3);
+        win(t,"getsockname",3);
+        win(t,"closesocket",1);
+        win(t,"recv",4);
+        win(t,"send",4);
+        win(t,"WSAPoll",3);
+        win(t,"ioctlsocket",3);
+        win(t,"getsockopt",5);
+        win(t,"WSAGetLastError",0);
+    } else {
+        linuxCall(t,"sysListen",2,50);
+        linuxCall(t,"sysConnect",3,42);
+        linuxCall(t,"sysName",3,51);
+        linuxCall(t,"sysSend",6,44);
+        linuxCall(t,"sysPoll",3,7);
+        linuxCall(t,"sysFlags",3,72);
+        linuxCall(t,"sysOption",5,55);
+    }
+}
+// The compiler is also a source distribution. Embed a fixed allowlist,
+// never files discovered by walking the build or application directory.
+// Applications that do not use kit(t,) carry none of these bytes.
+fn includeFiles(t: Table,out: Table,paths: Str) {
+    let parts=strings::split(paths," ");
+    var i=0;
+    while i<strings::size(parts) {
+        let file=strings::get(parts,i);
+        let source=kit(t,file);
+        let bytesOut=dictionary();
+        var k=0;
+        while k<bytes(source) {
+            pushText(bytesOut,lookup(t,key("hex",digits(byteAt(source,k)))));
+            k+=1;
+        }
+        let name=concat("asset",digits(pc(t)));
+        intrinsic(t,name,0,"");
+        image::fix(t,"488d05",name,true);
+        image::write(t,"c3");
+        image::mark(t,name);
+        image::write(t,concat(finish(bytesOut),"00"));
+        pushText(out,cat("if rt_eq(file,ptr(\"",file,"\")) { return "));
+        pushText(out,concat(name,"(); }\n"));
+        i+=1;
+    }
+}
+fn resources(t: Table,app: Table) -> Str {
+    let out=dictionary();
+    pushText(out,"fn bundled(file: Int) -> Int {\n");
+    if hasKey(app,"kitResource") {
+        var profile="full";
+        if hasKey(app,"standalone") { profile="standalone"; }
+        pushText(out,cat("if rt_eq(file,ptr(\"gran/profile\")) { return ptr(\"",profile,"\"); }\n"));
+        var i=0;
+        while i<256 {
+            put(t,key("hex",digits(i)),image::pair(i));
+            i+=1;
+        }
+        includeFiles(t,out,"selfhost/bare/linux_async.gran selfhost/bare/windows_async.gran selfhost/bare/offline.gran");
+        includeFiles(t,out,"selfhost/bare/hashes.gran selfhost/bare/aes.gran selfhost/bare/limbs.gran selfhost/bare/curves.gran selfhost/bare/rsa.gran selfhost/bare/x509.gran selfhost/bare/tls_client.gran selfhost/bare/tls_sign.gran");
+        includeFiles(t,out,"selfhost/bare/tls.gran selfhost/bare/tls_server.gran selfhost/bare/plain.gran selfhost/std/https.gran");
+        includeFiles(t,out,"selfhost/bare/linux_fetch.gran selfhost/bare/linux_transport.gran selfhost/bare/wire_http.gran");
+        includeFiles(t,out,"selfhost/bare/database.gran selfhost/bare/connections.gran selfhost/bare/channels.gran selfhost/bare/redis.gran");
+        includeFiles(t,out,"selfhost/compiler.gran selfhost/project.gran selfhost/elf.gran selfhost/machine.gran");
+        includeFiles(t,out,"selfhost/image.gran selfhost/freestanding.gran selfhost/bare/core.gran selfhost/bare/http.gran");
+        includeFiles(t,out,"selfhost/bare/linux.gran selfhost/bare/linux_socket.gran selfhost/bare/numeric.gran selfhost/bare/streams.gran");
+        includeFiles(t,out,"selfhost/bare/tasks.gran selfhost/bare/windows.gran selfhost/bare/windows_fetch.gran selfhost/bare/windows_socket.gran");
+        includeFiles(t,out,"selfhost/std/sql.gran selfhost/std/kv.gran selfhost/std/algorithms.gran selfhost/std/async_io.gran selfhost/std/async_redis.gran selfhost/std/channel.gran selfhost/std/console.gran");
+        includeFiles(t,out,"selfhost/std/csv.gran selfhost/std/desktop.gran selfhost/std/files.gran selfhost/std/graphs.gran");
+        includeFiles(t,out,"selfhost/std/http.gran selfhost/std/http_stream.gran selfhost/std/json.gran selfhost/std/lists.gran");
+        includeFiles(t,out,"selfhost/std/network.gran selfhost/std/numbers.gran selfhost/std/parallel.gran selfhost/std/redis.gran");
+        includeFiles(t,out,"selfhost/std/server.gran selfhost/std/sqlite.gran selfhost/std/streams.gran selfhost/std/strings.gran");
+        includeFiles(t,out,"selfhost/std/structures.gran selfhost/std/ws.gran granlang/core.js granlang/browser.js");
+        includeFiles(t,out,"selfhost/values.js selfhost/wire.js");
+    }
+    pushText(out,"return 0;\n}\n");
+    return finish(out);
+}
+// Fixed-width operations for the private GRAN cryptography modules.
+// Carry and borrow are explicit. Normal language arithmetic stays checked.
+fn wordOps(t: Table) {
+    intrinsic(t,"wordAnd",2,"4889f84821f0c3");
+    intrinsic(t,"wordOr",2,"4889f84809f0c3");
+    intrinsic(t,"wordAdd",2,"488d0437c3");
+    intrinsic(t,"wordSub",2,"4889f84829f0c3");
+    intrinsic(t,"wordMul",2,"4889f8480fafc6c3");
+    intrinsic(t,"shiftR",2,"4889f84889f148d3e8c3");
+    intrinsic(t,"shiftL",2,"4889f84889f148d3e0c3");
+    intrinsic(t,"ror32",2,"89f889f1d3c8c3");
+    intrinsic(t,"ror64",2,"4889f889f148d3c8c3");
+    intrinsic(t,"swap64",1,"4889f8480fc8c3");
+    intrinsic(t,"swap32",1,"89f80fc8c3");
+    intrinsic(t,"get32",1,"8b07c3");
+    intrinsic(t,"put32",2,"8937c3");
+}
+fn tlsOps(t: Table) {
+    // macWord(dst,x,y,carry) stores the low limb of *dst + x*y + carry
+    // and returns its high limb. The product never exceeds 128 bits.
+    intrinsic(t,"macWord",4,"4889f048f7e24801c84883d2004803074883d2004889074889d0c3");
+    intrinsic(t,"adcWord",4,"480fbae1004811d64889370f92c00fb6c0c3");
+    intrinsic(t,"sbbWord",4,"480fbae1004819d64889370f92c00fb6c0c3");
+    intrinsic(t,"cpuFlags",0,"53b8010000000fa289c85bc3");
+    intrinsic(t,"aesAssist",1,"f30f6f07660f3adfc000660f70c0ff660f7ec0c3");
+    intrinsic(t,"aesRound",2,"f30f6f07f30f6f0e660f38dcc1f30f7f07c3");
+    intrinsic(t,"aesLast",2,"f30f6f07f30f6f0e660f38ddc1f30f7f07c3");
+    intrinsic(t,"carryless",3,"66480f6ec666480f6eca660f3a44c100f30f7f07c3");
+}
+fn tlsRuntime(t: Table,start: Int,client: Bool) -> Int {
+    tlsOps(t);
+    if hasKey(t,"imports") {
+        dll(t,"bcrypt.dll");
+        win(t,"BCryptGenRandom",4);
+    } else { linuxCall(t,"sysRandom",3,318); }
+    var files="tls aes limbs curves rsa";
+    if client && hasKey(t,"imports") {
+        files=concat(files," x509 tls_client");
+        if hasKey(t,"withListener") { files=concat(files," tls_sign"); }
+    } else if client {
+        // The isolated DNS helper imports only the system resolver.
+        put(t,"clientHelper","yes");
+        put(t,"library","libc.so.6"); put(t,"symbols","0");
+        linuxCall(t,"sysConnect",3,42);
+        linuxCall(t,"sysPoll",3,7);
+        linuxCall(t,"sysFlags",3,72);
+        linuxCall(t,"sysOption",5,55);
+        external(t,"getaddrinfo",4); external(t,"freeaddrinfo",1);
+        files=concat(files," x509 tls_client");
+    } else { files=concat(files," tls_sign"); }
+    var source="fn tlsRandom() -> Int { let p=text(32); if sysRandom(p,32,0)!=32 { return 0; } return p; }";
+    if hasKey(t,"imports") {
+        source="fn tlsRandom() -> Int { let p=text(32); if BCryptGenRandom(0,p,32,2)!=0 { return 0; } return p; }";
+    }
+    lex(t,"entropy",source);
+    var n=scan(t,"entropy","",start,false);
+    let units=strings::split(files," ");
+    var i=0;
+    while i<strings::size(units) {
+        let file=cat("selfhost/bare/",strings::get(units,i),".gran");
+        lex(t,file,kit(t,file));
+        n=scan(t,file,"",n,false);
+        i+=1;
+    }
+    return n;
+}
+fn embedTransport(t: Table) {
+    let helper=dictionary();
+    put(helper,"sourceRoot",lookup(t,"sourceRoot"));
+    put(helper,"freestanding","yes");
+    put(helper,"transport","yes");
+    image::start(helper);
+    let code=link(helper);
+    intrinsic(t,"transportSize",0,cat("b8",word(bytes(code)/2),"c3"));
+    intrinsic(t,"transportAddress",0,"488d0501000000c3");
+    image::write(t,code);
+}
+fn link(app: Table) -> Str {
+    let t=dictionary();
+    let win64=lookup(app,"imageOS")=="--windows-x64";
+    put(t,"raw","yes");
+    if win64 { put(t,"imageOS","--windows-x64"); }
+    put(t,"sourceRoot",lookup(app,"sourceRoot"));
+    put(t,"machine","yes");
+    put(t,"image","yes");
+    put(t,"counter","0");
+    put(t,"pc64",digits(pc(app)));
+    put(t,"fixups","0");
+    image::mark(t,"bareEntry");
+    // r15 owns the heap and runtime state. Keep the initial process stack
+    // in r12 while obtaining memory. The main frame terminates at rbp=0.
+    image::write(t,"4989e44883e4f031ed");
+    image::fix(t,"e8","g_reserve",true);
+    image::write(t,"4989c74c89e7");
+    image::fix(t,"e8","g_setup",true);
+    if hasKey(app,"transport") { image::fix(t,"e8","g_transferMain",true); }
+    else {
+        image::define(t,"appMain",lookup(app,"address:g_main"));
+        image::fix(t,"e8","appMain",true);
+    }
+    image::fix(t,"e8","g_dispatch",true);
+    if hasKey(app,"serverHost") || hasKey(app,"httpHost") || hasKey(app,"networkHost") || hasKey(app,"downloadHost") || hasKey(app,"redisHost") {
+        image::fix(t,"e8","g_shutdownConnections",true);
+    }
+    image::write(t,"31ff");
+    image::fix(t,"e8","g_stop",true);
+    image::write(t,"0f0b");
+    primitives(t);
+    wordOps(t);
+    var os="selfhost/bare/linux.gran";
+    let jobs=hasKey(app,"networkHost") || hasKey(app,"downloadHost") || hasKey(app,"httpHost");
+    if hasKey(app,"standalone") && hasKey(app,"sqliteHost") {
+        fail("--standalone excludes the system SQLite engine. Use sql or kv for standalone storage or omit --standalone.");
+    }
+    if !hasKey(app,"standalone") && (hasKey(app,"fetchHost") || jobs) { put(t,"fetchHost","yes"); }
+    if jobs && hasKey(t,"fetchHost") { put(t,"remote","yes"); }
+    if win64 { windows(t); os="selfhost/bare/windows.gran"; }
+    else { linux(t); }
+    let shared="selfhost/bare/core.gran";
+    lex(t,shared,cat(kit(t,shared),"\n",resources(t,app)));
+    let common=scan(t,shared,"",0,false);
+    let numeric="selfhost/bare/numeric.gran";
+    lex(t,numeric,kit(t,numeric));
+    let afterNumbers=scan(t,numeric,"",common,false);
+    let hashes="selfhost/bare/hashes.gran";
+    lex(t,hashes,kit(t,hashes));
+    let afterHashes=scan(t,hashes,"",afterNumbers,false);
+    let tasks="selfhost/bare/tasks.gran";
+    var taskCode=kit(t,tasks);
+    if !jobs && !hasKey(app,"serverHost") && !hasKey(app,"redisHost") {
+        taskCode=concat(taskCode,"\nfn progressIO() -> Bool { return false; }\n");
+    }
+    lex(t,tasks,taskCode);
+    let afterTasks=scan(t,tasks,"",afterHashes,false);
+    lex(t,os,kit(t,os));
+    var count=scan(t,os,"",afterTasks,false);
+    if hasKey(app,"transport") || (win64 && hasKey(t,"fetchHost")) || jobs || hasKey(app,"serverHost") || hasKey(app,"redisHost") {
+        let wire="selfhost/bare/wire_http.gran";
+        lex(t,wire,kit(t,wire));
+        count=scan(t,wire,"",count,false);
+    }
+    if hasKey(app,"transport") {
+        count=tlsRuntime(t,count,true);
+        let provider="selfhost/bare/linux_transport.gran";
+        lex(t,provider,kit(t,provider));
+        count=scan(t,provider,"",count,false);
+    } else if hasKey(t,"fetchHost") {
+        var fetch="selfhost/bare/windows_fetch.gran";
+        if !win64 { embedTransport(t); fetch="selfhost/bare/linux_fetch.gran"; }
+        else {
+            if hasKey(app,"tlsHost") { put(t,"withListener","yes"); }
+            count=tlsRuntime(t,count,true);
+            sockets(t,true);
+            let clientSocket="selfhost/bare/windows_socket.gran";
+            lex(t,clientSocket,kit(t,clientSocket));
+            count=scan(t,clientSocket,"",count,false);
+        }
+        lex(t,fetch,kit(t,fetch));
+        count=scan(t,fetch,"",count,false);
+    }
+    if hasKey(app,"standalone") && hasKey(app,"fetchHost") {
+        let disabled="fn rt_hostFetch(url: Int) -> Int { let r=rt_dictionary(); rt_put(r,ptr(\"error\"),ptr(\"online fetch disabled by --standalone\")); return r; }";
+        lex(t,"standalone",disabled);
+        count=scan(t,"standalone","",count,false);
+    }
+    if hasKey(app,"sqliteHost") {
+        database(t,win64);
+        let db="selfhost/bare/database.gran";
+        lex(t,db,kit(t,db));
+        count=scan(t,db,"",count,false);
+    }
+    if hasKey(app,"streamsHost") {
+        let streams="selfhost/bare/streams.gran";
+        lex(t,streams,kit(t,streams));
+        count=scan(t,streams,"",count,false);
+    }
+    if hasKey(app,"serverHost") || hasKey(app,"httpHost") || hasKey(app,"networkHost") || hasKey(app,"downloadHost") || hasKey(app,"redisHost") {
+        if !win64 || !hasKey(t,"fetchHost") { sockets(t,win64); }
+        let http="selfhost/bare/http.gran";
+        lex(t,http,kit(t,http));
+        count=scan(t,http,"",count,false);
+        var security="selfhost/bare/plain.gran";
+        if hasKey(app,"tlsHost") {
+            if !win64 || !hasKey(t,"fetchHost") { count=tlsRuntime(t,count,false); }
+            security="selfhost/bare/tls_server.gran";
+        }
+        lex(t,security,kit(t,security));
+        count=scan(t,security,"",count,false);
+        let connections="selfhost/bare/connections.gran";
+        lex(t,connections,kit(t,connections));
+        count=scan(t,connections,"",count,false);
+        var adapter="selfhost/bare/offline.gran";
+        if hasKey(t,"remote") {
+            adapter="selfhost/bare/linux_async.gran";
+            if win64 { adapter="selfhost/bare/windows_async.gran"; }
+        }
+        lex(t,adapter,kit(t,adapter));
+        count=scan(t,adapter,"",count,false);
+        let channels="selfhost/bare/channels.gran";
+        lex(t,channels,kit(t,channels));
+        count=scan(t,channels,"",count,false);
+        if hasKey(app,"redisHost") {
+            let redis="selfhost/bare/redis.gran";
+            lex(t,redis,kit(t,redis));
+            count=scan(t,redis,"",count,false);
+        }
+        var platform="selfhost/bare/linux_socket.gran";
+        if win64 { platform="selfhost/bare/windows_socket.gran"; }
+        if !win64 || !hasKey(t,"fetchHost") {
+            lex(t,platform,kit(t,platform));
+            count=scan(t,platform,"",count,false);
+        }
+    }
+    put(t,"count",digits(count));
+    var i=0;
+    while i<count {
+        let name=lookup(t,key("function",digits(i)));
+        if bytes(name)>3 && cut(name,0,3)=="rt_" {
+            image::mark(t,concat("gran_",cut(name,3,bytes(name))));
+        }
+        body(t,name);
+        i+=1;
+    }
+    let out=dictionary();
+    var tail="";
+    if win64 { tail=pe(t,out); }
+    else if hasKey(t,"library") { tail=dynamicElf(t,out); }
+    else { elfHeader(t,out); }
+    image::relocate(app,t,out);
+    image::relocate(t,t,out);
+    pushText(out,tail);
+    return finish(out);
+}

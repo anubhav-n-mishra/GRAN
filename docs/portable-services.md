@@ -1,5 +1,7 @@
 # Portable services in GRAN
 
+**Runtime scope.** The freestanding profile also supports SQLite, Redis, multiplexed HTTP and file streams. Check the [native service requirements](native-services.md) for OS libraries, examples and limits. The commands below describe the hosted toolchain.
+
 Build a small persistent task service with the [self-hosted compiler](selfhost.md). The [server](../examples/portable_tasks.gran) routes requests, validates JSON, binds values to SQLite statements and optionally appends to a log. The [client](../examples/portable_parallel.gran) starts two HTTP requests before it waits for either result. Neither program needs Rust, Cargo or npm packages.
 
 ## Run locally
@@ -84,7 +86,7 @@ Host operations return `Result` values with string errors. Use `?` to propagate 
 - `server::poll(ms)` waits up to 0–60000 milliseconds for one complete request. Check `server::ready(req)` before dispatch. A timeout returns an empty table. Poll again to advance pending reads and writes. Native builds use nonblocking sockets. Node runs the listener in a worker.
 - Read `server::method(req)`, `path(req)`, `content_type(req)` and `body(req)`. The request target includes any query string. Routing and decoding belong to the application.
 - Answer once using `server::json(req,status,text)`, `text(req,status,text)` or `reply(req,status,mime,text)`. Serialize JSON yourself. Status must be 200–599. Supply an empty body for 204 or 304. A successful reply means the response was accepted for writing. Keep polling to drain queued output.
-- Plan for up to 32 connections, 8 KiB of headers, 64 KiB of request body and 1 MiB per buffered reply. Use HTTP/1.x with Host and Content-Length for bodies. Text must be UTF-8 without NUL. Use one request per connection. For WebSocket upgrades and chunked replies, see [async programs](portable-async.md). Chunked uploads, TLS termination and arbitrary headers remain unsupported. A slow database call or a blocking wait delays other handlers.
+- Plan for up to 32 connections, 8 KiB of headers, 64 KiB of request body and 1 MiB per buffered reply. Use HTTP/1.x with Host and Content-Length for bodies. Text must be UTF-8 without NUL. Use one request per connection. For WebSocket upgrades and chunked replies, see [async programs](portable-async.md). These hosted listeners do not support chunked uploads, TLS termination or arbitrary headers. For native Linux TLS use [the freestanding listener](native-services.md#serve-https-on-loopback). A slow database call or a blocking wait delays other handlers.
 
 ### Concurrent HTTP client
 

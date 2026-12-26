@@ -1,0 +1,130 @@
+// SQLite API adapter. Only database applications import the system engine.
+// The 16 handle slots are scalar OS pointers and monotonically increasing IDs.
+fn sqlError(msg: Int) -> Int {
+    let t=rt_dictionary();
+    rt_put(t,ptr("error"),msg);
+    return t;
+}
+fn sqlFailure(db: Int) -> Int {
+    let p=sqlite3_errmsg(db);
+    if p==0 { return sqlError(ptr("SQLite error")); }
+    let s=slice(p,lengthZ(p));
+    if !valid(s) { return sqlError(ptr("SQLite error")); }
+    return sqlError(s);
+}
+fn sqlInt(s: Int) -> Bool {
+    if rt_integerLiteral(s) || rt_eq(s,ptr("-9223372036854775808")) { return true; }
+    return rt_bytes(s)>1 && octet(s)==45 && octet(s+1)!=48 && rt_integerLiteral(slice(s+1,rt_bytes(s)-1));
+}
+fn runStatement(db: Int,stmt: Int,params: Int,query: Bool) -> Int {
+    let cols=sqlite3_column_count(stmt);
+    if (cols>0)!=query { return sqlError(ptr("use query for rows and exec for commands")); }
+    if cols>256 { return sqlError(ptr("SQL result too large")); }
+    let names=alloc(cols*8,0);
+    let seen=rt_dictionary();
+    var i=0;
+    while i<cols {
+        let name=sqlite3_column_name(stmt,i);
+        if name==0 || lengthZ(name)>4096 { return sqlError(ptr("invalid column name")); }
+        let field=slice(name,lengthZ(name));
+        if !valid(field) || rt_hasKey(seen,field) { return sqlError(ptr("use distinct SQL column names")); }
+        rt_put(seen,field,ptr("1"));
+        store(names+i*8,field);
+        i+=1;
+    }
+    let count=sqlite3_bind_parameter_count(stmt);
+    var expected=ptr("0");
+    if rt_hasKey(params,ptr("count")) { expected=rt_lookup(params,ptr("count")); }
+    if count>256 || !rt_eq(expected,rt_digits(count)) { return sqlError(ptr("incorrect SQL parameter count")); }
+    i=0;
+    while i<count {
+        if sqlite3_bind_parameter_name(stmt,i+1)!=0 { return sqlError(ptr("use anonymous ? placeholders")); }
+        let key=rt_digits(i);
+        let tag=rt_lookup(params,rt_concat(ptr("type"),key));
+        let v=rt_lookup(params,key);
+        var code=0;
+        if rt_eq(tag,ptr("text")) { code=sqlite3_bind_text(stmt,i+1,v,-1,0); }
+        else if rt_eq(tag,ptr("int")) && sqlInt(v) { code=sqlite3_bind_int64(stmt,i+1,rt_number(v)); }
+        else if rt_eq(tag,ptr("null")) { code=sqlite3_bind_null(stmt,i+1); }
+        else { return sqlError(ptr("invalid SQL parameter")); }
+        if code!=0 { return sqlFailure(db); }
+        i+=1;
+    }
+    let out=rt_dictionary();
+    let before=sqlite3_total_changes(db);
+    var rows=0;
+    var budget=4194304;
+    var status=sqlite3_step(stmt);
+    while status==100 {
+        if rows>=10000 || (rows+1)*cols>65536 { return sqlError(ptr("SQL result too large")); }
+        let prefix=rt_concat(rt_digits(rows),ptr(":"));
+        i=0;
+        while i<cols {
+            let key=rt_concat(prefix,load(names+i*8));
+            let kind=sqlite3_column_type(stmt,i);
+            if kind==4 { return sqlError(ptr("BLOB results require explicit SQL conversion")); }
+            var value=ptr("");
+            budget-=rt_bytes(key);
+            if kind==5 { rt_put(out,rt_concat(ptr("null"),key),ptr("1")); }
+            else {
+                let p=sqlite3_column_text(stmt,i);
+                let n=sqlite3_column_bytes(stmt,i);
+                if p==0 || n>budget { return sqlError(ptr("SQL result too large")); }
+                budget-=n;
+                value=slice(p,n);
+                if !valid(value) { return sqlError(ptr("invalid UTF-8 or NUL in SQL result")); }
+            }
+            if budget<0 { return sqlError(ptr("SQL result too large")); }
+            rt_put(out,key,value);
+            i+=1;
+        }
+        rows+=1;
+        status=sqlite3_step(stmt);
+    }
+    if status!=101 { return sqlFailure(db); }
+    rt_put(out,ptr("rows"),rt_digits(rows));
+    rt_put(out,ptr("changes"),rt_digits(sqlite3_total_changes(db)-before));
+    return out;
+}
+fn rt_hostDatabase(op: Int,id: Int,sql: Int,params: Int) -> Int {
+    let opening=rt_eq(op,ptr("open"));
+    if (opening && id!=0) || (!opening && id<=0) { return sqlError(ptr("unknown database")); }
+    var slot=state()+640;
+    while slot<state()+896 && load(slot)!=id { slot+=16; }
+    if slot==state()+896 { return sqlError(ptr("unknown database or too many connections")); }
+    if opening {
+        let handle=alloc(8,0);
+        let code=sqlite3_open(sql,handle);
+        let db=load(handle);
+        if db==0 { return sqlError(ptr("cannot open database")); }
+        if code!=0 || sqlite3_busy_timeout(db,2000)!=0 {
+            let failure=sqlFailure(db);
+            sqlite3_close(db);
+            return failure;
+        }
+        store(state()+624,load(state()+624)+1);
+        store(slot,load(state()+624));
+        store(slot+8,db);
+        let result=rt_dictionary();
+        rt_put(result,ptr("id"),rt_digits(load(slot)));
+        return result;
+    }
+    let db=load(slot+8);
+    if rt_eq(op,ptr("close")) {
+        if sqlite3_close(db)!=0 { return sqlFailure(db); }
+        clear(slot,16);
+        return rt_dictionary();
+    }
+    if !rt_eq(op,ptr("exec")) && !rt_eq(op,ptr("query")) { return sqlError(ptr("unknown database operation")); }
+    let stmt=alloc(8,0);
+    let tail=alloc(8,0);
+    if sqlite3_prepare_v2(db,sql,-1,stmt,tail)!=0 { return sqlFailure(db); }
+    var rest=load(tail);
+    while octet(rest)==32 || octet(rest)==13 || octet(rest)==10 || octet(rest)==9 { rest+=1; }
+    var answer=sqlError(ptr("expected one SQL statement"));
+    if load(stmt)!=0 {
+        if octet(rest)==0 { answer=runStatement(db,load(stmt),params,rt_eq(op,ptr("query"))); }
+        sqlite3_finalize(load(stmt));
+    }
+    return answer;
+}

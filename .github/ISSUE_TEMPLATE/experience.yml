@@ -1,0 +1,21 @@
+name: Feedback or documentation
+description: Tell us where you got stuck or suggest an improvement.
+body:
+  - type: textarea
+    id: goal
+    attributes:
+      label: What were you trying to do?
+      description: Include a link to the relevant instructions or example if possible.
+    validations:
+      required: true
+  - type: textarea
+    id: experience
+    attributes:
+      label: What made this difficult?
+      description: Mention your platform, version and any workaround you tried.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would help?

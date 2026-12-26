@@ -1,0 +1,382 @@
+// Shared HTTP/1.1 wire format for direct clients, TLS and listeners.
+fn problem(msg: Int) -> Int {
+    let t=rt_dictionary();
+    rt_put(t,ptr("error"),msg);
+    return t;
+}
+fn address(port: Int) -> Int {
+    let p=alloc(16,0);
+    storeByte(p,2);
+    storeByte(p+2,port/256);
+    storeByte(p+3,port%256);
+    storeByte(p+4,127);
+    storeByte(p+7,1);
+    return p;
+}
+fn httpNumber(p: Int,n: Int,base: Int) -> Int {
+    if n<1 { return -1; }
+    var v=0;
+    var i=0;
+    while i<n {
+        let b=octet(p+i);
+        var k=16;
+        if b>=48 && b<=57 { k=b-48; }
+        if b>=65 && b<=70 { k=b-55; }
+        if b>=97 && b<=102 { k=b-87; }
+        if k>=base { return -1; }
+        v=v*base+k;
+        if v>4294967295 { return -1; }
+        i+=1;
+    }
+    return v;
+}
+fn eol(p: Int,start: Int,n: Int) -> Int {
+    var i=start;
+    while i+1<n {
+        if octet(p+i)==13 && octet(p+i+1)==10 { return i; }
+        i+=1;
+    }
+    return -1;
+}
+fn clean(s: Int) -> Bool {
+    var i=0;
+    while i<rt_bytes(s) {
+        if octet(s+i)<32 || octet(s+i)==127 { return false; }
+        i+=1;
+    }
+    return true;
+}
+fn methodAllowed(method: Int) -> Bool {
+    return rt_eq(method,ptr("GET")) || rt_eq(method,ptr("POST")) || rt_eq(method,ptr("PUT")) ||
+        rt_eq(method,ptr("DELETE")) || rt_eq(method,ptr("PATCH"));
+}
+fn headers(result: Int,p: Int,n: Int,client: Bool) -> Int {
+    let first=eol(p,0,n);
+    if first<0 { return -1; }
+    let line=slice(p,first);
+    if !clean(line) || !valid(line) { return -1; }
+    if client {
+        if first<12 || !rt_eq(slice(p,9),ptr("HTTP/1.1 ")) { return -1; }
+        let code=httpNumber(p+9,3,10);
+        if code<100 || code>599 || code==101 || (first>12 && octet(p+12)!=32) { return -1; }
+        rt_put(result,ptr("status"),rt_digits(code));
+    } else {
+        var space=0;
+        while space<first && octet(p+space)!=32 { space+=1; }
+        if space+10>=first || octet(p+space+1)!=47 || !rt_eq(slice(p+first-9,9),ptr(" HTTP/1.1")) { return -1; }
+        var at=space+1;
+        while at<first-9 {
+            if octet(p+at)==32 { return -1; }
+            at+=1;
+        }
+        let method=slice(p,space);
+        if !methodAllowed(method) { return -1; }
+        rt_put(result,ptr("method"),method);
+        rt_put(result,ptr("path"),slice(p+space+1,first-space-10));
+    }
+    var length=0;
+    var framed=false;
+    var i=first+2;
+    while i<n-2 {
+        let end=eol(p,i,n);
+        if end<=i { return -1; }
+        let h=slice(p+i,end-i);
+        if !clean(h) || !valid(h) { return -1; }
+        var j=i;
+        while j<end && octet(p+j)!=58 {
+            let c=octet(p+j);
+            if c<=32 || c>=127 { return -1; }
+            if c>=65 && c<=90 { storeByte(p+j,c+32); }
+            j+=1;
+        }
+        if j==i || j==end { return -1; }
+        let name=slice(p+i,j-i);
+        j+=1;
+        while j<end && octet(p+j)==32 { j+=1; }
+        if rt_eq(name,ptr("content-length")) {
+            if framed { return -1; }
+            framed=true;
+            length=httpNumber(p+j,end-j,10);
+            if length<0 { return -1; }
+        } else if rt_eq(name,ptr("transfer-encoding")) {
+            if !client || framed || !rt_eq(slice(p+j,end-j),ptr("chunked")) { return -1; }
+            framed=true;
+            length=-2;
+        } else if rt_eq(name,ptr("content-type")) {
+            rt_put(result,ptr("type"),slice(p+j,end-j));
+        }
+        if !client && (rt_eq(name,ptr("upgrade")) || rt_eq(name,ptr("connection")) ||
+            rt_eq(name,ptr("sec-websocket-key")) || rt_eq(name,ptr("sec-websocket-version"))) {
+            if rt_hasKey(result,name) { return -1; }
+            rt_put(result,name,slice(p+j,end-j));
+        }
+        i=end+2;
+    }
+    if client {
+        let status=rt_number(rt_lookup(result,ptr("status")));
+        if status<200 || status==204 || status==304 { return 0; }
+        if !framed { return -3; }
+    }
+    return length;
+}
+fn payload(header: Int,body: Int) -> Int {
+    let t=rt_dictionary();
+    rt_pushText(t,header);
+    rt_pushText(t,ptr("\r\nConnection: close\r\nContent-Length: "));
+    rt_pushText(t,rt_digits(rt_bytes(body)));
+    rt_pushText(t,ptr("\r\n\r\n"));
+    rt_pushText(t,body);
+    return rt_finish(t);
+}
+// Strict IPv4 and bracketed IPv6 literals use raw TCP. A hostname or HTTPS
+// request goes through the platform provider with a separate deadline.
+fn ipv4(host: Int,port: Int) -> Int {
+    let addr=address(port);
+    let n=rt_bytes(host);
+    var i=0;
+    var field=0;
+    while field<4 {
+        let start=i;
+        while i<n && octet(host+i)!=46 { i+=1; }
+        if i==start || i-start>3 || (i-start>1 && octet(host+start)==48) { return 0; }
+        let part=httpNumber(host+start,i-start,10);
+        if part<0 || part>255 { return 0; }
+        storeByte(addr+4+field,part);
+        field+=1;
+        i+=1;
+    }
+    if i!=n+1 { return 0; }
+    return addr;
+}
+// Parse bracketed IPv6 literals directly into sockaddr_in6. One "::"
+// may stand for at least one zero group. Reject scope IDs and mixed forms.
+fn ipv6(host: Int,port: Int) -> Int {
+    let n=rt_bytes(host)-1;
+    if n<3 || n>40 || octet(host+n)!=93 { return 0; }
+    let addr=alloc(32,0);
+    storeByte(addr,v6Family());
+    storeByte(addr+2,port/256);
+    storeByte(addr+3,port%256);
+    let groups=addr+8;
+    var i=1;
+    var count=0;
+    var gap= -1;
+    if octet(host+i)==58 {
+        if octet(host+i+1)!=58 { return 0; }
+        gap=0;
+        i+=2;
+    }
+    while i<n {
+        if count>=8 { return 0; }
+        let start=i;
+        while i<n && octet(host+i)!=58 { i+=1; }
+        if i==start || i-start>4 { return 0; }
+        let v=httpNumber(host+start,i-start,16);
+        if v<0 { return 0; }
+        storeByte(groups+count*2,v/256);
+        storeByte(groups+count*2+1,v%256);
+        count+=1;
+        if i<n {
+            i+=1;
+            if i==n { return 0; }
+            if octet(host+i)==58 {
+                if gap>=0 { return 0; }
+                gap=count;
+                i+=1;
+            }
+        }
+    }
+    if gap<0 && count!=8 { return 0; }
+    if gap>=0 {
+        if count>=8 { return 0; }
+        let shift=2*(8-count);
+        var j=count*2;
+        while j>gap*2 {
+            j-=1;
+            storeByte(groups+j+shift,octet(groups+j));
+        }
+        clear(groups+gap*2,shift);
+    }
+    return addr;
+}
+fn sockSize(addr: Int) -> Int {
+    if octet(addr)==v6Family() { return 28; }
+    return 16;
+}
+fn parseTarget(method: Int,url: Int,body: Int,seconds: Int,target: Int) -> Int {
+    let n=rt_bytes(url);
+    if seconds<1 || seconds>120 || !methodAllowed(method) || n<=7 || n>16384 || rt_bytes(body)>8388608 || !clean(url) {
+        return problem(ptr("invalid request, size or timeout"));
+    }
+    let tls=n>8 && rt_eq(slice(url,8),ptr("https://"));
+    if !tls && !rt_eq(slice(url,7),ptr("http://")) { return problem(ptr("expected HTTP or HTTPS")); }
+    var first=7;
+    var port=80;
+    if tls { first=8; port=443; }
+    var i=first;
+    let bracket=octet(url+i)==91;
+    if bracket {
+        while i<n && octet(url+i)!=93 { i+=1; }
+        if i==n { return problem(ptr("unclosed IPv6 host")); }
+        i+=1;
+        if i<n && octet(url+i)!=58 && octet(url+i)!=47 && octet(url+i)!=63 { return problem(ptr("invalid IPv6 host")); }
+    } else {
+        while i<n && octet(url+i)!=58 && octet(url+i)!=47 && octet(url+i)!=63 {
+            let b=octet(url+i);
+            if !(b>=48 && b<=57) && !(b>=65 && b<=90) && !(b>=97 && b<=122) && b!=45 && b!=46 {
+                return problem(ptr("invalid HTTP host"));
+            }
+            i+=1;
+        }
+    }
+    if i==first || i-first>253 { return problem(ptr("invalid HTTP host")); }
+    let host=slice(url+first,i-first);
+    if i<n && octet(url+i)==58 {
+        i+=1;
+        let start=i;
+        while i<n && octet(url+i)!=47 && octet(url+i)!=63 { i+=1; }
+        port=httpNumber(url+start,i-start,10);
+        if port<1 || port>65535 { return problem(ptr("invalid HTTP port")); }
+    }
+    var path=ptr("/");
+    if i<n {
+        path=slice(url+i,n-i);
+        if octet(path)==63 { path=rt_concat(ptr("/"),path); }
+    }
+    var pos=0;
+    while pos<rt_bytes(path) {
+        let ch=octet(path+pos);
+        if ch==32 || ch==35 || ch==92 { return problem(ptr("invalid URL path")); }
+        pos+=1;
+    }
+    var addr=0;
+    if bracket {
+        addr=ipv6(host,port);
+        if addr==0 { return problem(ptr("invalid IPv6 address")); }
+    } else { addr=ipv4(host,port); }
+    // Avoid delegating ambiguous dotted or abbreviated numbers to a resolver.
+    if addr==0 {
+        var k=0;
+        var label=0;
+        var letters=false;
+        while k<rt_bytes(host) {
+            let b=octet(host+k);
+            if b==46 {
+                if label==0 || octet(host+k-1)==45 { return problem(ptr("invalid HTTP host")); }
+                label=0;
+            } else {
+                if label>=63 || (label==0 && b==45) { return problem(ptr("invalid HTTP host")); }
+                if b>=65 { letters=true; }
+                label+=1;
+            }
+            k+=1;
+        }
+        if !letters || octet(host+k-1)==45 { return problem(ptr("invalid HTTP host")); }
+    }
+    store(target,host);
+    store(target+8,port);
+    store(target+16,path);
+    store(target+24,slice(url+first,i-first));
+    store(target+32,addr);
+    if tls { store(target+40,1); }
+    return 0;
+}
+fn requestBytes(target: Int,method: Int,body: Int) -> Int {
+    let h=rt_dictionary();
+    rt_pushText(h,method);
+    rt_pushText(h,ptr(" "));
+    rt_pushText(h,load(target+16));
+    rt_pushText(h,ptr(" HTTP/1.1\r\nHost: "));
+    rt_pushText(h,load(target+24));
+    rt_pushText(h,ptr("\r\nContent-Type: application/json"));
+    return payload(rt_finish(h),body);
+}
+fn parseHead(c: Int,client: Bool) -> Int {
+    if load(c+80)>0 { return 1; }
+    let packet=load(c+40);
+    let p=load(packet+24);
+    let n=load(packet+32);
+    var i=load(c+64);
+    while i+4<=n {
+        if i+4>32768 { return -1; }
+        if octet(p+i)==13 && octet(p+i+1)==10 && octet(p+i+2)==13 && octet(p+i+3)==10 {
+            let length=headers(load(c+48),p,i+4,client);
+            if length== -1 { return -1; }
+            if client {
+                let code=rt_number(rt_lookup(load(c+48),ptr("status")));
+                if code<200 {
+                    // Skip informational responses without discarding a coalesced final header.
+                    if load(c+136)>=8 { return -1; }
+                    store(c+136,load(c+136)+1);
+                    let rest=n-i-4;
+                    copy(p,p+i+4,rest);
+                    store(packet+32,rest);
+                    store(c+48,rt_dictionary());
+                    store(c+64,0);
+                    return parseHead(c,true);
+                }
+                if load(c+24)==5 && length>8388608 { return -1; }
+            }
+            store(c+72,length);
+            store(c+80,i+4);
+            return 1;
+        }
+        i+=1;
+    }
+    store(c+64,i);
+    return 0;
+}
+// Decode one body segment. Zero means pending, -1 malformed and -2 complete.
+// A chunk can span reads. Keep only unread bytes after a large read.
+// The isolated transfer can consume the current span immediately without
+// allocating a new managed string for every downloaded segment.
+fn segment(c: Int,span: Int) -> Int {
+    let packet=load(c+40);
+    let p=load(packet+24);
+    let n=load(packet+32);
+    var i=load(c+80);
+    var available=n-i;
+    let framing=load(c+72);
+    let eof=load(c+96)!=0;
+    if framing>=0 {
+        let left=framing-load(c+104);
+        if available>left { return -1; }
+        if left==0 { return -2; }
+    } else if framing== -2 {
+        if load(c+88)== -1 {
+            if available<2 { return 0; }
+            if octet(p+i)!=13 || octet(p+i+1)!=10 { return -1; }
+            i+=2;
+            available-=2;
+            store(c+80,i);
+            store(c+88,0);
+        }
+        if load(c+88)==0 {
+            let end=eol(p,i,n);
+            if end<0 { if available>9 { return -1; } return 0; }
+            if end-i>8 { return -1; }
+            let size=httpNumber(p+i,end-i,16);
+            if size<0 || (load(c+24)==5 && load(c+104)+size>8388608) { return -1; }
+            if size==0 {
+                if n<end+4 { return 0; }
+                if n!=end+4 || octet(p+end+2)!=13 || octet(p+end+3)!=10 { return -1; }
+                return -2;
+            }
+            i=end+2;
+            store(c+80,i);
+            store(c+88,size);
+            available=n-i;
+        }
+        if available>load(c+88) { available=load(c+88); }
+    } else if available==0 && eof { return -2; }
+    if available==0 { return 0; }
+    if available>16384 { available=16384; }
+    if framing== -2 {
+        let rest=load(c+88)-available;
+        if rest==0 { store(c+88,-1); } else { store(c+88,rest); }
+    }
+    store(c+104,load(c+104)+available);
+    store(c+80,i+available);
+    if span!=0 { store(span,available); return p+i; }
+    return slice(p+i,available);
+}

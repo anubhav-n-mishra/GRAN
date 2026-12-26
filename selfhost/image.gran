@@ -48,7 +48,11 @@ fn define(t: Table, name: Str, value: Str) {
     if hasKey(t,id) { fail(concat("duplicate x64 symbol ",name)); }
     put(t,id,value);
 }
-fn mark(t: Table, name: Str) { define(t,name,lookup(t,"pc64")); }
+fn mark(t: Table, name: Str) {
+    // A branch can enter with a different accumulator.
+    put(t,"raxSlot","");
+    define(t,name,lookup(t,"pc64"));
+}
 fn fix(t: Table, opcode: Str, symbol: Str, relative: Bool) {
     write(t,opcode);
     let index=lookup(t,"fixups");
@@ -65,7 +69,8 @@ fn fix(t: Table, opcode: Str, symbol: Str, relative: Bool) {
 fn start(t: Table) {
     put(t,"pc64","0");
     put(t,"fixups","0");
-    fix(t,"e9","g_main",true);
+    if hasKey(t,"freestanding") { fix(t,"e9","bareEntry",true); }
+    else { fix(t,"e9","g_main",true); }
 }
 fn data(t: Table, name: Str, quoted: Str) {
     let text=dictionary();
@@ -131,11 +136,21 @@ fn link(t: Table) -> Str {
         pushText(out,concat(width,width));
         pushText(out,cut(host,mid+1,last));
     }
+    relocate(t,t,out);
+    if windows { pushText(out,little(0,(512-length%512)%512)); }
+    return finish(out);
+}
+
+fn relocate(t: Table, runtime: Table, out: Table) {
     var k=0;
     while k<number(lookup(t,"fixups")) {
         let index=digits(k);
         let name=lookup(t,key("symbol64",index));
-        let address=lookup(t,key("address",name));
+        var address=lookup(t,key("address",name));
+        if address=="" && hasKey(t,"freestanding") {
+            address=lookup(runtime,key("address",name));
+            if address=="" { fail(concat("unsupported freestanding runtime operation ",name)); }
+        }
         if address=="" { fail(concat("missing x64 symbol ",name)); }
         let delta=number(address)-number(lookup(t,key("base64",index)));
         if delta>2147483647 || delta<0-2147483648 { fail("x64 displacement out of range"); }
@@ -144,6 +159,4 @@ fn link(t: Table) -> Str {
         k+=1;
     }
     pushText(out,lookup(t,"chunk"));
-    if windows { pushText(out,little(0,(512-length%512)%512)); }
-    return finish(out);
 }

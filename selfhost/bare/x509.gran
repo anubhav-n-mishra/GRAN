@@ -1,0 +1,515 @@
+// Restricted server-authentication profile, RFC 5280 and RFC 9525.
+// Use the ordered TLS chain and an explicitly configured trust bundle.
+// Unsupported constraints and critical extensions fail closed.
+fn readSequence(r: Int) -> Int {
+    let start=load(r);
+    derValue(r,48);
+    if left(r)<0 { return ptr(""); }
+    return slice(start,load(r)-start);
+}
+fn timeDigits(r: Int,count: Int) -> Int {
+    var value=0; var i=0;
+    while i<count {
+        let b=field(r,1);
+        if b<48 || b>57 { store(r+8,-1); return -1; }
+        value=value*10+b-48;
+        i+=1;
+    }
+    return value;
+}
+fn leapDays(year: Int) -> Int {
+    let y=year-1;
+    return y/4-y/100+y/400;
+}
+fn certTime(r: Int) -> Int {
+    if left(r)<2 { return -1; }
+    let tag=octet(load(r));
+    if tag!=23 && tag!=24 { return -1; }
+    let time=cursor(derValue(r,tag));
+    var year=0;
+    if tag==23 {
+        year=timeDigits(time,2);
+        if year>=50 { year+=1900; } else { year+=2000; }
+    } else { year=timeDigits(time,4); }
+    let month=timeDigits(time,2); let day=timeDigits(time,2);
+    let hour=timeDigits(time,2); let minute=timeDigits(time,2); let second=timeDigits(time,2);
+    if field(time,1)!=90 || left(time)!=0 || year<1 || month<1 || month>12 ||
+        day<1 || hour>23 || minute>59 || second>59 { return -1; }
+    var days=(year-1970)*365+leapDays(year)-leapDays(1970);
+    var i=1;
+    while i<=month {
+        var len=31;
+        if i==2 { len=28+leapDays(year+1)-leapDays(year); }
+        else if i==4 || i==6 || i==9 || i==11 { len=30; }
+        if i==month {
+            if day>len { return -1; }
+            days+=day-1;
+        } else { days+=len; }
+        i+=1;
+    }
+    return ((days*24+hour)*60+minute)*60+second;
+}
+fn dnsByte(b: Int) -> Int {
+    if b>=65 && b<=90 { return b+32; }
+    return b;
+}
+fn dnsIdentity(host: Int,name: Int) -> Bool {
+    let n=rt_bytes(name); let size=rt_bytes(host);
+    if size==0 || n==0 { return false; }
+    var i=0; var j=0;
+    if n>2 && octet(name)==42 && octet(name+1)==46 {
+        // Only a complete leftmost label can be a wildcard.
+        while i<size && octet(host+i)!=46 { i+=1; }
+        if i==0 || i==size { return false; }
+        var dot=2;
+        while dot<n && octet(name+dot)!=46 { dot+=1; }
+        if dot<=2 || dot+1>=n { return false; }
+        j=1;
+    }
+    if size-i!=n-j { return false; }
+    while j<n {
+        if dnsByte(octet(host+i))!=dnsByte(octet(name+j)) { return false; }
+        i+=1; j+=1;
+    }
+    return true;
+}
+fn matchSan(target: Int,body: Int) -> Bool {
+    let input=cursor(body); let names=cursor(derValue(input,48));
+    let addr=load(target+32);
+    var matchFound=false;
+    while left(names)>0 {
+        let kind=octet(load(names));
+        let name=derValue(names,kind);
+        if kind==130 && addr==0 && dnsIdentity(load(target),name) { matchFound=true; }
+        if kind==135 && addr!=0 {
+            if octet(addr)==2 && sameBytes(name,slice(addr+4,4)) { matchFound=true; }
+            if octet(addr)==10 && sameBytes(name,slice(addr+8,16)) { matchFound=true; }
+        }
+    }
+    return left(input)==0 && left(names)==0 && matchFound;
+}
+fn permitsServer(body: Int) -> Bool {
+    let input=cursor(body); let list=cursor(derValue(input,48));
+    let server=hexBytes(ptr("2b06010505070301"));
+    var allowed=false;
+    while left(list)>0 {
+        if sameBytes(derValue(list,6),server) { allowed=true; }
+    }
+    return left(input)==0 && left(list)==0 && allowed;
+}
+fn constraints(body: Int,depth: Int) -> Bool {
+    let input=cursor(body); let seq=cursor(derValue(input,48));
+    if left(input)!=0 { return false; }
+    var ca=false;
+    if left(seq)>0 && octet(load(seq))==1 {
+        if !sameBytes(derValue(seq,1),be(255,1)) { return false; }
+        ca=true;
+    }
+    if (depth>0)!=ca { return false; }
+    if left(seq)>0 {
+        let limit=positive(seq);
+        if !ca || rt_bytes(limit)>3 || field(cursor(limit),rt_bytes(limit))<depth-1 { return false; }
+    }
+    return left(seq)==0;
+}
+fn certExtensions(ext: Int,target: Int,depth: Int,result: Int) -> Bool {
+    let r=cursor(ext);
+    let list=cursor(derValue(r,48));
+    if left(r)!=0 { return false; }
+    var hasCA=false; var matched=false;
+    let seen=rt_dictionary();
+    var total=0;
+    while left(list)>0 {
+        let entry=cursor(derValue(list,48));
+        let oid=derValue(entry,6);
+        if rt_bytes(oid)==0 || rt_bytes(oid)>64 || total>=128 { return false; }
+        total+=1;
+        let label=rt_dictionary();
+        var i=0;
+        while i<rt_bytes(oid) {
+            rt_pushText(label,rt_digits(octet(oid+i))); rt_pushText(label,ptr("."));
+            i+=1;
+        }
+        let tag=rt_finish(label);
+        if rt_hasKey(seen,tag) { return false; }
+        rt_put(seen,tag,ptr("1"));
+        var critical=false;
+        if left(entry)>0 && octet(load(entry))==1 {
+            if !sameBytes(derValue(entry,1),be(255,1)) { return false; }
+            critical=true;
+        }
+        let body=derValue(entry,4);
+        if left(entry)!=0 { return false; }
+        var id= -1;
+        if rt_bytes(oid)==3 && u16(oid)==21789 { id=octet(oid+2); }
+        if id==19 {
+            if !constraints(body,depth) { return false; }
+            hasCA=true;
+        } else if id==15 {
+            let usage=cursor(body); let bits=derValue(usage,3);
+            if left(usage)!=0 || rt_bytes(bits)<2 || rt_bytes(bits)>3 || octet(bits)>7 { return false; }
+            let trailing=shiftL(1,octet(bits))-1;
+            if wordAnd(octet(bits+rt_bytes(bits)-1),trailing)!=0 { return false; }
+            var requiredBit=128;
+            if depth>0 { requiredBit=4; }
+            store(result+64,wordAnd(octet(bits+1),2));
+            if wordAnd(octet(bits+1),requiredBit)==0 { return false; }
+        } else if id==31 && !critical {
+            // Keep the signed distribution points. Access is deferred until
+            // the full path and the TLS peer proof have both succeeded.
+            store(result+72,body);
+        } else if id==37 {
+            if !permitsServer(body) { return false; }
+        } else if id==17 && depth==0 {
+            matched=matchSan(target,body);
+        } else if critical || id==30 || id==33 || id==36 || id==54 { return false; }
+    }
+    return left(list)==0 && ((depth==0 && matched) || (depth>0 && hasCA));
+}
+// Fields: exact DER, signed TBSCertificate, issuer, subject, SPKI,
+// AlgorithmIdentifier contents, signature bytes.
+fn certificate(raw: Int,target: Int,depth: Int,seconds: Int) -> Int {
+    let input=cursor(raw);
+    let outer=cursor(derValue(input,48));
+    let signed=readSequence(outer);
+    let alg=derValue(outer,48);
+    let bits=derValue(outer,3);
+    if left(input)!=0 || left(outer)!=0 || rt_bytes(bits)<2 || octet(bits)!=0 { return 0; }
+    let t=cursor(derValue(cursor(signed),48));
+    if !sameBytes(derValue(t,160),hexBytes(ptr("020102"))) { return 0; }
+    let serial=positive(t);
+    if rt_bytes(serial)==0 || rt_bytes(serial)>20 || !sameBytes(derValue(t,48),alg) { return 0; }
+    let issuer=readSequence(t);
+    let validity=cursor(derValue(t,48));
+    let start=certTime(validity); let end=certTime(validity);
+    if left(validity)!=0 || start== -1 || end== -1 || seconds<start || seconds>end { return 0; }
+    let subject=readSequence(t);
+    let key=readSequence(t);
+    let extensions=derValue(t,163);
+    let result=vec(raw,signed,issuer,subject,key,alg);
+    store(result+56,serial);
+    store(result+64,1);
+    if left(t)!=0 || rt_bytes(issuer)<=2 || (depth>0 && rt_bytes(subject)<=2) || !certExtensions(extensions,target,depth,result) { return 0; }
+    store(result+48,slice(bits+1,rt_bytes(bits)-1));
+    return result;
+}
+fn issuedBy(child: Int,issuer: Int) -> Bool {
+    if !sameBytes(load(child+16),load(issuer+24)) { return false; }
+    let alg=load(child+40);
+    var scheme=0;
+    if sameBytes(alg,hexBytes(ptr("06092a864886f70d01010b0500"))) { scheme=1025; }
+    else if sameBytes(alg,hexBytes(ptr("06092a864886f70d01010c0500"))) { scheme=1281; }
+    else if sameBytes(alg,hexBytes(ptr("06092a864886f70d01010d0500"))) { scheme=1537; }
+    else if sameBytes(alg,hexBytes(ptr("06082a8648ce3d040302"))) { scheme=1027; }
+    else if sameBytes(alg,hexBytes(ptr("06082a8648ce3d040303"))) { scheme=1283; }
+    else if sameBytes(alg,hexBytes(ptr("06082a8648ce3d040304"))) { scheme=1539; }
+    else { return false; }
+    let hash=sha2(load(child+8),scheme/256*16-32);
+    return verifyIssuer(load(issuer+32),scheme,hash,load(child+48));
+}
+// A name is only an index. Acceptance requires the anchor policy and
+// signature checks below, even when two issuers use the same subject.
+fn anchorName(raw: Int) -> Int {
+    let outer=cursor(derValue(cursor(raw),48));
+    let t=cursor(derValue(outer,48));
+    derValue(t,160); derValue(t,2);
+    derValue(t,48); derValue(t,48); derValue(t,48);
+    return readSequence(t);
+}
+fn trustedPeer(target: Int,certificates: Int,path: Int) -> Int {
+    let seconds=utcSeconds();
+    if seconds<=0 { return 0; }
+    let lists=revocationLists(seconds);
+    if lists==0 { return 0; }
+    let r=cursor(slice(certificates+4,rt_bytes(certificates)-4));
+    if field(r,1)!=0 { return 0; }
+    let entries=cursor(vector(r,3));
+    if left(r)!=0 { return 0; }
+    var ca=envPath(ptr("GRAN_CA_BUNDLE="));
+    if ca==0 { ca=envPath(ptr("CURL_CA_BUNDLE=")); }
+    let roots=alloc(2048*8,0);
+    let subjects=alloc(2048*8,0);
+    var count=0;
+    if ca==0 { count=platformRoots(roots); }
+    else { count=fileRoots(roots,ca); }
+    if count<=0 { return 0; }
+    var index=0;
+    while index<count {
+        store(subjects+index*8,anchorName(load(roots+index*8)));
+        index+=1;
+    }
+    // Bound and consume the entire TLS vector before selecting a path.
+    let chain=alloc(16*8,0);
+    var length=0;
+    while left(entries)>0 {
+        let raw=vector(entries,3);
+        if rt_bytes(raw)==0 || field(entries,2)!=0 || length>=16 { return 0; }
+        store(chain+length*8,raw);
+        length+=1;
+    }
+    if left(entries)!=0 { return 0; }
+    var leaf=0; var child=0; var depth=0;
+    while depth<length {
+        let raw=load(chain+depth*8);
+        let next=certificate(raw,target,depth,seconds);
+        if next==0 || (child!=0 && !permittedIssuer(child,next,lists)) { return 0; }
+        store(path+8+depth*8,next);
+        if depth==0 { leaf=load(next+32); }
+        // Prefer a verified path to a local anchor before following an
+        // additional cross-certificate supplied by the remote endpoint.
+        var i=0;
+        while i<count {
+            let root=load(roots+i*8);
+            if sameBytes(raw,root) {
+                if depth==0 && load(lists)>0 { return 0; }
+                store(path,depth); return leaf;
+            }
+            if sameBytes(load(next+16),load(subjects+i*8)) {
+                let anchor=certificate(root,target,depth+1,seconds);
+                if anchor!=0 && permittedIssuer(next,anchor,lists) {
+                    store(path+16+depth*8,anchor); store(path,depth+1);
+                    return leaf;
+                }
+            }
+            i+=1;
+        }
+        child=next; depth+=1;
+    }
+    return 0;
+}
+
+// Optional local, complete direct CRLs. When configured, every certificate
+// below the trust anchor must have one current, authenticated issuer list.
+// No network access, delta merging, indirect issuers or distribution scopes.
+fn listExtensions(r: Int,entry: Bool) -> Bool {
+    let items=cursor(derValue(r,48));
+    if left(r)!=0 || left(items)<=0 { return false; }
+    let seen=rt_dictionary();
+    while left(items)>0 {
+        let e=cursor(derValue(items,48));
+        let oid=derValue(e,6);
+        if rt_bytes(oid)!=3 || u16(oid)!=21789 { return false; }
+        let id=octet(oid+2);
+        let name=rt_digits(id);
+        if rt_hasKey(seen,name) { return false; }
+        rt_put(seen,name,ptr("1"));
+        // Only non-critical metadata. Reject delta indicators, issuing
+        // distribution points, certificateIssuer and unknown extensions.
+        let data=cursor(derValue(e,4));
+        if left(e)!=0 { return false; }
+        if entry && id==21 {
+            let reason=derValue(data,10);
+            if rt_bytes(reason)!=1 || octet(reason)>10 || octet(reason)==7 || octet(reason)==8 { return false; }
+        } else if !entry && id==20 {
+            let number=derValue(data,2);
+            if rt_bytes(number)==0 || rt_bytes(number)>20 || octet(number)>=128 { return false; }
+        } else if !entry && id==35 {
+            if rt_bytes(derValue(data,48))==0 { return false; }
+        } else { return false; }
+        if left(data)!=0 { return false; }
+    }
+    return left(items)==0;
+}
+fn parseList(raw: Int,seconds: Int) -> Int {
+    let input=cursor(raw);
+    let outer=cursor(derValue(input,48));
+    let signed=readSequence(outer);
+    let alg=derValue(outer,48);
+    let bits=derValue(outer,3);
+    if left(input)!=0 || left(outer)!=0 || rt_bytes(bits)<2 || octet(bits)!=0 { return 0; }
+    let t=cursor(derValue(cursor(signed),48));
+    var v2=false;
+    if left(t)>0 && octet(load(t))==2 {
+        if !sameBytes(derValue(t,2),be(1,1)) { return 0; }
+        v2=true;
+    }
+    if !sameBytes(derValue(t,48),alg) { return 0; }
+    let issuer=readSequence(t);
+    let start=certTime(t); let end=certTime(t);
+    if rt_bytes(issuer)<=2 || start== -1 || end== -1 || seconds<start || seconds>=end { return 0; }
+    var revoked=ptr("");
+    if left(t)>0 && octet(load(t))==48 { revoked=derValue(t,48); }
+    if left(t)>0 && (!v2 || !listExtensions(cursor(derValue(t,160)),false)) { return 0; }
+    if left(t)!=0 { return 0; }
+    let result=vec(raw,signed,issuer,revoked,0,alg);
+    store(result+48,slice(bits+1,rt_bytes(bits)-1));
+    if v2 { store(result+56,1); }
+    return result;
+}
+fn revocationLists(seconds: Int) -> Int {
+    let path=envPath(ptr("GRAN_CRL_BUNDLE="));
+    let lists=alloc(520,0);
+    if path==0 { return lists; }
+    let bundle=cursor(read(rt_dictionary(),path,0,false,4194304));
+    while left(bundle)>0 {
+        let raw=pemNext(bundle,ptr("X509 CRL"));
+        if raw!=0 {
+            let item=parseList(raw,seconds);
+            if item==0 || load(lists)>=64 { return 0; }
+            store(lists,load(lists)+1);
+            store(lists+8*load(lists),item);
+        }
+    }
+    if left(bundle)!=0 || load(lists)==0 { return 0; }
+    return lists;
+}
+fn permittedIssuer(child: Int,issuer: Int,lists: Int) -> Bool {
+    if !issuedBy(child,issuer) { return false; }
+    if load(lists)==0 { return true; }
+    return currentStatus(child,issuer,lists);
+}
+fn currentStatus(child: Int,issuer: Int,lists: Int) -> Bool {
+    if load(issuer+64)==0 { return false; }
+    var i=1; var found=false;
+    while i<=load(lists) {
+        let item=load(lists+i*8);
+        if sameBytes(load(item+16),load(issuer+24)) {
+            if found || !issuedBy(item,issuer) { return false; }
+            found=true;
+            let entries=cursor(load(item+24));
+            while left(entries)>0 {
+                let e=cursor(derValue(entries,48));
+                let serial=positive(e);
+                if rt_bytes(serial)==0 || rt_bytes(serial)>20 || sameBytes(serial,load(child+56)) || certTime(e)== -1 { return false; }
+                if left(e)>0 && (load(item+56)==0 || !listExtensions(e,true)) { return false; }
+                if left(e)!=0 { return false; }
+            }
+            if left(entries)!=0 { return false; }
+        }
+        i+=1;
+    }
+    return found;
+}
+
+fn fileRoots(roots: Int,ca: Int) -> Int {
+    let bundle=cursor(read(rt_dictionary(),ca,0,false,4194304));
+    var count=0;
+    while left(bundle)>0 {
+        let root=pemNext(bundle,ptr("CERTIFICATE"));
+        if root!=0 {
+            if count>=2048 { return 0; }
+            store(roots+count*8,root);
+            count+=1;
+        }
+    }
+    if left(bundle)!=0 { return 0; }
+    return count;
+}
+
+// The operator authorizes exact HTTP origins. Certificate data can select
+// a path at those origins only. No cookies, application data, redirect
+// following or recursive TLS validation on this channel.
+fn authorizedOrigin(origins: Int,authority: Int) -> Bool {
+    let expected=rt_concat(ptr("http://"),authority);
+    let n=rt_bytes(origins);
+    var start=0; var i=0;
+    while i<=n {
+        if i==n || octet(origins+i)==44 {
+            if i-start==rt_bytes(expected) && sameBytes(slice(origins+start,i-start),expected) { return true; }
+            start=i+1;
+        }
+        i+=1;
+    }
+    return false;
+}
+// RFC 5280 section 4.2.1.13. Only direct, unscoped fullName entries
+// with a uniformResourceIdentifier may supply a complete issuer CRL.
+fn distributionTarget(body: Int,origins: Int) -> Int {
+    if body==0 || rt_bytes(body)>8192 { return 0; }
+    let outer=cursor(body);
+    let points=cursor(derValue(outer,48));
+    if left(outer)!=0 { return 0; }
+    var selected=0;
+    while left(points)>0 {
+        let point=cursor(derValue(points,48));
+        let name=cursor(derValue(point,160));
+        let names=cursor(derValue(name,160));
+        if left(point)!=0 || left(name)!=0 || left(names)<=0 { return 0; }
+        while left(names)>0 {
+            let url=derValue(names,134);
+            if rt_bytes(url)==0 || rt_bytes(url)>2048 { return 0; }
+            var i=0;
+            while i<rt_bytes(url) {
+                let ch=octet(url+i);
+                if ch<=32 || ch>=127 { return 0; }
+                i+=1;
+            }
+            let target=alloc(48,0);
+            if selected==0 && parseTarget(ptr("GET"),url,ptr(""),5,target)==0 &&
+                load(target+40)==0 && authorizedOrigin(origins,load(target+24)) { selected=target; }
+        }
+        if left(names)!=0 { return 0; }
+    }
+    if left(points)!=0 { return 0; }
+    return selected;
+}
+fn crlResponse(fd: Int,target: Int) -> Int {
+    clientSend(fd,requestBytes(target,ptr("GET"),ptr("")));
+    let c=alloc(152,0);
+    let packet=rt_dictionary();
+    store(c+40,packet); store(c+48,rt_dictionary());
+    let out=rt_dictionary();
+    let chunk=alloc(16384,0);
+    let span=alloc(8,0);
+    var received=0;
+    while received<=2162688 {
+        let ready=parseHead(c,true);
+        if ready<0 { return 0; }
+        var part=0;
+        if ready>0 {
+            if !rt_eq(rt_lookup(load(c+48),ptr("status")),ptr("200")) || load(c+72)>2097152 { return 0; }
+            part=segment(c,span);
+        }
+        if part== -1 || load(c+104)>2097152 { return 0; }
+        if part== -2 { return rt_finish(out); }
+        if part>0 { extend(out,part,load(span)); }
+        else {
+            if load(c+96)!=0 { return 0; }
+            let n=tlsReceive(fd,chunk,16384);
+            if n<0 { return 0; }
+            if n==0 { store(c+96,1); }
+            else { extend(packet,chunk,n); received+=n; }
+        }
+    }
+    return 0;
+}
+fn onlineStatus(path: Int) -> Bool {
+    let origins=envPath(ptr("GRAN_CRL_ORIGINS="));
+    if origins==0 { return true; }
+    if envPath(ptr("GRAN_CRL_BUNDLE="))!=0 || rt_bytes(origins)==0 || rt_bytes(origins)>4096 { return false; }
+    let n=load(path);
+    if n<1 || n>8 { return false; }
+    let targets=alloc(n*8,0);
+    var i=0;
+    // Preflight every issuer before making any network calls.
+    while i<n {
+        let child=load(path+8+i*8);
+        let issuer=load(path+16+i*8);
+        let target=distributionTarget(load(child+72),origins);
+        if target==0 || load(issuer+64)==0 { return false; }
+        store(targets+i*8,target);
+        i+=1;
+    }
+    let lists=alloc(16,0);
+    store(lists,1);
+    i=0;
+    var total=0;
+    while i<n {
+        let target=load(targets+i*8);
+        let fd=openCRL(target);
+        if fd<0 { return false; }
+        let raw=crlResponse(fd,target);
+        closeCRL(fd);
+        if raw==0 { return false; }
+        total+=rt_bytes(raw);
+        if total>4194304 { return false; }
+        let nowUTC=utcSeconds();
+        if nowUTC<=0 { return false; }
+        let item=parseList(raw,nowUTC);
+        if item==0 { return false; }
+        store(lists+8,item);
+        if !currentStatus(load(path+8+i*8),load(path+16+i*8),lists) { return false; }
+        i+=1;
+    }
+    return true;
+}

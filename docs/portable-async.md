@@ -1,5 +1,7 @@
 # Async GRAN, WebSockets and HTTP streaming
 
+**Runtime scope.** Freestanding builds now support WebSocket text messages, streaming HTTP, timers, channels and concurrent IPv4, hostname and HTTPS requests. Check the [native service requirements](native-services.md) for OS libraries, examples and limits. The commands below describe the hosted toolchain.
+
 The [self-hosted compiler](selfhost.md) supports `async fn`, typed tasks and `await` on native and Node targets. You can overlap requests, serve WebSocket messages and send HTTP chunks from one process. The browser can connect to a service using standard WebSocket and EventSource APIs. The compiler rejects async functions and host modules in `--web` programs.
 
 ## Run the live example
@@ -114,7 +116,7 @@ The [ws module](../selfhost/std/ws.gran) uses the same listener and event table 
 2. If `ws::message(req)` is true, read `server::body(req)`. Send a text frame with `ws::send(req,text)`. A retained accepted request also identifies the connection.
 3. Use `ws::close(req)` for a local normal close. Treat `ws::closed(req)` as a notification of peer closure. Handle send failures too, since the peer may already have disconnected.
 
-The server accepts masked client text frames and fragmented UTF-8 messages up to 65536 bytes, handles ping/pong, and rejects binary messages, invalid encoding and NUL. Connections have an idle timeout of about 60 seconds. The native handshake uses Windows CryptoAPI, Linux libcrypto.so.3 or macOS CommonCrypto. Node uses built-in crypto. The API covers the server side. There is no outgoing WebSocket client, extension negotiation or TLS listener.
+The server accepts masked client text frames and fragmented UTF-8 messages up to 65536 bytes, handles ping/pong, and rejects binary messages, invalid encoding and NUL. Connections have an idle timeout of about 60 seconds. The hosted native handshake uses Windows CryptoAPI, Linux AF_ALG or macOS CommonCrypto. The [freestanding runtime](freestanding.md) computes the WebSocket opening digest in GRAN. Node uses built-in crypto. The API covers the server side. There is no outgoing WebSocket client, extension negotiation or TLS listener.
 
 ## Reproduce the checks
 

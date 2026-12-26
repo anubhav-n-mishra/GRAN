@@ -1,0 +1,132 @@
+// FIPS 180-4. SHA-1 is confined to the RFC 6455 WebSocket opening hash.
+// SHA-256 is used by the package cache and TLS. SHA-384 and SHA-512 are
+// also accepted on certificate signatures. Word operations wrap explicitly.
+fn hexBytes(h: Int) -> Int {
+    let n=rt_bytes(h)/2;
+    let out=text(n);
+    var i=0;
+    while i<n {
+        storeByte(out+i,nibble(octet(h+i*2))*16+nibble(octet(h+i*2+1)));
+        i+=1;
+    }
+    return out;
+}
+fn xor3(a: Int,b: Int,c: Int) -> Int { return xorByte(xorByte(a,b),c); }
+fn choose(a: Int,b: Int,c: Int) -> Int { return xorByte(c,wordAnd(a,xorByte(b,c))); }
+fn majority(a: Int,b: Int,c: Int) -> Int {
+    return xorByte(wordAnd(a,b),wordAnd(xorByte(a,b),c));
+}
+fn hashPad(s: Int,block: Int) -> Int {
+    let n=rt_bytes(s);
+    let total=(n+block+block/8)/block*block;
+    let buf=alloc(total,0);
+    copy(buf,s,n); storeByte(buf+n,128);
+    store(buf+total-8,swap64(n*8));
+    return buf;
+}
+fn sha2(data: Int,size: Int) -> Int {
+    let wideMode=size!=32;
+    var width=4;
+    var rounds=64;
+    var mask=4294967295;
+    if wideMode { width=8; rounds=80; mask= -1; }
+    // High halves of the SHA-512 constants are the SHA-256 constants.
+    let constants=hexBytes(ptr("428a2f98d728ae227137449123ef65cdb5c0fbcfec4d3b2fe9b5dba58189dbbc3956c25bf348b53859f111f1b605d019923f82a4af194f9bab1c5ed5da6d8118d807aa98a303024212835b0145706fbe243185be4ee4b28c550c7dc3d5ffb4e272be5d74f27b896f80deb1fe3b1696b19bdc06a725c71235c19bf174cf692694e49b69c19ef14ad2efbe4786384f25e30fc19dc68b8cd5b5240ca1cc77ac9c652de92c6f592b02754a7484aa6ea6e4835cb0a9dcbd41fbd476f988da831153b5983e5152ee66dfaba831c66d2db43210b00327c898fb213fbf597fc7beef0ee4c6e00bf33da88fc2d5a79147930aa72506ca6351e003826f142929670a0e6e7027b70a8546d22ffc2e1b21385c26c9264d2c6dfc5ac42aed53380d139d95b3df650a73548baf63de766a0abb3c77b2a881c2c92e47edaee692722c851482353ba2bfe8a14cf10364a81a664bbc423001c24b8b70d0f89791c76c51a30654be30d192e819d6ef5218d69906245565a910f40e35855771202a106aa07032bbd1b819a4c116b8d2d0c81e376c085141ab532748774cdf8eeb9934b0bcb5e19b48a8391c0cb3c5c95a634ed8aa4ae3418acb5b9cca4f7763e373682e6ff3d6b2b8a3748f82ee5defb2fc78a5636f43172f6084c87814a1f0ab728cc702081a6439ec90befffa23631e28a4506cebde82bde9bef9a3f7b2c67915c67178f2e372532bca273eceea26619cd186b8c721c0c207eada7dd6cde0eb1ef57d4f7fee6ed17806f067aa72176fba0a637dc5a2c898a6113f9804bef90dae1b710b35131c471b28db77f523047d8432caab7b40c724933c9ebe0a15c9bebc431d67c49c100d4c4cc5d4becb3e42b6597f299cfc657e2a5fcb6fab3ad6faec6c44198c4a475817"));
+    var start=hexBytes(ptr("6a09e667f3bcc908bb67ae8584caa73b3c6ef372fe94f82ba54ff53a5f1d36f1510e527fade682d19b05688c2b3e6c1f1f83d9abfb41bd6b5be0cd19137e2179"));
+    if size==48 { start=hexBytes(ptr("cbbb9d5dc1059ed8629a292a367cd5079159015a3070dd17152fecd8f70e593967332667ffc00b318eb44a8768581511db0c2e0d64f98fa747b5481dbefa4fa4")); }
+    let h=alloc(64,0);
+    var i=0;
+    while i<8 {
+        var value=swap64(load(start+i*8));
+        if !wideMode { value=shiftR(value,32); }
+        store(h+i*8,value);
+        i+=1;
+    }
+    let w=alloc(640,0);
+    let dataBlock=hashPad(data,width*16);
+    var pos=0;
+    while pos<rt_bytes(dataBlock) {
+        var a=load(h); var b=load(h+8); var c=load(h+16); var d=load(h+24);
+        var e=load(h+32); var f=load(h+40); var g=load(h+48); var last=load(h+56);
+        var j=0;
+        while j<rounds*8 {
+            var k=swap64(load(constants+j));
+            if !wideMode { k=shiftR(k,32); }
+            var x=0;
+            if j<128 {
+                if wideMode { x=swap64(load(dataBlock+pos+j)); }
+                else { x=swap32(get32(dataBlock+pos+j/2)); }
+            } else {
+                let u=load(w+j-120); let v=load(w+j-16);
+                var s0=0; var s1=0;
+                if wideMode {
+                    s0=xor3(ror64(u,1),ror64(u,8),shiftR(u,7));
+                    s1=xor3(ror64(v,19),ror64(v,61),shiftR(v,6));
+                } else {
+                    s0=xor3(ror32(u,7),ror32(u,18),shiftR(u,3));
+                    s1=xor3(ror32(v,17),ror32(v,19),shiftR(v,10));
+                }
+                x=wordAnd(wordAdd(wordAdd(s0,s1),wordAdd(load(w+j-128),load(w+j-56))),mask);
+            }
+            store(w+j,x);
+            var upper=0; var lower=0;
+            if wideMode {
+                upper=xor3(ror64(e,14),ror64(e,18),ror64(e,41));
+                lower=xor3(ror64(a,28),ror64(a,34),ror64(a,39));
+            } else {
+                upper=xor3(ror32(e,6),ror32(e,11),ror32(e,25));
+                lower=xor3(ror32(a,2),ror32(a,13),ror32(a,22));
+            }
+            let t1=wordAdd(wordAdd(last,upper),wordAdd(choose(e,f,g),wordAdd(k,x)));
+            let t2=wordAdd(lower,majority(a,b,c));
+            last=g; g=f; f=e; e=wordAnd(wordAdd(d,t1),mask);
+            d=c; c=b; b=a; a=wordAnd(wordAdd(t1,t2),mask);
+            j+=8;
+        }
+        store(h,wordAdd(load(h),a)); store(h+8,wordAdd(load(h+8),b));
+        store(h+16,wordAdd(load(h+16),c)); store(h+24,wordAdd(load(h+24),d));
+        store(h+32,wordAdd(load(h+32),e)); store(h+40,wordAdd(load(h+40),f));
+        store(h+48,wordAdd(load(h+48),g)); store(h+56,wordAdd(load(h+56),last));
+        pos+=width*16;
+    }
+    let out=text(size);
+    i=0;
+    while i<size {
+        if wideMode { store(out+i,swap64(load(h+i))); }
+        else { put32(out+i,swap32(load(h+i*2))); }
+        i+=width;
+    }
+    clear(dataBlock,rt_bytes(dataBlock)); clear(w,640); clear(h,64);
+    return out;
+}
+fn tlsHash(s: Int) -> Int { return sha2(s,32); }
+fn sha256(s: Int,out: Int) -> Bool { copy(out,tlsHash(s),32); return true; }
+fn handshakeHash(s: Int,out: Int) -> Bool {
+    let padded=hashPad(s,64);
+    let w=alloc(640,0);
+    var h0=1732584193; var h1=4023233417; var h2=2562383102; var h3=271733878; var h4=3285377520;
+    var offset=0;
+    while offset<rt_bytes(padded) {
+        var a=h0; var b=h1; var c=h2; var d=h3; var e=h4;
+        var j=0;
+        while j<640 {
+            if j<128 { store(w+j,swap32(get32(padded+offset+j/2))); }
+            else { store(w+j,ror32(xor3(load(w+j-24),load(w+j-64),xorByte(load(w+j-112),load(w+j-128))),31)); }
+            var k=3395469782;
+            var f=xor3(b,c,d);
+            if j<160 { k=1518500249; f=choose(b,c,d); }
+            else if j<320 { k=1859775393; }
+            else if j<480 { k=2400959708; f=majority(b,c,d); }
+            let next=wordAnd(ror32(a,27)+f+e+k+load(w+j),4294967295);
+            e=d; d=c; c=ror32(b,2); b=a; a=next;
+            j+=8;
+        }
+        h0=wordAnd(h0+a,4294967295); h1=wordAnd(h1+b,4294967295);
+        h2=wordAnd(h2+c,4294967295); h3=wordAnd(h3+d,4294967295);
+        h4=wordAnd(h4+e,4294967295);
+        offset+=64;
+    }
+    put32(out,swap32(h0)); put32(out+4,swap32(h1)); put32(out+8,swap32(h2));
+    put32(out+12,swap32(h3)); put32(out+16,swap32(h4));
+    return true;
+}

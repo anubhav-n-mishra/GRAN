@@ -2,6 +2,35 @@
 
 ## Unreleased
 
+## 1.0.0.0-testing
+
+The package and compiler identify this testing prerelease as `1.0.0-testing.0`. [Installation](docs/install.md) covers the portable package and Linux x64 installer. The Windows native hold and independent review remain open.
+
+### Self-hosted compiler
+
+- Reduced initial Windows stack commitment and native heap waste. Optimized checked integer loops, immutable string traversal, file validation and stable integer sorting. See the [native comparison](benchmarks/native/README.md).
+- Added [standalone compiler and application builds](docs/freestanding.md#exclude-optional-system-libraries) without SQLite or outbound DNS/HTTPS providers. Added `gran fetch PROJECT --from DIRECTORY` to verify and import offline packages.
+- Added [GRAN SQL](docs/gran-sql.md) with up to 32 tables, inner and left joins, typed columns, parameter binding and cross-table transactions. Older single-table files upgrade on committing a second table. The standalone task API uses a separate `.gsql` data file.
+- Added nonblocking IPv4 and IPv6 connections and writes, hostname and HTTPS jobs, concurrent Redis operations and an [async client](examples/portable_async_client.gran). Local Windows and Linux runtime checks passed.
+- Fixed the Linux installer leaving an extra blank line in the shell profile after uninstall. Both Linux profiles now check exact profile contents after repeated installs and removal.
+- Added the [edition 1 contract](docs/specification/gran-1.md), [migration guide](docs/migration-1.md), [native comparison](benchmarks/native/README.md), standalone application tests and cross-profile rollback checks.
+- Documented the [Windows quarantine and bootstrap investigation](docs/windows-investigation.md). Added a [read-only Defender report](scripts/windows-review.ps1) and static PE checks. Distribution remains on hold.
+- Ported the connection registry, HTTP jobs, incremental downloads, streaming replies, WebSocket server, Redis client and worker orchestration to the GRAN runtime. [Run the native examples](docs/native-services.md).
+- Added a single-writer GRAN key-value store and [persistent counter](examples/portable_counter.gran). SQLite statements, binding and row handling are written in GRAN and call the OS database engine.
+- Added automatic signed CRL retrieval through `GRAN_CRL_ORIGINS`. Added Java TLS interoperability checks and corrected the Windows package size error. The unchanged Windows regression suite now passes locally. The original Defender verdict remains open.
+- Implemented the [TLS 1.3 and 1.2 profiles](docs/internals/freestanding.md#https-peer-lifecycle) in GRAN for full clients and both x64 listener profiles. Removed WinHTTP, GnuTLS, OpenSSL, libcurl, Mbed Crypto and Mbed X.509 from these paths. Windows uses Winsock, Crypt32 root enumeration and BCryptGenRandom. Local Windows runtime tests passed. The historical detection remains under review.
+- Added automatic software AES-GCM fallback and [automatic online and local signed revocation lists](docs/native-services.md#certificate-revocation) to GRAN’s SHA-2, P-256, RSA-PSS and X.509 support. WebSocket upgrades use SHA-1.
+- **Compatibility change**. TLS 1.2 requires extended master secret, secure renegotiation signaling and ECDHE with P-256 and AES-128-GCM. The [listener](docs/native-services.md#serve-https-on-loopback) requires an RSA certificate and matching unencrypted PKCS#8 key. Independent security review is pending.
+- The older Linux WebSocket backend now uses AF_ALG. Fixtures generate temporary identities without an external certificate CLI.
+- The freestanding HTTP server now enforces the same 64 KiB request body limit as hosted services. Larger requests receive 413.
+
+### Self-hosted 0.1.0-beta.3-dev
+
+- Added an experimental [freestanding compiler and runtime](docs/freestanding.md) for Windows and Linux x64. Rebuild from one executable or a trusted checkout. The hosted backend remains available for the wider service set.
+- Moved native project setup, dependency resolution, locks and tests into GRAN. Added `--embed` for text assets and [Pricebook](examples/pricebook.gran) as a standalone application.
+- Added [per-user installers](docs/install.md) with pinned downloads, offline archives, PATH management and uninstall support. The default online download is still beta.1.
+- Added isolated rebuild, runtime, installer and detached-application checks. See the [verification record](docs/verification.md) before distributing a build.
+
 ## Self-hosted 0.1.0-beta.1
 
 - [Install the beta](docs/install.md) from a GitHub-hosted npm tarball or download the standalone Windows or Linux x64 kit. The Rust preview keeps its separate version and installation method.

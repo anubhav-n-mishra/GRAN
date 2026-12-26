@@ -1,0 +1,33 @@
+fn v6Family() -> Int { return 10; }
+fn tcp() -> Int { return tcpFor(2); }
+fn tcpFor(family: Int) -> Int { return sysSocket(family,524289,0); }
+fn bindLoop(fd: Int,addr: Int) -> Bool { return sysBind(fd,addr,16)==0 && sysListen(fd,16)==0; }
+fn portName(fd: Int,addr: Int,n: Int) -> Bool { return sysName(fd,addr,n)==0; }
+fn disconnect(fd: Int) { sysClose(fd); }
+fn acceptPeer(fd: Int) -> Int { return sysAccept4(fd,0,0,524288); }
+fn socketReady(fd: Int,writing: Bool,ms: Int) -> Bool {
+    let item=state()+192;
+    store(item,fd);
+    if writing { storeByte(item+4,4); }
+    else { storeByte(item+4,1); }
+    return sysPoll(item,1,ms)==1;
+}
+fn transmit(fd: Int,p: Int,n: Int) -> Int { return sysSend(fd,p,n,16448,0,0); }
+fn receive(fd: Int,p: Int,n: Int) -> Int { return sysRead(fd,p,n); }
+fn nonblocking(fd: Int) -> Bool {
+    let old=sysFlags(fd,3,0);
+    if old<0 { return false; }
+    if old/2048%2==1 { return true; }
+    return sysFlags(fd,4,old+2048)==0;
+}
+fn beginConnect(fd: Int,addr: Int) -> Bool {
+    if !nonblocking(fd) { return false; }
+    let rc=sysConnect(fd,addr,sockSize(addr));
+    return rc==0 || rc== -115;
+}
+fn connected(fd: Int) -> Bool {
+    let buf=alloc(16,0);
+    store(buf+8,4);
+    return sysOption(fd,1,4,buf,buf+8)==0 && load(buf)==0;
+}
+fn tlsReceive(fd: Int,p: Int,n: Int) -> Int { return receive(fd,p,n); }

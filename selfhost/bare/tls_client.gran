@@ -1,0 +1,178 @@
+// Blocking client in an isolated job. The parent bounds its lifetime.
+fn clientMessage(s: Int,fd: Int,kind: Int) -> Int {
+    var m=nextMessage(s,fd);
+    while m== -11 { m=nextMessage(s,fd); }
+    if m==0 || octet(m)!=kind { terminate(1); }
+    return m;
+}
+fn clientHello(host: Int,dns: Bool,point: Int) -> Int {
+    let random=tlsRandom();
+    if random==0 { terminate(1); }
+    let ex=rt_dictionary();
+    if dns {
+        let name=rt_concat(be(0,1),wrap(host,2));
+        rt_pushText(ex,extn(0,wrap(name,2)));
+    }
+    rt_pushText(ex,extn(43,wrap(rt_concat(be(772,2),be(771,2)),1)));
+    rt_pushText(ex,extn(10,wrap(be(23,2),2)));
+    rt_pushText(ex,extn(13,wrap(rt_concat(be(2052,2),be(1027,2)),2)));
+    // PKCS#1 and P-384 are restricted to certificate issuer signatures.
+    let ecdsa=rt_concat(be(1027,2),be(1283,2));
+    let rsa=triple(be(1025,2),be(1281,2),be(1537,2));
+    rt_pushText(ex,extn(50,wrap(rt_concat(ecdsa,rsa),2)));
+    rt_pushText(ex,extn(51,wrap(extn(23,point),2)));
+    rt_pushText(ex,extn(23,ptr("")));
+    rt_pushText(ex,extn(65281,be(0,1)));
+    rt_pushText(ex,extn(11,be(256,2)));
+    rt_pushText(ex,alpn11());
+    let head=triple(be(771,2),random,be(0,1));
+    let suites=rt_concat(wrap(triple(be(4865,2),be(49199,2),be(49195,2)),2),be(256,2));
+    return msg(1,triple(head,suites,wrap(rt_finish(ex),2)));
+}
+fn clientShare(reply: Int) -> Int {
+    let r=cursor(slice(reply+4,rt_bytes(reply)-4));
+    if field(r,2)!=771 { terminate(1); }
+    take(r,32);
+    if field(r,1)!=0 || field(r,2)!=4865 || field(r,1)!=0 { terminate(1); }
+    let ex=extensionList(r);
+    if ex==0 || load(ex+16)!=2 || !sameBytes(rt_lookup(ex,ptr("43")),be(772,2)) { terminate(1); }
+    let share=cursor(rt_lookup(ex,ptr("51")));
+    if field(share,2)!=23 { terminate(1); }
+    let point=vector(share,2);
+    if left(share)!=0 { terminate(1); }
+    return point;
+}
+fn serverExtensions(m: Int,dns: Bool) {
+    let ex=extensionList(cursor(slice(m+4,rt_bytes(m)-4)));
+    if ex==0 { terminate(1); }
+    var count=0;
+    if rt_hasKey(ex,ptr("16")) {
+        if !sameBytes(unbox(ex,16,2),wrap(ptr("http/1.1"),1)) { terminate(1); }
+        count+=1;
+    }
+    if dns && rt_hasKey(ex,ptr("0")) && rt_bytes(rt_lookup(ex,ptr("0")))==0 { count+=1; }
+    if rt_hasKey(ex,ptr("10")) {
+        let groups=unbox(ex,10,2);
+        if rt_bytes(groups)==0 || rt_bytes(groups)%2!=0 { terminate(1); }
+        count+=1;
+    }
+    if count!=load(ex+16) { terminate(1); }
+}
+fn verifiedStream(fd: Int,target: Int) -> Int {
+    let host=load(target);
+    let dns=load(target+32)==0;
+    let s=tlsSession();
+    let point=text(65);
+    let ctx=ephemeral(point);
+    if ctx==0 { terminate(1); }
+    let hello=clientHello(host,dns,point);
+    transcript(s,hello);
+    clientSend(fd,plainRecord(22,hello));
+    let reply=clientMessage(s,fd,2);
+    if rt_bytes(reply)>=42 && octet(reply+38)<=32 && rt_bytes(reply)>=42+octet(reply+38) {
+        let suite=u16(reply+39+octet(reply+38));
+        if suite==49199 || suite==49195 {
+            store(s+96,slice(hello+6,32));
+            client12(s,fd,target,reply,ctx,point);
+            return s;
+        }
+    }
+    if rt_bytes(load(s+64))!=0 { terminate(1); }
+    let shared=agree(ctx,clientShare(reply));
+    if shared==0 { terminate(1); }
+    transcript(s,reply); tlsSchedule(s,shared,false);
+    let extensions=clientMessage(s,fd,8);
+    serverExtensions(extensions,dns);
+    transcript(s,extensions);
+    let cert=clientMessage(s,fd,11);
+    let path=alloc(144,0);
+    let publicKey=trustedPeer(target,cert,path);
+    if publicKey==0 { terminate(1); }
+    transcript(s,cert);
+    let proof=clientMessage(s,fd,15);
+    let r=cursor(slice(proof+4,rt_bytes(proof)-4));
+    let scheme=field(r,2);
+    let signature=vector(r,2);
+    if left(r)!=0 || !verifyDigest(publicKey,scheme,certDigest(s),signature) { terminate(1); }
+    transcript(s,proof);
+    let finish=clientMessage(s,fd,20);
+    if rt_bytes(load(s+64))!=0 || !sameBytes(finish,finished(s,false)) { terminate(1); }
+    transcript(s,finish);
+    clientSend(fd,seal(s,22,finished(s,true)));
+    applicationKeys(s,false);
+    if !onlineStatus(path) { terminate(1); }
+    store(s+80,3);
+    return s;
+}
+
+fn peer12(target: Int,m: Int,path: Int) -> Int {
+    let r=cursor(slice(m+4,rt_bytes(m)-4));
+    let list=cursor(vector(r,3));
+    if left(r)!=0 { return 0; }
+    let entries=rt_dictionary();
+    while left(list)>0 {
+        let der=vector(list,3);
+        if rt_bytes(der)==0 { return 0; }
+        rt_pushText(entries,rt_concat(wrap(der,3),be(0,2)));
+    }
+    return trustedPeer(target,msg(11,rt_concat(be(0,1),wrap(rt_finish(entries),3))),path);
+}
+fn client12(s: Int,fd: Int,target: Int,reply: Int,ctx: Int,point: Int) {
+    let r=cursor(slice(reply+4,rt_bytes(reply)-4));
+    if field(r,2)!=771 || load(s+104)!=0 { terminate(1); }
+    let random=take(r,32);
+    let tail=slice(random+24,8);
+    if sameBytes(tail,downgrade12()) || sameBytes(tail,rt_concat(ptr("DOWNGRD"),be(0,1))) { terminate(1); }
+    if rt_bytes(vector(r,1))>32 { terminate(1); }
+    let suite=field(r,2);
+    if field(r,1)!=0 { terminate(1); }
+    let ex=extensionList(r);
+    if ex==0 || !rt_hasKey(ex,ptr("23")) || rt_bytes(rt_lookup(ex,ptr("23")))!=0 ||
+        !sameBytes(rt_lookup(ex,ptr("65281")),be(0,1)) { terminate(1); }
+    var count=2;
+    if rt_hasKey(ex,ptr("11")) {
+        let formats=unbox(ex,11,1);
+        if rt_bytes(formats)==0 || octet(formats)!=0 { terminate(1); }
+        count+=1;
+    }
+    if rt_hasKey(ex,ptr("16")) {
+        if !sameBytes(unbox(ex,16,2),wrap(ptr("http/1.1"),1)) { terminate(1); }
+        count+=1;
+    }
+    if load(target+32)==0 && rt_hasKey(ex,ptr("0")) && rt_bytes(rt_lookup(ex,ptr("0")))==0 { count+=1; }
+    if count!=load(ex+16) { terminate(1); }
+    store(s+112,12); store(s+120,random); transcript(s,reply);
+    let cert=clientMessage(s,fd,11);
+    let path=alloc(144,0);
+    let key=peer12(target,cert,path);
+    if key==0 { terminate(1); }
+    transcript(s,cert);
+    let exchange=clientMessage(s,fd,12);
+    let k=cursor(slice(exchange+4,rt_bytes(exchange)-4));
+    if field(k,1)!=3 || field(k,2)!=23 { terminate(1); }
+    let peer=vector(k,1);
+    let scheme=field(k,2);
+    let sig=vector(k,2);
+    if left(k)!=0 || rt_bytes(peer)!=65 || (suite==49199 && scheme!=2052) ||
+        (suite==49195 && scheme!=1027) { terminate(1); }
+    let digest=tlsHash(triple(load(s+96),random,slice(exchange+4,69)));
+    if !verifyDigest(key,scheme,digest,sig) { terminate(1); }
+    transcript(s,exchange);
+    let end=clientMessage(s,fd,14);
+    if rt_bytes(end)!=4 || rt_bytes(load(s+64))!=0 { terminate(1); }
+    transcript(s,end);
+    let shared=agree(ctx,peer);
+    if shared==0 { terminate(1); }
+    let m=msg(16,wrap(point,1));
+    transcript(s,m);
+    schedule12(s,shared,false);
+    let finish=finish12(s,false);
+    transcript(s,finish);
+    clientSend(fd,plainRecord(22,m));
+    clientSend(fd,plainRecord(20,be(1,1)));
+    clientSend(fd,seal(s,22,finish));
+    let check=clientMessage(s,fd,20);
+    if load(s+104)!=1 || rt_bytes(load(s+64))!=0 || !sameBytes(check,finish12(s,true)) { terminate(1); }
+    done12(s);
+    if !onlineStatus(path) { terminate(1); }
+}

@@ -1,0 +1,814 @@
+// Private runtime. Int words here can hold addresses. Raw memory primitives
+// are bound only in the compiler's separate runtime symbol table.
+// State: frame, arena end, committed end, next collection, mark worklist,
+// argument count, argument vector, kit path, OS scratch, then free lists.
+fn setup(stack: Int) {
+    store(state()+8,state()+4096);
+    store(state()+16,state()+65536);
+    store(state()+24,524288);
+    arguments(stack);
+}
+fn stop(status: Int) { terminate(status); }
+fn overflow() { rt_fail(ptr("Int overflow")); }
+fn unsignedOverflow() { rt_fail(ptr("unsigned overflow")); }
+fn zeroDivisor() { rt_fail(ptr("division by zero")); }
+fn lengthZ(p: Int) -> Int {
+    var n=0;
+    while octet(p+n)!=0 { n+=1; }
+    return n;
+}
+fn rt_bytes(p: Int) -> Int {
+    if p>=state()+4096 && p<load(state()+8) { return load(p-8); }
+    return lengthZ(p);
+}
+fn line(fd: Int, p: Int) {
+    writeAll(fd,p,rt_bytes(p));
+    writeAll(fd,ptr("\n"),1);
+}
+fn rt_fail(message: Int) { line(2,message); terminate(1); }
+fn rt_hostError(message: Int) { line(2,message); }
+fn rt_printStr(text: Int) { line(1,text); }
+fn rt_boolText(b: Int) -> Int {
+    if b==0 { return ptr("false"); }
+    return ptr("true");
+}
+fn rt_printBool(b: Int) { rt_printStr(rt_boolText(b)); }
+
+// Blocks have four header words: block size, trace kind, mark link, byte
+// length. Every pointer that survives a safe point is a base pointer.
+fn bin(size: Int) -> Int {
+    var slot=state()+256;
+    var cap=64;
+    while cap<size { cap*=2; slot+=8; }
+    return slot;
+}
+// Never discard a header or a page shared with an adjacent block.
+fn interior(block: Int,size: Int,restore: Bool) {
+    if size<131072 { return; }
+    let start=(block+32+4095)/4096*4096;
+    let n=(block+size)/4096*4096-start;
+    if restore { commit(start,n); }
+    else { discard(start,n); }
+}
+fn alloc(bytes: Int, kind: Int) -> Int {
+    if bytes<0 || bytes>1073741792 { rt_fail(ptr("allocation too large")); }
+    var size=64;
+    var slot=state()+256;
+    while size<bytes+32 { size*=2; slot+=8; }
+    // Round large requests to pages within the original bin. Find a
+    // fitting block and keep its actual extent for the linear sweep.
+    if size>65536 { size=(bytes+32+65535)/65536*65536; }
+    var block=load(slot);
+    while block!=0 && load(block)<size {
+        slot=block+16;
+        block=load(slot);
+    }
+    if block!=0 { size=load(block); }
+    store(state()+24,load(state()+24)-size);
+    if block!=0 {
+        store(slot,load(block+16));
+        if size>=131072 { interior(block,size,true); }
+        clear(block+32,bytes);
+    } else {
+        block=load(state()+8);
+        let end=block+size;
+        if end>state()+2147483648 { rt_fail(ptr("runtime heap exhausted")); }
+        if end>load(state()+16) {
+            let limit=(end+65535)/65536*65536;
+            commit(load(state()+16),limit-load(state()+16));
+            store(state()+16,limit);
+        }
+        store(state()+8,end);
+        store(block,size);
+    }
+    store(block+8,kind);
+    store(block+16,0);
+    store(block+24,bytes);
+    return block+32;
+}
+fn mark(p: Int) {
+    if p>=state()+4128 && p<load(state()+8) && load(p-16)==0 {
+        store(p-16,load(state()+32));
+        store(state()+32,p);
+    }
+}
+fn trace(p: Int) {
+    let kind=load(p-24);
+    if kind==1 {
+        let tags=load(p);
+        var i=0;
+        while octet(tags+i)!=0 {
+            if octet(tags+i)!=105 { mark(load(p+8+i*8)); }
+            i+=1;
+        }
+    } else if kind==2 {
+        let buf=load(p);
+        mark(buf);
+        if load(p+16)!=105 {
+            var i=0;
+            while i<load(p+8) { mark(load(buf+16+i*8)); i+=1; }
+        }
+    } else if kind==3 {
+        mark(load(p));
+        mark(load(p+24));
+        var i=0;
+        while i<load(p+8) { mark(load(load(p)+i*8)); i+=1; }
+    } else if kind==5 { traceTask(p); }
+    else if kind==4 {
+        mark(load(p));
+        mark(load(p+8));
+        mark(load(p+16));
+    }
+}
+fn rt_collect() {
+    if load(state()+24)>0 { return; }
+    store(state()+32,1);
+    traceSchedule();
+    // The shared service registry is an array of managed records.
+    mark(load(state()+512));
+    mark(load(state()+600));
+    mark(load(state()+616));
+    mark(load(state()+48));
+    var arg=0;
+    while arg<load(state()+40) { mark(load(load(state()+48)+arg*8)); arg+=1; }
+    var bp=load(state());
+    while bp!=0 {
+        let tags=load(bp-8);
+        var i=0;
+        while octet(tags+i)!=0 {
+            if octet(tags+i)!=105 { mark(load(bp-16-i*8)); }
+            i+=1;
+        }
+        if bp==load(state()+88) { bp=0; }
+        else { bp=load(bp); }
+    }
+    while load(state()+32)!=1 {
+        let p=load(state()+32);
+        store(state()+32,load(p-16));
+        trace(p);
+    }
+    var cursor=state()+4096;
+    var live=0;
+    while cursor<load(state()+8) {
+        let size=load(cursor);
+        if load(cursor+8)!=-1 {
+            if load(cursor+16)!=0 {
+                store(cursor+16,0);
+                live+=size;
+            } else {
+                let slot=bin(size);
+                store(cursor+8,-1);
+                store(cursor+16,load(slot));
+                store(slot,cursor);
+                if size>=131072 { interior(cursor,size,false); }
+            }
+        }
+        cursor+=size;
+    }
+    // A batch of new allocations, including recycled blocks, triggers the
+    // next traversal. Reused pages stay available for subsequent requests.
+    store(state()+24,524288+live/2);
+}
+fn rt_enter(bp: Int, tags: Int, args: Int) -> Int {
+    let slots=lengthZ(tags);
+    clear(bp-8-slots*8,(slots-args)*8);
+    store(bp-8,tags);
+    store(state(),bp);
+    rt_collect();
+    return tags;
+}
+fn rt_leave(tags: Int) {
+    if load(state())==load(state()+88) { store(state(),0); store(state()+88,0); }
+    else { store(state(),load(load(state()))); }
+}
+fn text(n: Int) -> Int {
+    let p=alloc(n+1,0);
+    store(p-8,n);
+    return p;
+}
+fn slice(p: Int,n: Int) -> Int {
+    let out=text(n);
+    copy(out,p,n);
+    return out;
+}
+fn rt_byteAt(p: Int,i: Int) -> Int {
+    if i<0 || i>=rt_bytes(p) { return -1; }
+    return octet(p+i);
+}
+fn continuation(b: Int) -> Bool { return b>=128 && b<192; }
+fn rt_cut(s: Int,a: Int,b: Int) -> Int {
+    if a<0 || b<a || b>rt_bytes(s) || continuation(octet(s+a)) || continuation(octet(s+b)) {
+        rt_fail(ptr("invalid byte range"));
+    }
+    if a==b { return ptr(""); }
+    if a==0 && b==rt_bytes(s) { return s; }
+    return slice(s+a,b-a);
+}
+fn rt_concat(a: Int,b: Int) -> Int {
+    let m=rt_bytes(a);
+    let n=rt_bytes(b);
+    let out=text(m+n);
+    copy(out,a,m);
+    copy(out+m,b,n);
+    return out;
+}
+fn rt_compareText(a: Int,b: Int) -> Int {
+    if a==b { return 0; }
+    var i=0;
+    while octet(a+i)==octet(b+i) {
+        if octet(a+i)==0 { return 0; }
+        i+=1;
+    }
+    if octet(a+i)<octet(b+i) { return -1; }
+    return 1;
+}
+fn rt_eq(a: Int,b: Int) -> Bool { return rt_compareText(a,b)==0; }
+fn rt_scalarText(n: Int) -> Int {
+    if n<=0 || n>1114111 || (n>=55296 && n<=57343) { rt_fail(ptr("invalid or NUL Unicode scalar")); }
+    var count=1;
+    var lead=0;
+    if n>=65536 { count=4; lead=240; }
+    else if n>=2048 { count=3; lead=224; }
+    else if n>=128 { count=2; lead=192; }
+    let p=text(count);
+    var i=count-1;
+    var v=n;
+    while i>0 { storeByte(p+i,128+v%64); v=v/64; i-=1; }
+    storeByte(p,lead+v);
+    return p;
+}
+fn decimal(n: Int, negative: Bool) -> Int {
+    let buf=state()+128;
+    var i=24;
+    var v=n;
+    while true {
+        i-=1;
+        storeByte(buf+i,48+unsignedMod(v,10));
+        v=unsignedDiv(v,10);
+        if v==0 {
+            if negative { i-=1; storeByte(buf+i,45); }
+            return slice(buf+i,24-i);
+        }
+    }
+    return ptr("");
+}
+fn rt_digits(n: Int) -> Int {
+    if n<0 {
+        if n==(-9223372036854775807-1) { return ptr("-9223372036854775808"); }
+        return decimal(-n,true);
+    }
+    return decimal(n,false);
+}
+fn rt_printInt(n: Int) { rt_printStr(rt_digits(n)); }
+fn rt_printUInt(n: Int) { rt_printStr(decimal(n,false)); }
+fn rt_integerLiteral(s: Int) -> Bool {
+    let n=rt_bytes(s);
+    if n==0 || n>19 || (octet(s)==48 && n>1) { return false; }
+    if n==19 && rt_compareText(s,ptr("9223372036854775807"))>0 { return false; }
+    var i=0;
+    while i<n {
+        if octet(s+i)<48 || octet(s+i)>57 { return false; }
+        i+=1;
+    }
+    return true;
+}
+fn rt_number(s: Int) -> Int {
+    var i=0;
+    if octet(s)==45 { i=1; }
+    if octet(s+i)==0 || (octet(s+i)==48 && (i==1 || octet(s+i+1)!=0)) { rt_fail(ptr("expected decimal integer")); }
+    var result=0;
+    while octet(s+i)!=0 {
+        let b=octet(s+i);
+        if b<48 || b>57 { rt_fail(ptr("expected decimal integer")); }
+        result=result*10-(b-48);
+        i+=1;
+    }
+    if octet(s)==45 { return result; }
+    return -result;
+}
+
+// A table owns an array of bucket heads and an independent text builder.
+// Entry layout: next, key, value. Resize by relinking the existing nodes.
+fn rt_dictionary() -> Int { return alloc(48,3); }
+fn bucket(k: Int, n: Int) -> Int {
+    var hash=5381;
+    var i=0;
+    while octet(k+i)!=0 { hash=hashStep(hash,octet(k+i)); i+=1; }
+    return (hash%n)*8;
+}
+fn grow(t: Int) {
+    let old=load(t+8);
+    var n=old*2;
+    if old==0 { n=8; }
+    let slots=alloc(n*8,0);
+    var i=0;
+    while i<old {
+        var entry=load(load(t)+8*i);
+        while entry!=0 {
+            let next=load(entry);
+            let target=slots+bucket(load(entry+8),n);
+            store(entry,load(target));
+            store(target,entry);
+            entry=next;
+        }
+        i+=1;
+    }
+    store(t,slots);
+    store(t+8,n);
+}
+fn find(t: Int,k: Int) -> Int {
+    if load(t+8)==0 { return 0; }
+    var p=load(load(t)+bucket(k,load(t+8)));
+    while p!=0 {
+        if rt_eq(k,load(p+8)) { return p; }
+        p=load(p);
+    }
+    return 0;
+}
+fn rt_lookup(t: Int,k: Int) -> Int {
+    let p=find(t,k);
+    if p==0 { return ptr(""); }
+    return load(p+16);
+}
+fn rt_hasKey(t: Int,k: Int) -> Bool { return find(t,k)!=0; }
+fn rt_put(t: Int,k: Int,v: Int) {
+    var p=find(t,k);
+    if p==0 {
+        if load(t+8)==load(t+16) { grow(t); }
+        let slot=load(t)+bucket(k,load(t+8));
+        p=alloc(24,4);
+        store(p,load(slot));
+        store(slot,p);
+        store(p+8,k);
+        store(t+16,load(t+16)+1);
+    }
+    store(p+16,v);
+}
+fn extend(t: Int,src: Int,n: Int) {
+    if n==0 { return; }
+    let old=load(t+32);
+    let size=old+n;
+    if size>=load(t+40) {
+        let cap=size*2+16;
+        let p=alloc(cap,0);
+        if old!=0 { copy(p,load(t+24),old); }
+        store(t+24,p);
+        store(t+40,cap);
+    }
+    let buf=load(t+24);
+    copy(buf+old,src,n);
+    storeByte(buf+size,0);
+    store(buf-8,size);
+    store(t+32,size);
+}
+fn rt_pushText(t: Int,v: Int) { extend(t,v,rt_bytes(v)); }
+fn rt_finish(t: Int) -> Int {
+    if load(t+24)==0 { return ptr(""); }
+    // Force the next append to detach the published immutable string.
+    store(t+40,0);
+    return load(t+24);
+}
+fn rt_record(tags: Int) -> Int {
+    let p=alloc(8+lengthZ(tags)*8,1);
+    store(p,tags);
+    return p;
+}
+fn rt_closure(code: Int,env: Int) -> Int {
+    let p=rt_record(ptr("il"));
+    store(p+8,code);
+    store(p+16,env);
+    return p;
+}
+fn rt_wrap(value: Int,tag: Int,present: Int) -> Int {
+    var tags=ptr("ii");
+    if tag!=105 { tags=ptr("ir"); }
+    let p=rt_record(tags);
+    store(p+8,present);
+    store(p+16,value);
+    return p;
+}
+fn rt_present(p: Int) -> Int { return load(p+8); }
+fn rt_value(p: Int) -> Int { return load(p+16); }
+fn rt_empty(tag: Int) -> Int {
+    let p=alloc(24,2);
+    store(p+16,tag);
+    return p;
+}
+fn rt_len(xs: Int) -> Int { return load(xs+8); }
+fn rt_index(xs: Int,i: Int) -> Int {
+    if i<0 || i>=load(xs+8) { rt_fail(ptr("index out of bounds")); }
+    return load(load(xs)+16+i*8);
+}
+fn rt_append(xs: Int,v: Int) -> Int {
+    let n=load(xs+8);
+    var buf=load(xs);
+    if buf==0 || n!=load(buf) || n==load(buf+8) {
+        var capacity=n*2+8;
+        // Reduce unused space for large lists while retaining geometric
+        // growth. Fill the last committed page including both headers.
+        if n>=65536 { capacity=(n+n/4+6+8191)/8192*8192-6; }
+        let next=alloc(16+capacity*8,0);
+        if n!=0 { copy(next+16,buf+16,n*8); }
+        store(next+8,capacity);
+        buf=next;
+    }
+    store(buf+16+n*8,v);
+    store(buf,n+1);
+    // The common recycled list header has a fixed size. Pop it directly
+    // without scanning size classes or clearing fields we fully replace.
+    var result=load(state()+256);
+    if result==0 { result=rt_empty(load(xs+16)); }
+    else {
+        store(state()+256,load(result+16));
+        store(state()+24,load(state()+24)-64);
+        store(result+8,2);
+        store(result+16,0);
+        store(result+24,24);
+        result+=32;
+        store(result+16,load(xs+16));
+    }
+    store(result,buf);
+    store(result+8,n+1);
+    return result;
+}
+// Sort a private copy. Only the left half of each merge needs scratch
+// space, since the write cursor cannot pass the unread right cursor.
+fn sortWords(data: Int,n: Int,tmp: Int) {
+    if n<=16 {
+        var p=data+8;
+        while p<data+n*8 {
+            let x=load(p);
+            var dest=p;
+            while dest>data && load(dest-8)>x {
+                store(dest,load(dest-8));
+                dest-=8;
+            }
+            store(dest,x);
+            p+=8;
+        }
+        return;
+    }
+    let half=n/2;
+    var right=data+half*8;
+    sortWords(data,half,tmp);
+    sortWords(right,n-half,tmp);
+    if load(right-8)<=load(right) { return; }
+    copy(tmp,data,half*8);
+    var left=tmp;
+    var out=data;
+    let mid=tmp+half*8;
+    let end=data+n*8;
+    while left<mid && right<end {
+        if load(left)<=load(right) {
+            store(out,load(left));
+            left+=8;
+        } else {
+            store(out,load(right));
+            right+=8;
+        }
+        out+=8;
+    }
+    if left<mid { copy(out,left,mid-left); }
+}
+// Stable LSD radix passes over little-endian words. Offset the high
+// byte by 128 so negative words come first. Uniform digits need no pass.
+fn radixWords(data: Int,n: Int) {
+    let counters=alloc(2048,0);
+    let scratch=alloc(n*8,0);
+    var src=data;
+    var dst=scratch;
+    var digit=0;
+    while digit<8 {
+        clear(counters,2048);
+        var p=src+digit;
+        let limit=src+n*8;
+        while p<limit {
+            let counter=counters+octet(p)*8;
+            store(counter,load(counter)+1);
+            p+=8;
+        }
+        if load(counters+octet(src+digit)*8)!=n {
+            var pos=dst;
+            var j=0;
+            if digit==7 { j=128; }
+            var remaining=256;
+            while remaining>0 {
+                let counter=counters+j*8;
+                let count=load(counter);
+                store(counter,pos);
+                pos+=count*8;
+                j+=1;
+                if j==256 { j=0; }
+                remaining-=1;
+            }
+            p=src;
+            while p<limit {
+                let counter=counters+octet(p+digit)*8;
+                let target=load(counter);
+                store(target,load(p));
+                store(counter,target+8);
+                p+=8;
+            }
+            let previous=src;
+            src=dst;
+            dst=previous;
+        }
+        digit+=1;
+    }
+    if src!=data { copy(data,src,n*8); }
+}
+fn rt_sortedInts(xs: Int) -> Int {
+    let n=load(xs+8);
+    if n<2 { return xs; }
+    let result=rt_empty(105);
+    let buf=alloc(16+n*8,0);
+    store(buf,n);
+    store(buf+8,n);
+    copy(buf+16,load(xs)+16,n*8);
+    if n>=4096 { radixWords(buf+16,n); }
+    else { sortWords(buf+16,n,alloc(n/2*8,0)); }
+    store(result,buf);
+    store(result+8,n);
+    return result;
+}
+fn rt_argument(n: Int) -> Int {
+    if n<0 || n>=load(state()+40) { return ptr(""); }
+    return load(load(state()+48)+n*8);
+}
+fn rt_hostArgc() -> Int { return load(state()+40); }
+fn rt_independent() -> Bool { return true; }
+
+
+// Files are byte sequences until UTF-8 validation succeeds. The logical
+// length stays distinct from the trailing zero used by system APIs.
+fn valid(p: Int) -> Bool {
+    let n=rt_bytes(p);
+    var i=0;
+    while i<n {
+        // SSE2 accepts only 16 positive signed bytes, excluding NUL
+        // and all non-ASCII. Resume scalar validation at the first miss.
+        while i+16<=n && asciiMask(p+i)==65535 { i+=16; }
+        if i==n { return true; }
+        let c=octet(p+i);
+        if c==0 { return false; }
+        i+=1;
+        if c>127 {
+            if c<194 || c>244 { return false; }
+            let b=octet(p+i);
+            if (c==224 && b<160) || (c==237 && b>=160) || (c==240 && b<144) || (c==244 && b>=144) { return false; }
+            var count=1;
+            if c>=224 { count+=1; }
+            if c>=240 { count+=1; }
+            while count>0 {
+                if !continuation(octet(p+i)) { return false; }
+                i+=1;
+                count-=1;
+            }
+        }
+    }
+    return true;
+}
+fn read(status: Int,path: Int,input: Int,binary: Bool,limit: Int) -> Int {
+    var fd=0;
+    if input==0 { fd=openFile(path,0); }
+    let empty=ptr("");
+    if fd<0 {
+        rt_put(status,ptr("error"),rt_concat(ptr("cannot read "),path));
+        return empty;
+    }
+    var buf=0;
+    let builder=rt_dictionary();
+    // Size is only a hint. Preserve short reads, growth, pipes and limits.
+    if input==0 {
+        let hint=fileHint(fd);
+        if hint>0 && hint<=limit && hint<=67108864 {
+            let storage=text(hint);
+            store(storage-8,0);
+            store(builder+24,storage); store(builder+40,hint+1);
+        }
+    }
+    var done=false;
+    while !done {
+        let used=load(builder+32);
+        let available=load(builder+40)-1-used;
+        var target=0;
+        var request=16384;
+        if available>0 && used<limit {
+            target=load(builder+24)+used;
+            request=available;
+            if request>limit-used { request=limit-used; }
+            if request>1048576 { request=1048576; }
+        } else {
+            if buf==0 { buf=alloc(16384,0); }
+            target=buf;
+        }
+        let n=readSome(fd,target,request);
+        if n<=0 {
+            done=true;
+            if n<0 { rt_put(status,ptr("error"),rt_concat(ptr("cannot read "),path)); }
+        } else if n>limit-load(builder+32) {
+            done=true;
+            rt_put(status,ptr("error"),rt_concat(ptr("oversized file "),path));
+        } else if available>0 && used<limit {
+            storeByte(target+n,0);
+            store(load(builder+24)-8,used+n);
+            store(builder+32,used+n);
+        } else { extend(builder,buf,n); }
+    }
+    if input==0 { closeFile(fd); }
+    let p=rt_finish(builder);
+    if !binary && !valid(p) { rt_put(status,ptr("error"),rt_concat(ptr("invalid UTF-8 or NUL in "),path)); }
+    if rt_hasKey(status,ptr("error")) { return empty; }
+    return p;
+}
+fn rt_hostRead(status: Int,path: Int,input: Int) -> Int { return read(status,path,input,false,268435456); }
+fn rt_hostReadBytes(status: Int,path: Int) -> Int {
+    return unpack(read(status,path,0,true,33554432));
+}
+fn unpack(data: Int) -> Int {
+    let n=rt_bytes(data);
+    let buf=alloc(16+n*8,0);
+    store(buf,n);
+    store(buf+8,n);
+    var i=0;
+    while i<n { store(buf+16+i*8,octet(data+i)); i+=1; }
+    let xs=rt_empty(105);
+    store(xs,buf);
+    store(xs+8,n);
+    return xs;
+}
+fn required(path: Int,limit: Int) -> Int {
+    let status=rt_dictionary();
+    let data=read(status,path,0,false,limit);
+    if rt_hasKey(status,ptr("error")) { rt_fail(rt_lookup(status,ptr("error"))); }
+    return data;
+}
+fn rt_readText(path: Int) -> Int { return required(path,268435456); }
+fn rt_hostReadSmall(path: Int) -> Int { return required(path,1048576); }
+fn rt_resource(file: Int) -> Int {
+    let p=bundled(file);
+    if p==0 { rt_fail(rt_concat(ptr("resource not bundled: "),file)); }
+    return slice(p,lengthZ(p));
+}
+fn write(path: Int,data: Int,mode: Int) -> Bool {
+    let fd=openFile(path,mode);
+    if fd<0 { return false; }
+    let ok=writeAll(fd,data,rt_bytes(data));
+    if !closeFile(fd) || !ok {
+        if mode==1 { removeFile(path); }
+        return false;
+    }
+    return true;
+}
+fn rt_saveText(path: Int,s: Int) {
+    if !write(path,s,1) { rt_fail(rt_concat(ptr("cannot create new output "),path)); }
+}
+fn rt_hostWrite(path: Int,s: Int,appendMode: Int) -> Int {
+    if !write(path,s,2+appendMode) { return rt_concat(ptr("cannot write "),path); }
+    return ptr("");
+}
+fn pack(xs: Int) -> Int {
+    let n=rt_len(xs);
+    let p=text(n);
+    var i=0;
+    while i<n {
+        let b=rt_index(xs,i);
+        if b<0 || b>255 { return 0; }
+        storeByte(p+i,b);
+        i+=1;
+    }
+    return p;
+}
+fn rt_saveBinary(path: Int,xs: Int) {
+    let data=pack(xs);
+    if data==0 { rt_fail(ptr("byte outside 0..255")); }
+    rt_saveText(path,data);
+}
+fn rt_hostWriteBytes(path: Int,xs: Int,appendMode: Int) -> Int {
+    let data=pack(xs);
+    if data==0 { return ptr("byte outside 0..255"); }
+    return rt_hostWrite(path,data,appendMode);
+}
+fn nibble(b: Int) -> Int {
+    if b>=48 && b<=57 { return b-48; }
+    if b>=97 && b<=102 { return b-87; }
+    rt_fail(ptr("invalid binary image"));
+    return 0;
+}
+fn rt_saveHex(path: Int,hex: Int) {
+    let n=rt_bytes(hex);
+    if n%2!=0 { rt_fail(ptr("invalid binary image")); }
+    let data=text(n/2);
+    var i=0;
+    while i<n {
+        storeByte(data+i/2,16*nibble(octet(hex+i))+nibble(octet(hex+i+1)));
+        i+=2;
+    }
+    rt_saveText(path,data);
+}
+fn rt_hostReplace(path: Int,data: Int) -> Int {
+    let tmp=rt_concat(path,rt_concat(ptr(".tmp."),rt_digits(pid())));
+    if write(tmp,data,1) {
+        if replaceFile(tmp,path) { return ptr(""); }
+        removeFile(tmp);
+    }
+    return rt_concat(ptr("cannot replace "),path);
+}
+fn fileName(entries: Int,dir: Int,file: Int) {
+    if rt_eq(file,ptr(".")) || rt_eq(file,ptr("..")) { return; }
+    if !valid(file) { rt_fail(ptr("invalid UTF-8 in directory entry")); }
+    var path=dir;
+    let last=rt_byteAt(dir,rt_bytes(dir)-1);
+    if last!=47 && last!=92 { path=rt_concat(path,ptr("/")); }
+    let name=rt_concat(path,file);
+    var slot=entries;
+    while load(slot)!=0 && rt_compareText(load(load(slot)+8),name)<0 { slot=load(slot); }
+    let node=alloc(16,0);
+    store(node,load(slot));
+    store(node+8,name);
+    store(slot,node);
+}
+fn rt_hostEntries(entries: Int,dir: Int) -> Int {
+    let head=alloc(8,0);
+    if !enumerate(head,dir) { return rt_concat(ptr("cannot list "),dir); }
+    var node=load(head);
+    var n=0;
+    while node!=0 {
+        rt_put(entries,rt_digits(n),load(node+8));
+        n+=1;
+        node=load(node);
+    }
+    rt_put(entries,ptr("length"),rt_digits(n));
+    return ptr("");
+}
+fn rt_executeJS(code: Int) { rt_fail(ptr("freestanding compiler cannot execute JavaScript")); }
+fn rt_linkNative(path: Int,code: Int) { rt_fail(ptr("freestanding compiler does not call a C linker")); }
+fn rt_runImage(hex: Int) {
+    let status=launch(hex,false);
+    if status!=0 { terminate(status); }
+}
+fn rt_hostRunTest(hex: Int,mode: Int) -> Int { return launch(hex,true); }
+fn rt_hostSha256(s: Int) -> Int {
+    let digest=alloc(32,0);
+    if !sha256(s,digest) { rt_fail(ptr("system SHA-256 unavailable")); }
+    let out=text(64);
+    let chars=ptr("0123456789abcdef");
+    var i=0;
+    while i<32 {
+        let b=octet(digest+i);
+        storeByte(out+i*2,octet(chars+b/16));
+        storeByte(out+i*2+1,octet(chars+b%16));
+        i+=1;
+    }
+    return out;
+}
+
+// Compare normalized significands at the round-to-nearest overflow boundary.
+// The compiler uses this during lexing even for non-floating programs.
+fn rt_finiteLiteral(s: Int,single: Int) -> Bool {
+    var limit=ptr("179769313486231580793728971405303415079934132710037826936173778980444968292764750946649017977587207096330286416692887910946555547851940402630657488671505820681908902000708383676273854845817711531764475730270069855571366959622842914819860834936475292719074168444365510704342711559699508093042880177904174497792");
+    if single!=0 { limit=ptr("340282356779733661637539395458142568448"); }
+    let width=lengthZ(limit);
+    var i=0;
+    if octet(s)==45 || octet(s)==43 { i+=1; }
+    var dot=false;
+    var seen=false;
+    var power=0;
+    var digits=0;
+    var cmp=0;
+    while octet(s+i)!=0 && octet(s+i)!=101 && octet(s+i)!=69 {
+        let b=octet(s+i);
+        if b==46 && !dot { dot=true; }
+        else {
+            if b<48 || b>57 { return false; }
+            seen=true;
+            if !dot { power+=1; }
+            if digits==0 && b==48 { power-=1; }
+            else {
+                var ref=48;
+                if digits<width { ref=octet(limit+digits); }
+                if cmp==0 { cmp=b-ref; }
+                digits+=1;
+            }
+        }
+        i+=1;
+    }
+    if !seen { return false; }
+    if octet(s+i)!=0 {
+        i+=1;
+        var sign=1;
+        if octet(s+i)==45 { sign=-1; i+=1; }
+        else if octet(s+i)==43 { i+=1; }
+        if octet(s+i)==0 { return false; }
+        var exp=0;
+        while octet(s+i)!=0 {
+            let b=octet(s+i);
+            if b<48 || b>57 { return false; }
+            if exp<1000000000 { exp=exp*10+b-48; }
+            i+=1;
+        }
+        power+=exp*sign;
+    }
+    if digits==0 || power<width { return true; }
+    return power==width && (cmp<0 || (cmp==0 && digits<width));
+}

@@ -1,0 +1,90 @@
+// A fresh local RESP2 exchange for each call. Lengths count UTF-8 bytes.
+fn redisField(out: Int,s: Int) {
+    rt_pushText(out,ptr("$"));
+    rt_pushText(out,rt_digits(rt_bytes(s)));
+    rt_pushText(out,ptr("\r\n"));
+    rt_pushText(out,s);
+    rt_pushText(out,ptr("\r\n"));
+}
+// Zero means the reply is incomplete. Accept exactly one frame.
+fn redisDecode(wire: Int,op: Int) -> Int {
+    let result=rt_dictionary();
+    let n=load(wire+32);
+    let p=load(wire+24);
+    let end=eol(p,0,n);
+    if end<0 && n>1024 { return problem(ptr("invalid Redis reply")); }
+    if end>=0 {
+        let h=slice(p,end);
+        if end+2==n && rt_eq(op,ptr("SET")) && rt_eq(h,ptr("+OK")) { return result; }
+        if end+2==n && rt_eq(op,ptr("DEL")) && (rt_eq(h,ptr(":1")) || rt_eq(h,ptr(":0"))) {
+            rt_put(result,ptr("value"),slice(p+1,1));
+            return result;
+        }
+        if !rt_eq(op,ptr("GET")) || octet(p)!=36 { return problem(ptr("invalid Redis reply")); }
+        if rt_eq(h,ptr("$-1")) && n==end+2 {
+            rt_put(result,ptr("nil"),ptr("1"));
+            return result;
+        }
+        let size=httpNumber(p+1,end-1,10);
+        if size<0 || size>1048576 || n>end+4+size { return problem(ptr("invalid Redis reply")); }
+        if n==end+4+size {
+            if octet(p+n-2)!=13 || octet(p+n-1)!=10 { return problem(ptr("invalid Redis reply")); }
+            let value=slice(p+end+2,size);
+            if !valid(value) { return problem(ptr("invalid Redis reply")); }
+            rt_put(result,ptr("value"),value);
+            return result;
+        }
+    }
+    return 0;
+}
+fn rt_hostRedisStart(port: Int,op: Int,key: Int,value: Int) -> Int {
+    let set=rt_eq(op,ptr("SET"));
+    if (!set && !rt_eq(op,ptr("GET")) && !rt_eq(op,ptr("DEL"))) || port<1 || port>65535 ||
+        rt_bytes(key)>1048576 || rt_bytes(value)>1048576 { return problem(ptr("invalid Redis request")); }
+    let wire=rt_dictionary();
+    if set { rt_pushText(wire,ptr("*3\r\n")); } else { rt_pushText(wire,ptr("*2\r\n")); }
+    redisField(wire,op);
+    redisField(wire,key);
+    if set { redisField(wire,value); }
+    let fd=tcp();
+    if fd<0 { return problem(ptr("socket failed")); }
+    let c=attach(fd,9,now()+5000);
+    if c==0 { return problem(ptr("too many connections")); }
+    if !beginConnect(fd,address(port)) { detach(c); return problem(ptr("Redis connection failed")); }
+    store(c+56,op);
+    store(c+120,rt_finish(wire));
+    store(c+136,1);
+    let ticket=rt_dictionary();
+    rt_put(ticket,ptr("id"),rt_digits(load(c+8)));
+    return ticket;
+}
+fn rt_hostRedisPoll(id: Int) -> Int {
+    let c=connection(id);
+    if c==0 || load(c+24)!=9 { return problem(ptr("unknown or expired Redis job")); }
+    if now()>=load(c+32) { detach(c); return problem(ptr("Redis timeout")); }
+    let sent=flushSocket(c);
+    if sent<0 { detach(c); return problem(ptr("Redis connection failed")); }
+    if sent>0 {
+        let got=pull(c);
+        if got<0 || load(c+96)!=0 { detach(c); return problem(ptr("invalid Redis reply")); }
+        if got>0 {
+            let reply=redisDecode(load(c+40),load(c+56));
+            if reply!=0 { detach(c); return reply; }
+        }
+    }
+    let pending=rt_dictionary();
+    rt_put(pending,ptr("pending"),ptr("1"));
+    return pending;
+}
+fn rt_hostRedis(port: Int,op: Int,key: Int,value: Int) -> Int {
+    let ticket=rt_hostRedisStart(port,op,key,value);
+    if rt_hasKey(ticket,ptr("error")) { return ticket; }
+    let id=rt_number(rt_lookup(ticket,ptr("id")));
+    while true {
+        let reply=rt_hostRedisPoll(id);
+        if !rt_hasKey(reply,ptr("pending")) { return reply; }
+        let c=connection(id);
+        socketReady(load(c+16),load(c+120)!=0,10);
+    }
+    return problem(ptr("Redis timeout"));
+}

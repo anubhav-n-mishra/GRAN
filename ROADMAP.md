@@ -1,5 +1,7 @@
 # GRAN charter and engineering gates
 
+The [freestanding development build](docs/freestanding.md) runs on Windows and Linux x64. Follow the [local verification record](docs/verification.md) for tested behavior and the [stability checklist](docs/stability.md) for work still required before 1.0. The service milestones below describe the broader hosted toolchain.
+
 Anubhav Mishra · Amvelt · Apache-2.0
 
 GRAN aims to let one team build a CLI, service, browser client and desktop app with shared typed business logic. Optimize for understandable behavior, immutable defaults, recoverable errors as values, explicit capabilities and reproducible builds. Require a motivating program, precise semantics, diagnostics, target contract and positive and negative tests before admitting a feature. Document breaking changes by language edition. Do not silently reinterpret existing files.

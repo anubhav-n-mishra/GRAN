@@ -1,0 +1,92 @@
+// Stream records are stored in the state page, outside the managed heap.
+// Each has a fresh handle, descriptor, read flag and one lookahead byte.
+fn streamSlot(id: Int) -> Int {
+    var p=state()+2048;
+    while p<state()+4096 {
+        if load(p)==id { return p; }
+        p+=32;
+    }
+    return 0;
+}
+fn streamError(message: Int) -> Int {
+    let t=rt_dictionary();
+    rt_put(t,ptr("error"),message);
+    return t;
+}
+fn rt_hostStream(op: Int,id: Int,value: Int) -> Int {
+    let slot=streamSlot(id);
+    let result=rt_dictionary();
+    if id==0 {
+        var mode=-1;
+        if rt_eq(op,ptr("r")) { mode=0; }
+        if rt_eq(op,ptr("w")) { mode=2; }
+        if rt_eq(op,ptr("a")) { mode=3; }
+        if slot==0 || mode<0 { return streamError(ptr("cannot open stream")); }
+        let fd=openFile(value,mode);
+        if fd<0 { return streamError(ptr("cannot open stream")); }
+        let handle=load(state()+240)+1;
+        store(state()+240,handle);
+        store(slot,handle);
+        store(slot+8,fd);
+        if mode==0 { store(slot+16,1); }
+        rt_put(result,ptr("id"),rt_digits(handle));
+        return result;
+    }
+    if slot==0 { return streamError(ptr("closed stream")); }
+    let fd=load(slot+8);
+    if rt_eq(op,ptr("close")) {
+        clear(slot,32);
+        if !closeFile(fd) { return streamError(ptr("stream close failed")); }
+    } else if load(slot+16)!=0 && rt_eq(op,ptr("line")) {
+        let buf=text(65537);
+        var n=0;
+        var done=false;
+        while !done {
+            var got=1;
+            if load(slot+24)!=0 { storeByte(buf+n,load(slot+24)-1); store(slot+24,0); }
+            else { got=readSome(fd,buf+n,1); }
+            if got<0 { return streamError(ptr("stream read failed")); }
+            if got==0 { done=true; }
+            else if n==65536 {
+                store(slot+24,octet(buf+n)+1);
+                return streamError(ptr("invalid or oversized line"));
+            } else {
+                if octet(buf+n)==0 { return streamError(ptr("NUL in line")); }
+                if octet(buf+n)==10 { done=true; }
+                n+=1;
+            }
+        }
+        store(buf-8,n);
+        if !valid(buf) { return streamError(ptr("invalid or oversized line")); }
+        rt_put(result,ptr("line"),buf);
+    } else if load(slot+16)==0 && rt_eq(op,ptr("text")) {
+        if !writeAll(fd,value,rt_bytes(value)) { return streamError(ptr("stream write failed")); }
+    } else if load(slot+16)!=0 || !rt_eq(op,ptr("flush")) { return streamError(ptr("wrong stream mode")); }
+    // Writes use OS handles directly, with no userspace buffer to flush.
+    return result;
+}
+fn rt_hostChunk(status: Int,id: Int,limit: Int) -> Int {
+    let slot=streamSlot(id);
+    if id==0 || slot==0 || load(slot+16)==0 || limit<1 || limit>65536 {
+        rt_put(status,ptr("error"),ptr("expected readable stream and 1..65536 bytes"));
+        return rt_empty(105);
+    }
+    let data=text(limit);
+    var n=0;
+    if load(slot+24)!=0 { storeByte(data,load(slot+24)-1); store(slot+24,0); n=1; }
+    if n<limit {
+        let got=readSome(load(slot+8),data+n,limit-n);
+        if got<0 { rt_put(status,ptr("error"),ptr("stream read failed")); return rt_empty(105); }
+        n+=got;
+    }
+    store(data-8,n);
+    return unpack(data);
+}
+fn rt_hostSend(id: Int,xs: Int) -> Int {
+    let slot=streamSlot(id);
+    if id==0 || slot==0 || load(slot+16)!=0 || rt_len(xs)>65536 { return ptr("expected writable stream and at most 65536 bytes"); }
+    let data=pack(xs);
+    if data==0 { return ptr("byte outside 0..255"); }
+    if !writeAll(load(slot+8),data,rt_bytes(data)) { return ptr("stream write failed"); }
+    return ptr("");
+}

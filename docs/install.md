@@ -1,8 +1,136 @@
-# Install GRAN 0.1 beta
+# Install GRAN for testing
 
-Choose one installation below. The [GitHub prerelease](https://github.com/anubhav-n-mishra/GRAN/releases/tag/v0.1.0-beta.1) is for testing. It does not replace the Rust-based 0.4.1 preview or promise 1.0 compatibility. If you already use a command named `gran`, check its location with `Get-Command gran` in PowerShell or `command -v gran` on Unix before installing.
+**GRAN 1.0.0.0-testing is in development.** Expect bugs, unexpected errors and changes between builds. Use test projects and back up your data. [Report a problem](https://github.com/anubhav-n-mishra/GRAN/issues/new/choose) or [report a security issue privately](../SECURITY.md).
 
 ## Terminal install on Windows, macOS or Linux
+
+Install [Node.js 24 or later with npm](https://nodejs.org/). Check `node --version` and `npm --version`. If you already have a `gran` command, check `Get-Command gran -All` in PowerShell or `command -v gran` on Unix. Choose one installation for your PATH.
+
+~~~sh
+npm install --global --ignore-scripts https://github.com/anubhav-n-mishra/GRAN/releases/download/v1.0.0.0-testing/gran-1.0.0-testing.0.tgz
+gran --version
+gran init my-app
+gran test my-app
+gran run my-app
+~~~
+
+The command shim lives in the global npm prefix on Windows or its `bin` directory on Unix. If your shell cannot find it, check `npm prefix -g` and your user PATH, then reopen the terminal. Expect `GRAN self-hosted 1.0.0-testing.0` and `42`. The GitHub tag uses four numbers. The package and CLI use three version components and a prerelease suffix to comply with npm version rules. The portable compiler runs on Node and supports projects and browser output. Native x64 features have separate requirements.
+
+For an offline installation, download [the package](https://github.com/anubhav-n-mishra/GRAN/releases/download/v1.0.0.0-testing/gran-1.0.0-testing.0.tgz) and `SHA256SUMS` from the [release](https://github.com/anubhav-n-mishra/GRAN/releases/tag/v1.0.0.0-testing). Compare the file digest using `Get-FileHash` on Windows, `shasum -a 256` on macOS or `sha256sum` on Linux. Then run `npm install --global --offline --ignore-scripts ./gran-1.0.0-testing.0.tgz`. Checksums detect corruption. These testing assets are unsigned.
+
+To upgrade, repeat the installation with the new archive. Remove with `npm uninstall --global @anubhav-n-mishra/gran`. To roll back, reinstall your saved verified archive and restore the matching project and lock file.
+
+## Linux x64 native installer
+
+On Linux x86-64 download both files to a new folder. Use a POSIX shell with curl, tar, gzip and sha256sum. Inspect the installer before running it.
+
+~~~sh
+base=https://github.com/anubhav-n-mishra/GRAN/releases/download/v1.0.0.0-testing
+curl -fLO "$base/GRAN-linux-x64.tar.gz"
+curl -fLO "$base/install-gran.sh"
+curl -fLO "$base/SHA256SUMS"
+sha256sum --check --ignore-missing SHA256SUMS
+~~~
+
+Confirm both files report `OK`. The installer also checks the pinned archive hash and runs a test program. Keep the pair together.
+
+~~~sh
+sh install-gran.sh
+export PATH="$HOME/.local/share/gran/current/kit:$PATH"
+gran --version
+~~~
+
+Expect `(freestanding)`. The script updates the shell profile for future terminals. Run `sh install-gran.sh --uninstall` to remove the managed PATH entry. Previous installations remain under the installation root. For rollback, run the earlier verified installer with its matching archive and check the version. [First standalone app](first-app.md) · [Native dependencies](native-services.md).
+
+**Windows native distribution remains on hold** pending [independent review](windows-investigation.md). Use the portable terminal package. macOS and ARM have no freestanding backend here.
+
+## Run a freestanding development build
+
+The public beta.1 and the freestanding development build are different downloads. The testing release includes a Linux x64 freestanding kit. To try the local build without changing PATH, run the trusted `gran.exe` or `gran` directly. On Linux, restore execute permission with `chmod +x ./gran` if necessary. Run `./gran --version` or `.\gran.exe --version` and check for `(freestanding)` or `(standalone)`. The [standalone kit](freestanding.md#build-the-standalone-kit) includes GRAN SQL and supports offline package imports. It supports local HTTPS listeners and excludes SQLite, outbound DNS and outbound HTTPS.
+
+To install a locally prepared offline pair, keep the installer beside its matching archive in a trusted directory. Run the command for your system from that directory. These scripts change the current user's PATH or shell startup file. They use the same installation root as the online installer. To keep the beta alongside this build, choose a different prefix and check which command your shell resolves.
+
+~~~powershell
+.\Install-GRAN.ps1
+Get-Command gran -All
+gran --version
+~~~
+
+~~~sh
+sh ./install-gran.sh
+export PATH="$HOME/.local/share/gran/current/kit:$PATH"
+gran --version
+~~~
+
+Use `.\Install-GRAN.ps1 -Uninstall` or `sh ./install-gran.sh --uninstall` for these pairs. Supply the same custom prefix and profile if you set them. The Linux installer marks its PATH line and preserves an existing final line without a newline. Uninstall removes the managed line and preserves entries added later. Keep your projects outside the installation tree. Follow the [freestanding guide](freestanding.md) for rebuilding the compiler, Pricebook and Pressroom.
+
+### Prepare a local offline pair
+
+Maintainers can build these pairs from a trusted checkout using Node 24+. Use fresh output directories. The helper hashes a local archive and writes a copy of the installer with the filename and digest pinned. It does not sign or authenticate the archive. Verify the origin of the checkout and producer separately. Keep the generated script and its archive together.
+
+~~~powershell
+node scripts/freestanding.mjs target/GRAN-windows-x64/kit
+node tests/install.mjs target/GRAN-windows-x64/kit
+Compress-Archive -LiteralPath target/GRAN-windows-x64 -DestinationPath target/GRAN-windows-x64.zip
+node scripts/offline-installer.mjs target/GRAN-windows-x64.zip
+~~~
+
+~~~sh
+node scripts/freestanding.mjs target/GRAN-linux-x64/kit
+node tests/install.mjs target/GRAN-linux-x64/kit
+tar -C target -czf target/GRAN-linux-x64.tar.gz GRAN-linux-x64
+node scripts/offline-installer.mjs target/GRAN-linux-x64.tar.gz
+~~~
+
+[Native HTTPS](native-services.md#serve-https-on-loopback) automatically uses software AES-GCM on x64 if AES-NI or PCLMULQDQ is absent. The full Windows client uses Winsock and system roots. See [trust and optional CRLs](native-services.md#certificate-validation) and the [Windows release hold](windows-investigation.md). The full Linux client uses the system resolver and a CA bundle. Install `ca-certificates` through your distribution for public trust. A listener needs a certificate and private key. Both profiles include it. No Mbed libraries are required.
+
+For the standalone kit add `--standalone` immediately after `scripts/freestanding.mjs` in the build command. Use a separate output directory for each profile. The output scripts are `target/Install-GRAN.ps1` and `target/install-gran.sh` respectively. A previously built compatible compiler can be supplied as a second argument after the output directory in the `freestanding.mjs` command. The packaging harness uses Node. The installed compiler and the offline installer do not need Node.
+
+## Per-user native installers
+
+The following online defaults are for historical beta.1 only. Use the testing instructions above for the new release.
+
+The installers in this checkout default to the published **0.1.0-beta.1** archives for Windows and Linux x64. They download the compiler, standard library and prepared runtime together. No separate GCC, Cargo or Node installation is needed to build native programs. The archive digest is pinned in each script. Use a trusted copy of the installer. These beta artifacts are unsigned.
+
+**Windows x64** — run from a trusted checkout in PowerShell.
+
+~~~powershell
+.\scripts\install.ps1
+Get-Command gran
+gran --version
+~~~
+
+The script installs to `%LOCALAPPDATA%\Programs\GRAN\current\kit`, updates the current process and user PATH, and notifies Windows. Restart existing terminals to pick up the change. A system-wide compiler or a shell alias can still win command resolution. Check `Get-Command gran -All` if the version differs. Use `-Prefix 'D:\My tools\GRAN'` to choose a different installation root.
+
+**Linux x86-64** — use a POSIX shell with curl, tar, gzip and sha256sum.
+
+~~~sh
+sh scripts/install.sh
+export PATH="$HOME/.local/share/gran/current/kit:$PATH"
+command -v gran
+gran --version
+~~~
+
+The script updates `~/.bashrc` for Bash, `~/.zshrc` for Zsh or `~/.profile` otherwise. Use `--profile /absolute/path` to select a different compatible shell startup file, and `--prefix /absolute/path` to change the root. Start a new shell or use the printed export command. Remove any stale `GRAN_HOME` setting before compiling.
+
+Both installers verify the archive before extraction, build a small app that uses the standard library and run it before activating the kit. Upgrading keeps the previous directory under the installation root. Keep projects outside that root.
+
+### Local development builds and removal
+
+The **1.0.0-testing.0** project commands and `--embed` are available in builds from this checkout. The published beta.1 native compiler only supports file-based commands. For the newer build, use a local archive and its independently obtained SHA-256. The archive should contain `GRAN-windows-x64/kit/gran.exe` or `GRAN-linux-x64/kit/gran` with the complete matching kit. Local installation performs no network transfer.
+
+~~~powershell
+.\scripts\install.ps1 -Archive .\GRAN-windows-x64.zip -Sha256 $trustedHash
+~~~
+
+~~~sh
+sh scripts/install.sh --archive ./GRAN-linux-x64.tar.gz --sha256 "$trusted_hash"
+~~~
+
+For a hosted development kit follow the [native project and standalone app guide](independent.md#build-a-standalone-project). To remove the active compiler and its PATH entry, run `.\scripts\install.ps1 -Uninstall` or `sh scripts/install.sh --uninstall` with the same prefix and profile options. Open a new terminal. The installer retains removed files in a `removed-*` directory. After checking for local edits, you can delete that backup and any `previous-*` directories. To roll back, reinstall the previous trusted archive with its original digest.
+
+
+## Historical beta.1 terminal install
 
 Install [Node.js](https://nodejs.org/) 24 or later with npm. From a terminal run the following commands. The package comes from GitHub. It has no install scripts or npm dependencies.
 

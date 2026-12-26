@@ -1,0 +1,29 @@
+// A small, repeatable two-table demo. Use a fresh file or :memory:.
+fn orders(path: Str) -> Result<Bool,String> {
+    let db=sql::open(path)?;
+    let no=dictionary();
+    let started=sql::begin(db)?;
+    let people=sql::exec(db,"CREATE TABLE IF NOT EXISTS customers(id INTEGER PRIMARY KEY, name TEXT NOT NULL)",no)?;
+    let sales=sql::exec(db,"CREATE TABLE IF NOT EXISTS orders(id INTEGER PRIMARY KEY, customer INTEGER NOT NULL, item TEXT NOT NULL)",no)?;
+    let existing=sql::query(db,"SELECT id FROM customers LIMIT 1",no)?;
+    if sql::rows(existing)==0 {
+        let customer=sql::exec(db,"INSERT INTO customers VALUES(1,'Mira')",no)?;
+        let args=dictionary();
+        sql::integer(args,1);
+        sql::text(args,"Espresso");
+        let order=sql::exec(db,"INSERT INTO orders(customer,item) VALUES(?,?)",args)?;
+    }
+    let saved=sql::commit(db)?;
+    let list=sql::query(db,"SELECT customers.name, orders.item FROM customers JOIN orders ON customers.id=orders.customer ORDER BY customers.id",no)?;
+    var i=0;
+    while i<sql::rows(list) {
+        print(concat(sql::get(list,i,"name"),concat(" ordered ",sql::get(list,i,"item"))));
+        i+=1;
+    }
+    return sql::close(db);
+}
+fn main() {
+    var file=argument(1);
+    if file=="" { file="orders.gsql"; }
+    match orders(file) { Ok(ok)=>{},Err(e)=>{fail(e);} }
+}

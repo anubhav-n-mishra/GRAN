@@ -1,0 +1,144 @@
+// NIST P-256 and P-384, short Weierstrass form with a = -3.
+// Jacobian coordinates use X/Z^2, Y/Z^3. Z=0 represents infinity.
+fn curveParams(size: Int) -> Int {
+    if size==32 {
+        return vec(
+            hexBytes(ptr("ffffffff00000001000000000000000000000000ffffffffffffffffffffffff")),
+            hexBytes(ptr("ffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551")),
+            hexBytes(ptr("5ac635d8aa3a93e7b3ebbd55769886bc651d06b0cc53b0f63bce3c3e27d2604b")),
+            hexBytes(ptr("6b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c296")),
+            hexBytes(ptr("4fe342e2fe1a7f9b8ee7eb4a7c0f9e162bce33576b315ececbb6406837bf51f5")),0);
+    }
+    return vec(
+        hexBytes(ptr("fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffeffffffff0000000000000000ffffffff")),
+        hexBytes(ptr("ffffffffffffffffffffffffffffffffffffffffffffffffc7634d81f4372ddf581a0db248b0a77aecec196accc52973")),
+        hexBytes(ptr("b3312fa7e23ee7e4988e056be3f82d19181d9c6efe8141120314088f5013875ac656398d8a2ed19d2a85c8edd3ec2aef")),
+        hexBytes(ptr("aa87ca22be8b05378eb1c71ef320ad746e1d3b628ba79b9859f741e082542a385502f25dbf55296c3a545e3872760ab7")),
+        hexBytes(ptr("3617de4a96262c6f5d9e98bf9292dc29f8f41dbd289a147ce9da3113b5f0b8c00a60b1ce1d7e819d7a431d7c90ea0e5f")),0);
+}
+fn twice(f: Int,a: Int) -> Int { return sumMod(f,a,a); }
+fn squareMod(f: Int,a: Int) -> Int { return product(f,a,a); }
+fn generator(f: Int,params: Int) -> Int {
+    let n=load(f);
+    return vec(toMont(f,reversed(load(params+24),n)),toMont(f,reversed(load(params+32),n)),load(f+24),0,0,0);
+}
+fn readPoint(f: Int,params: Int,raw: Int) -> Int {
+    let n=load(f);
+    if rt_bytes(raw)!=1+2*n || octet(raw)!=4 { return 0; }
+    let px=reversed(slice(raw+1,n),n);
+    let py=reversed(slice(raw+1+n,n),n);
+    if !inRange(f,px) || !inRange(f,py) { return 0; }
+    let x=toMont(f,px); let y=toMont(f,py);
+    let b=toMont(f,reversed(load(params+16),n));
+    let rhs=sumMod(f,diffMod(f,product(f,squareMod(f,x),x),sumMod(f,twice(f,x),x)),b);
+    if !sameBytes(squareMod(f,y),rhs) { return 0; }
+    return vec(x,y,load(f+24),0,0,0);
+}
+fn pointDouble(f: Int,p: Int) -> Int {
+    let x=load(p); let y=load(p+8); let z=load(p+16);
+    let zz=squareMod(f,z); let yy=squareMod(f,y);
+    let a=product(f,diffMod(f,x,zz),sumMod(f,x,zz));
+    let slope=sumMod(f,twice(f,a),a);
+    let s=twice(f,twice(f,product(f,x,yy)));
+    let nx=diffMod(f,squareMod(f,slope),twice(f,s));
+    let ny=diffMod(f,product(f,slope,diffMod(f,s,nx)),twice(f,twice(f,twice(f,squareMod(f,yy)))));
+    return vec(nx,ny,twice(f,product(f,y,z)),0,0,0);
+}
+fn pointPick(f: Int,a: Int,b: Int,bit: Int) -> Int {
+    let out=alloc(24,0);
+    var i=0;
+    while i<24 {
+        let coord=text(load(f));
+        pick(coord,load(a+i),load(b+i),bit,load(f));
+        store(out+i,coord); i+=8;
+    }
+    return out;
+}
+fn mixedAdd(f: Int,p: Int,q: Int) -> Int {
+    let x=load(p); let y=load(p+8); let z=load(p+16);
+    let zz=squareMod(f,z);
+    let h=diffMod(f,product(f,load(q),zz),x);
+    let d=diffMod(f,product(f,load(q+8),product(f,zz,z)),y);
+    let hh=squareMod(f,h); let hhh=product(f,h,hh); let v=product(f,x,hh);
+    let nx=diffMod(f,diffMod(f,squareMod(f,d),hhh),twice(f,v));
+    let ny=diffMod(f,product(f,d,diffMod(f,v,nx)),product(f,y,hhh));
+    let sum=vec(nx,ny,product(f,z,h),0,0,0);
+    let equal=wordAnd(zeroBit(h,load(f)),zeroBit(d,load(f)));
+    let result=pointPick(f,pointDouble(f,p),sum,equal);
+    return pointPick(f,q,result,zeroBit(z,load(f)));
+}
+fn scalarPoint(f: Int,q: Int,scalar: Int) -> Int {
+    let zero=text(load(f));
+    var p=vec(zero,zero,zero,0,0,0);
+    var i=0;
+    while i<load(f)*8 {
+        let bit=wordAnd(shiftR(octet(scalar+i/8),7-i%8),1);
+        let dbl=pointDouble(f,p);
+        p=pointPick(f,mixedAdd(f,dbl,q),dbl,bit);
+        i+=1;
+    }
+    return p;
+}
+fn affine(f: Int,p: Int) -> Int {
+    let z=load(p+16);
+    if zeroBit(z,load(f))!=0 { return 0; }
+    let inv=inversePrime(f,z);
+    let zz=squareMod(f,inv);
+    return vec(product(f,load(p),zz),product(f,load(p+8),product(f,zz,inv)),load(f+24),0,0,0);
+}
+fn coordinate(f: Int,m: Int) -> Int { return reversed(fromMont(f,m),load(f)); }
+fn ephemeral(point: Int) -> Int {
+    let params=curveParams(32);
+    let order=modulus(load(params+8));
+    let f=modulus(load(params));
+    var i=0;
+    while i<8 {
+        let scalar=tlsRandom();
+        if scalar==0 { return 0; }
+        if zeroBit(scalar,32)==0 && inRange(order,reversed(scalar,32)) {
+            let pub=affine(f,scalarPoint(f,generator(f,params),scalar));
+            if pub==0 { return 0; }
+            storeByte(point,4);
+            copy(point+1,coordinate(f,load(pub)),32);
+            copy(point+33,coordinate(f,load(pub+8)),32);
+            return scalar;
+        }
+        i+=1;
+    }
+    return 0;
+}
+fn agree(scalar: Int,peer: Int) -> Int {
+    let params=curveParams(32);
+    let f=modulus(load(params));
+    let q=readPoint(f,params,peer);
+    if q==0 { clear(scalar,32); return 0; }
+    let shared=affine(f,scalarPoint(f,q,scalar));
+    clear(scalar,32);
+    if shared==0 { return 0; }
+    return coordinate(f,load(shared));
+}
+fn verifyEC(size: Int,point: Int,digest: Int,signature: Int) -> Bool {
+    let params=curveParams(size);
+    let f=modulus(load(params)); let order=modulus(load(params+8));
+    let q=readPoint(f,params,point);
+    if q==0 { return false; }
+    let seq=cursor(signature);
+    let parts=cursor(derValue(seq,48));
+    let rb=positive(parts); let sb=positive(parts);
+    if left(seq)!=0 || left(parts)!=0 || rt_bytes(rb)>size || rt_bytes(sb)>size { return false; }
+    let r=reversed(rb,size); let s=reversed(sb,size);
+    if zeroBit(r,size)!=0 || zeroBit(s,size)!=0 || !inRange(order,r) || !inRange(order,s) { return false; }
+    var h=digest;
+    if rt_bytes(h)>size { h=slice(h,size); }
+    let inv=inversePrime(order,toMont(order,s));
+    let u=coordinate(order,product(order,inv,toMont(order,reversed(h,size))));
+    let v=coordinate(order,product(order,inv,toMont(order,r)));
+    let a=scalarPoint(f,generator(f,params),u);
+    let b=affine(f,scalarPoint(f,q,v));
+    if b==0 { return false; }
+    let result=affine(f,mixedAdd(f,a,b));
+    if result==0 { return false; }
+    let x=fromMont(f,load(result));
+    reduceOnce(order,x,x,0);
+    return sameBytes(x,r);
+}

@@ -71,9 +71,9 @@ async function test() {
         server.once("error",reject);
         server.listen(0,"127.0.0.1",resolve);
     });
-    if (process.argv.includes("--direct")) {
+    if (process.argv.includes("--direct") || process.env.GRAN_BARE_DRIVER) {
         const exe=join(dir,"standard"+ext);
-        run([join(root,"target/portable/gran-x64"+ext)],"build",source,"-o",exe);
+        run([process.env.GRAN_BARE_DRIVER||join(root,"target/portable/gran-x64"+ext)],"build",source,"-o",exe);
         await exercise([exe]);
         console.log("Direct x64 standard library, data, files and loopback HTTP passed");
         return;

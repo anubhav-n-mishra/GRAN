@@ -1,0 +1,196 @@
+// FIPS 197 AES-128 and SP 800-38D GCM. Only the 96-bit nonce and
+// 128-bit tag profile used by TLS is supported. No lookup tables.
+fn cryptoCPU() -> Bool { return wordAnd(cpuFlags(),33554434)==33554434; }
+fn roundKeys(key: Int) -> Int {
+    let keys=alloc(176,0);
+    copy(keys,key,16);
+    var rc=1;
+    var offset=16;
+    while offset<176 {
+        var v=0;
+        if cryptoCPU() { v=aesAssist(keys+offset-16); }
+        else { v=ror32(wordAnd(substitute8(get32(keys+offset-4)),4294967295),8); }
+        v=xorByte(v,rc);
+        var j=0;
+        while j<16 {
+            v=xorByte(v,get32(keys+offset+j-16));
+            put32(keys+offset+j,v);
+            j+=4;
+        }
+        rc*=2;
+        if rc>=256 { rc=xorByte(rc,283); }
+        offset+=16;
+    }
+    return keys;
+}
+fn aesBlock(keys: Int,p: Int,out: Int) {
+    store(out,xorByte(load(p),load(keys)));
+    store(out+8,xorByte(load(p+8),load(keys+8)));
+    var i=16;
+    if !cryptoCPU() {
+        while i<=160 { softwareRound(out,keys+i,i<160); i+=16; }
+        return;
+    }
+    while i<160 { aesRound(out,keys+i); i+=16; }
+    aesLast(out,keys+160);
+}
+// GHASH orders coefficients from the high bit of each byte.
+fn reflectBytes(a: Int) -> Int {
+    let x=wordOr(shiftL(wordAnd(a,6148914691236517205),1),wordAnd(shiftR(a,1),6148914691236517205));
+    let y=wordOr(shiftL(wordAnd(x,3689348814741910323),2),wordAnd(shiftR(x,2),3689348814741910323));
+    return wordOr(shiftL(wordAnd(y,1085102592571150095),4),wordAnd(shiftR(y,4),1085102592571150095));
+}
+fn ghashBlock(ctx: Int,p: Int) {
+    let lo=xorByte(load(ctx),reflectBytes(load(p)));
+    let hi=xorByte(load(ctx+8),reflectBytes(load(p+8)));
+    let h0=load(ctx+16); let h1=load(ctx+24);
+    let t=ctx+32;
+    let hardware=cryptoCPU();
+    if hardware {
+        carryless(t,lo,h0); carryless(t+16,hi,h1);
+        carryless(t+32,lo,h1); carryless(t+48,hi,h0);
+    } else {
+        polynomialProduct(t,lo,h0); polynomialProduct(t+16,hi,h1);
+        polynomialProduct(t+32,xorByte(lo,hi),xorByte(h0,h1));
+        store(t+48,xorByte(load(t),load(t+16)));
+        store(t+56,xorByte(load(t+8),load(t+24)));
+    }
+    let mid=xor3(load(t+8),load(t+32),load(t+48));
+    let upper=xor3(load(t+16),load(t+40),load(t+56));
+    // Fold the high half using x^128 = x^7 + x^2 + x + 1.
+    if !hardware {
+        let top=load(t+24);
+        store(ctx,xor3(load(t),foldLow(upper),foldLow(foldHigh(top))));
+        store(ctx+8,xor3(mid,foldLow(top),foldHigh(upper)));
+        return;
+    }
+    carryless(t+32,upper,135);
+    carryless(t+48,load(t+24),135);
+    carryless(t+16,load(t+56),135);
+    store(ctx,xor3(load(t),load(t+32),load(t+16)));
+    store(ctx+8,xor3(mid,load(t+40),load(t+48)));
+}
+fn tlsGcm(key: Int,iv: Int,header: Int,data: Int,encrypt: Bool) -> Int {
+    return gcmAad(key,iv,header,data,encrypt,5);
+}
+fn gcmAad(key: Int,iv: Int,header: Int,data: Int,encrypt: Bool,width: Int) -> Int {
+    if rt_bytes(key)!=16 || rt_bytes(iv)!=12 { return 0; }
+    var n=rt_bytes(data);
+    if !encrypt { n-=16; }
+    if n<0 || n>16624 { return 0; }
+    let keys=roundKeys(key);
+    let ctx=alloc(96,0);
+    let counter=alloc(16,0);
+    let stream=alloc(16,0);
+    let tag=alloc(16,0);
+    aesBlock(keys,counter,stream);
+    store(ctx+16,reflectBytes(load(stream)));
+    store(ctx+24,reflectBytes(load(stream+8)));
+    copy(counter,iv,12); storeByte(counter+15,1);
+    aesBlock(keys,counter,tag);
+    let tail=alloc(16,0);
+    copy(tail,header,width); ghashBlock(ctx,tail);
+    let out=text(n+16);
+    var i=0;
+    while i<n {
+        put32(counter+12,swap32(i/16+2));
+        aesBlock(keys,counter,stream);
+        var source=data+i;
+        if n-i<16 { clear(tail,16); copy(tail,source,n-i); source=tail; }
+        store(out+i,xorByte(load(source),load(stream)));
+        store(out+i+8,xorByte(load(source+8),load(stream+8)));
+        if encrypt {
+            if n-i<16 { clear(out+n,i+16-n); }
+            ghashBlock(ctx,out+i);
+        } else { ghashBlock(ctx,source); }
+        i+=16;
+    }
+    store(tail,swap64(width*8)); store(tail+8,swap64(n*8));
+    ghashBlock(ctx,tail);
+    store(tag,xorByte(load(tag),reflectBytes(load(ctx))));
+    store(tag+8,xorByte(load(tag+8),reflectBytes(load(ctx+8))));
+    clear(ctx,96); clear(keys,176); clear(stream,16);
+    if encrypt { copy(out+n,tag,16); return out; }
+    if !sameBytes(tag,slice(data+n,16)) { clear(out,n+16); return 0; }
+    clear(out+n,16); store(out-8,n);
+    return out;
+}
+
+// Eight independent bytes per word. Arithmetic S-box with fixed iteration
+// counts and no key-indexed memory accesses. Reduction polynomial 0x11b.
+fn xtime8(x: Int) -> Int {
+    let top=wordAnd(shiftR(x,7),72340172838076673);
+    return xorByte(shiftL(wordAnd(x,9187201950435737471),1),wordMul(top,27));
+}
+fn product8(x: Int,y: Int) -> Int {
+    var a=x; var b=y; var v=0; var i=0;
+    while i<8 {
+        let mask=wordMul(wordAnd(b,72340172838076673),255);
+        v=xorByte(v,wordAnd(mask,a));
+        a=xtime8(a); b=shiftR(b,1); i+=1;
+    }
+    return v;
+}
+// Squaring is linear in this field. Each lane contributes its eight
+// input bits times x^(2*i), reduced modulo the AES polynomial.
+fn square8(x: Int) -> Int {
+    let ones=72340172838076673;
+    let low=wordOr(wordAnd(x,ones),shiftL(wordAnd(x,wordMul(ones,2)),1));
+    let high=wordOr(shiftL(wordAnd(x,wordMul(ones,4)),2),shiftL(wordAnd(x,wordMul(ones,8)),3));
+    let a=wordMul(wordAnd(shiftR(x,4),ones),27);
+    let b=wordMul(wordAnd(shiftR(x,5),ones),108);
+    let c=wordMul(wordAnd(shiftR(x,6),ones),171);
+    let d=wordMul(wordAnd(shiftR(x,7),ones),154);
+    return xor3(wordOr(low,high),xorByte(a,b),xorByte(c,d));
+}
+fn substitute8(x: Int) -> Int {
+    let b=square8(x);
+    let c=product8(b,x);
+    let d=square8(c);
+    let e=square8(d);
+    let f=product8(e,c);
+    let g=square8(f);
+    let h=square8(g);
+    let j=square8(h);
+    let inv=product8(square8(j),product8(e,b));
+    var v=xorByte(inv,wordMul(99,72340172838076673));
+    var r=inv; var i=0;
+    while i<4 {
+        r=wordOr(shiftL(wordAnd(r,9187201950435737471),1),wordAnd(shiftR(r,7),72340172838076673));
+        v=xorByte(v,r); i+=1;
+    }
+    return v;
+}
+fn softwareRound(out: Int,key: Int,mix: Bool) {
+    let a=substitute8(load(out)); let b=substitute8(load(out+8));
+    var col=0;
+    while col<4 {
+        var x=0; var row=0;
+        while row<4 {
+            let src=(col+row)%4;
+            var word=a;
+            if src>=2 { word=b; }
+            let val=wordAnd(shiftR(word,(src%2)*32+row*8),255);
+            x=wordOr(x,shiftL(val,row*8)); row+=1;
+        }
+        if mix {
+            let pairs=xorByte(x,ror32(x,8));
+            x=xor3(x,xtime8(pairs),xorByte(pairs,ror32(pairs,16)));
+        }
+        put32(out+col*4,xorByte(x,get32(key+col*4))); col+=1;
+    }
+}
+fn polynomialProduct(t: Int,a: Int,b: Int) {
+    // Called only by the software GHASH path.
+    var lo=0; var hi=0; var x=a; var y=0; var bits=b; var i=0;
+    while i<64 {
+        let mask=wordSub(0,wordAnd(bits,1));
+        lo=xorByte(lo,wordAnd(mask,x)); hi=xorByte(hi,wordAnd(mask,y));
+        y=wordOr(shiftL(y,1),shiftR(x,63)); x=shiftL(x,1);
+        bits=shiftR(bits,1); i+=1;
+    }
+    store(t,lo); store(t+8,hi);
+}
+
+fn foldLow(x: Int) -> Int { return xorByte(x,xor3(shiftL(x,1),shiftL(x,2),shiftL(x,7))); }
+fn foldHigh(x: Int) -> Int { return xor3(shiftR(x,63),shiftR(x,62),shiftR(x,57)); }

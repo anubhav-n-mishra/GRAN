@@ -1,0 +1,184 @@
+// Cooperative scheduler. Task fields are step, tags, saved slots, return
+// type, result, dependency, wake time, continuation, done and cancelled.
+fn traceSchedule() {
+    let queue=load(state()+64);
+    mark(queue);
+    var i=0;
+    while i<load(state()+72) { mark(load(queue+8*i)); i+=1; }
+}
+fn traceTask(task: Int) {
+    let saved=load(task+16);
+    if saved!=0 {
+        mark(saved);
+        let tags=load(task+8);
+        var i=0;
+        while octet(tags+i)!=0 {
+            if octet(tags+i)!=105 { mark(load(saved+i*8)); }
+            i+=1;
+        }
+    }
+    if load(task+24)!=105 { mark(load(task+32)); }
+    mark(load(task+40));
+}
+fn schedule() -> Int {
+    if load(state()+64)==0 { store(state()+64,alloc(8192,0)); }
+    let n=load(state()+72);
+    if n==1024 { rt_fail(ptr("too many active tasks")); }
+    let job=alloc(80,5);
+    store(load(state()+64)+8*n,job);
+    store(state()+72,n+1);
+    return job;
+}
+fn rt_taskSleep(delay: Int) -> Int {
+    if delay<0 || delay>86400000 { rt_fail(ptr("task delay must be 0..86400000 ms")); }
+    let task=schedule();
+    store(task+48,now()+delay);
+    return task;
+}
+fn rt_taskYield() -> Int { return rt_taskSleep(0); }
+fn rt_taskReady(task: Int) -> Bool { return load(task+64)!=0; }
+fn complete(task: Int) {
+    store(task+64,1);
+    store(task+16,0);
+    store(task+40,0);
+}
+fn rt_taskCancel(task: Int) -> Bool {
+    if rt_taskReady(task) { return false; }
+    store(task+72,1);
+    complete(task);
+    return true;
+}
+fn rt_taskCancelled(task: Int) -> Bool { return load(task+72)!=0; }
+fn saveSlots(bp: Int,saved: Int,count: Int) {
+    var i=0;
+    while i<count { store(saved+8*i,load(bp-16-i*8)); i+=1; }
+}
+fn rt_spawn(bp: Int,tags: Int,count: Int,code: Int,tag: Int) -> Int {
+    let job=schedule();
+    store(job,code);
+    store(job+8,tags);
+    let saved=alloc(lengthZ(tags)*8,0);
+    store(job+16,saved);
+    store(job+24,tag);
+    saveSlots(bp,saved,count);
+    return job;
+}
+fn rt_resume(job: Int,bp: Int) -> Int {
+    store(state()+80,job);
+    // A resumed step is the outermost traced frame. Its caller is the
+    // runtime dispatcher and must never be interpreted as an app frame.
+    store(state()+88,bp);
+    let tags=load(job+8);
+    let n=lengthZ(tags);
+    let saved=load(job+16);
+    var i=0;
+    while i<n { store(bp-16-i*8,load(saved+i*8)); i+=1; }
+    rt_enter(bp,tags,n);
+    return load(job+56);
+}
+fn rt_pause(dep: Int,resume: Int,bp: Int) {
+    let job=load(state()+80);
+    saveSlots(bp,load(job+16),lengthZ(load(job+8)));
+    store(job+56,resume);
+    store(job+40,dep);
+}
+fn rt_answer() -> Int {
+    let job=load(state()+80);
+    let dep=load(job+40);
+    store(job+40,0);
+    return load(dep+32);
+}
+fn rt_finishTask(result: Int) {
+    let job=load(state()+80);
+    store(job+32,result);
+    complete(job);
+}
+fn dispatch() {
+    let queue=load(state()+64);
+    while load(state()+72)>0 {
+        let writing=progressIO();
+        let count=load(state()+72);
+        let time=now();
+        var delay=86400001;
+        var ran=false;
+        var i=0;
+        while i<count {
+            let job=load(queue+i*8);
+            let dep=load(job+40);
+            if rt_taskReady(job) { ran=true; }
+            else if dep==0 || rt_taskReady(dep) {
+                let wait=load(job+48)-time;
+                if wait>0 { if wait<delay { delay=wait; } }
+                else {
+                    ran=true;
+                    if load(job)==0 { complete(job); }
+                    else { step(load(job),job); }
+                }
+            }
+            i+=1;
+        }
+        i=0;
+        var kept=0;
+        while i<load(state()+72) {
+            let job=load(queue+i*8);
+            if !rt_taskReady(job) { store(queue+kept*8,job); kept+=1; }
+            i+=1;
+        }
+        store(state()+72,kept);
+        rt_collect();
+        if !ran {
+            if delay>86400000 { rt_fail(ptr("task dependency cycle")); }
+            if writing && delay>2 { delay=2; }
+            rt_hostSleep(delay);
+        }
+    }
+}
+// The compiler restricts these callbacks to scalar expressions. Workers
+// only read immutable captures and write disjoint ranges. No GC or heap
+// allocation may occur on a worker. Always join before returning to GRAN.
+fn mapRange(job: Int) -> Int {
+    var i=load(job+24);
+    while i<load(job+32) {
+        store(load(job+16)+i*8,applyFn(load(job+8),load(load(job)+i*8)));
+        i+=1;
+    }
+    return 0;
+}
+fn rt_hostParallel(xs: Int,callback: Int,workers: Int) -> Int {
+    if workers<1 || workers>32 { rt_fail(ptr("workers must be 1..32")); }
+    let n=rt_len(xs);
+    let result=rt_empty(105);
+    if n==0 { return result; }
+    var count=workers;
+    if count>n { count=n; }
+    let buf=alloc(16+8*n,0);
+    store(buf,n);
+    store(buf+8,n);
+    store(result,buf);
+    store(result+8,n);
+    var dest=buf+16;
+    if count>1 { dest=workerBuffer(dest,n*8); }
+    let jobs=alloc(count*56,0);
+    var i=0;
+    while i<count {
+        let j=jobs+i*56;
+        store(j,load(xs)+16);
+        store(j+8,callback);
+        store(j+16,dest);
+        store(j+24,i*n/count);
+        store(j+32,(i+1)*n/count);
+        store(j+40,state());
+        if i<count-1 { store(j+48,spawnRange(j)); }
+        i+=1;
+    }
+    mapRange(jobs+(count-1)*56);
+    i=0;
+    var ok=true;
+    while i<count-1 {
+        if !joinRange(load(jobs+i*56+48)) { ok=false; }
+        i+=1;
+    }
+    if count>1 { finishBuffer(dest,buf+16,n*8); }
+    if !ok { rt_fail(ptr("parallel worker failed")); }
+    return result;
+}

@@ -27,6 +27,10 @@ fn storage() -> Result<Bool,String> {
     let one = dictionary();
     sqlite::integer(one,7);
     match sqlite::query(db,"SELECT ?1",one) { Ok(r)=>{fail("numbered binding");},Err(e)=>{} }
+    let negative = dictionary();
+    sqlite::integer(negative,-42);
+    let signed = sqlite::query(db,"SELECT ? AS amount",negative)?;
+    require(sqlite::get(signed,0,"amount")=="-42","signed parameter");
     let closed = sqlite::close(db)?;
     match sqlite::query(db,"SELECT 1",dictionary()) { Ok(r)=>{fail("closed database");},Err(e)=>{} }
     return Ok(true);
