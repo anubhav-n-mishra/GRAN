@@ -24,7 +24,7 @@ gran test hello
 gran run hello
 ~~~
 
-The starter prints `42`. Replace `hello/main.gran` with this program and run `gran run hello` again.
+The starter prints `42`. The [installation guide](docs/install.md) covers checksums, PATH, upgrades and removal. Replace `hello/main.gran` with this program and run `gran run hello` again.
 
 ~~~gran
 fn main() {

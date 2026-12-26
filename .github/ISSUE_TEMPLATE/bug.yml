@@ -1,0 +1,36 @@
+name: Bug report
+description: Report an incorrect result, crash, install failure or unexpected error.
+title: "[Bug] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for testing GRAN. Remove credentials, tokens and private data before sharing files or logs.
+        Report suspected vulnerabilities [privately](https://github.com/anubhav-n-mishra/GRAN/blob/master/SECURITY.md).
+  - type: input
+    id: environment
+    attributes:
+      label: Compiler and platform
+      description: Include gran --version, OS, CPU architecture and installation method. For installation failures, include the asset name.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: How can we reproduce this?
+      description: Include the smallest program, exact commands and test input.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: observed
+    attributes:
+      label: What happened instead?
+      description: Include any errors or unexpected output. Redact sensitive details.
+    validations:
+      required: true

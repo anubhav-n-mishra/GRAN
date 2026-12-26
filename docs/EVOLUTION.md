@@ -29,3 +29,7 @@ The current [freestanding backend](internals/freestanding.md) compiles runtime s
 ## 1.0.0.0-testing
 
 The [benchmark report](../benchmarks/native/README.md) tracks the impact of register allocation, smaller stack commitment, heap reuse, text validation and integer sorting. [Testing packages](install.md) cover the portable CLI and Linux x64. Native Windows distribution and [independent reviews](stability.md) remain open. The [change log](../CHANGELOG.md) records individual releases.
+
+## Documentation changes
+
+Removed the obsolete `docs/standard-library-roadmap.md`. Its server and streaming gaps were outdated. Use the [library guide](portable-library.md), [native services](native-services.md) and [roadmap](../ROADMAP.md) for current coverage. The Rust preview examples remain in their own section of the [syntax guide](../LANGUAGE_SYNTAX.md).

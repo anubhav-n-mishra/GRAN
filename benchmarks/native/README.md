@@ -4,7 +4,7 @@ This run compares one small command-line program implemented in [GRAN](app.gran)
 
 ## Results on Windows x64
 
-Each timing cell gives **median milliseconds / median peak committed MiB** across seven fresh processes. Lower is better. The library comparison is the primary result because all three implementations preserve the input and call their own stable sorting library on a copy. The underlying algorithms differ.
+Each timing cell gives **median milliseconds / median peak committed MiB** across seven fresh processes. Lower is better. The measurements used the beta.4-dev binary identified in the samples before the testing version bump. The library comparison is the primary result because all three implementations preserve the input and call their own stable sorting library on a copy. The underlying algorithms differ.
 
 ### Stable library sorts
 

@@ -2,7 +2,7 @@
 
 | I want to… | Start here | Then try |
 | --- | --- | --- |
-| Run a program | [Installation and rollback](install.md) | [Syntax in ten minutes](../LANGUAGE_SYNTAX.md) |
+| Run a program | [Installation and rollback](install.md) | [Syntax by example](../LANGUAGE_SYNTAX.md) |
 | Ship a standalone tool | [First application](first-app.md) | [Freestanding profiles](freestanding.md) |
 | Understand the language | [Edition 1 contract](specification/gran-1.md) | [Migration](migration-1.md) |
 | Process data | [Collections, files, JSON and CSV](portable-library.md) | [SQL tables and joins](gran-sql.md) |
@@ -13,6 +13,6 @@
 
 ## Versions and evidence
 
-Use [project status](status.md) to distinguish the self-hosted compiler, hosted builds and Rust preview. [Evolution](EVOLUTION.md) explains why they coexist. The former library roadmap duplicated the [library guide](portable-library.md) and listed implemented services as missing. Current work is tracked in the [roadmap](../ROADMAP.md).
+Use [project status](status.md) to distinguish the self-hosted compiler, hosted builds and Rust preview. [Evolution](EVOLUTION.md) explains why they coexist. Current work is tracked in the [roadmap](../ROADMAP.md).
 
 [Release criteria](stability.md) · [Verification history](verification.md) · [Windows investigation](windows-investigation.md) · [Security reporting](../SECURITY.md)
