@@ -77,6 +77,20 @@ python benchmarks/native/measure.py target/freestanding/gran.exe --library-sort
 
 </details>
 
+[Download the offline benchmark explorer](https://github.com/anubhav-n-mishra/GRAN/releases/download/v1.0.0.0-testing/GRAN-benchmarks.html) to switch between workloads, compare time and memory, and inspect each sample.
+
+<details><summary>Maintaining a project on the older Rust preview?</summary>
+
+The Cargo-based 0.4.1 preview uses borrowed values in calls such as `lists::unique`. This example belongs to that compiler. See [preview syntax](LANGUAGE_SYNTAX.md#historical-rust-preview-syntax) and the [migration guide](docs/migration-1.md) before switching.
+
+```gran
+let parts = split("tea,coffee,tea", ",");
+let unique = lists::unique(&parts);
+print(join(&unique, " / "));
+```
+
+</details>
+
 ## Work on GRAN
 
 Start with the [contributing guide](CONTRIBUTING.md). Read the [compiler internals](docs/internals/freestanding.md), [language contract](docs/specification/gran-1.md), [migration guide](docs/migration-1.md) and [open release checks](docs/stability.md). The [change log](CHANGELOG.md) covers individual changes. Earlier LLVM and Rust implementations are documented in the [evolution log](docs/EVOLUTION.md).

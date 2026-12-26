@@ -1,0 +1,47 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>GRAN • Native benchmark explorer</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;padding:4vw 5vw;max-width:1080px;font:16px/1.5 system-ui;background:#171717;color:#faf8f2}
+header,nav,.line{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+header{border-bottom:1px solid #454545;padding-bottom:14px;font-size:14px;color:#d9d3ca}strong{font-size:24px;letter-spacing:3px;color:#ff854e}
+h1{font-size:clamp(30px,5vw,58px);letter-spacing:-.05em;margin:30px 0 6px;line-height:1.15}
+p,small{color:#c1bfb9}nav{margin:30px 0 18px;justify-content:flex-start}label{display:grid;gap:6px;font-size:14px;color:#ddd}
+select{appearance:auto;font:inherit;padding:12px;border-radius:8px;background:#262626;color:white;border:1px solid #555}
+main{padding:clamp(16px,3vw,36px);border-radius:18px;background:#222}h2{margin:0;font-size:20px}
+.track{background:#343434;border-radius:4px;overflow:hidden;margin:8px 0 24px;height:22px}
+.bar{height:100%;background:#8bc8cd}.bar.gran{background:#ff854e}.bar.cpp{background:#b2a6e9}
+article{margin-top:24px}b,td{font-variant-numeric:tabular-nums}summary{cursor:pointer;color:#ffab81;padding:10px 0}
+table{width:100%;border-collapse:collapse;font-size:14px}td,th{padding:8px;border-bottom:1px solid #444;text-align:right}th:first-child{text-align:left}
+footer{font-size:14px;color:#bbbab6;margin:22px 0}code{overflow-wrap:anywhere}small{display:block}a{color:#ffb38b}
+</style>
+<header><strong>GRAN</strong><span>Native measurements &nbsp; / &nbsp; Windows x64</span></header>
+<h1>What did each program cost?</h1>
+<p>Seven timed runs per program, one warm-up excluded. Shorter bars are better.</p>
+<nav>
+<label>Comparison<select id="mode"><option>Stable library sorts</option><option>Original applications</option><option>Earlier baseline</option></select></label>
+<label>Workload<select id="work"><option value="compute">10 million integer steps</option><option value="sales">500,000 sales rows</option><option value="sort">150,000 integers</option><option value="build">Compile and link</option></select></label>
+<label>Measure<select id="metric"><option>Elapsed time</option><option>Peak committed memory</option></select></label>
+</nav>
+<main><section aria-live="polite" id="plot"></section>
+<details><summary>Inspect the seven recorded samples</summary><div style="overflow-x:auto" id="raw"></div></details></main>
+<p id="explain"></p>
+<details><summary>Method and compiler identity</summary>
+<p>The harness rotated language order, timed new processes from launch through exit and verified every program result. Peak Windows job commitment includes child processes after assignment and can miss early allocations. It differs from resident RAM. The samples predate the testing version bump. These results describe one machine.</p>
+<p id="machine"></p><code id="sha"></code></details>
+<footer>GRAN by Anubhav Mishra · <a href="https://github.com/anubhav-n-mishra/GRAN/tree/v1.0.0.0-testing/benchmarks/native">Sources and reproduction steps</a></footer>
+<script>
+const datasets=DATASETS;
+const byId=id=>document.getElementById(id);
+function draw(){
+ const m=byId("mode").selectedIndex,d=datasets[m],w=byId("work").value,i=byId("metric").selectedIndex,u=i?"MiB":"ms";
+ const rows=Object.entries(d[w]).map(([name,pairs])=>{const a=pairs.map(pair=>pair[i]);return {name,a,v:[...a].sort((x,y)=>x-y)[3]}});
+ const max=Math.max(...rows.map(r=>r.v));
+ byId("plot").innerHTML="<h2>Median "+(i?"peak commitment":"elapsed time")+"</h2>"+rows.map((r,j)=>'<article><div class="line"><span>'+r.name+'</span><b>'+r.v.toFixed(3)+' '+u+'</b></div><div class="track"><div class="bar '+["gran","rust","cpp"][j]+'" style="width:'+100*r.v/max+'%"></div></div></article>').join("");
+ byId("raw").innerHTML="<table><tr><th>"+u+"</th>"+rows[0].a.map((_,j)=>"<th>"+(j+1)+"</th>").join("")+"</tr>"+rows.map(r=>"<tr><th>"+r.name+"</th>"+r.a.map(n=>"<td>"+n.toFixed(3)+"</td>").join("")+"</tr>").join("")+"</table>";
+ byId("explain").textContent=({compute:"The recurrence starts at 17. All programs returned 151227966.",sales:"GRAN validates UTF-8. Rust and C++ read bytes. All programs returned 250005354300.",sort:["Each library preserves the input. GRAN uses radix sorting for this size.","GRAN calls its optimized library. Rust and C++ recursively merge into growing vectors.","All three applications recursively merge into growing lists."][m]+" The weighted checksum was 1840480527.",build:"Builds include linking. Executable sizes in bytes are "+Object.entries(d.bytes).map(([k,n])=>k+" "+n.toLocaleString("en-US")).join(", ")+"."})[w];
+ byId("machine").textContent=[d.cpu,d.os,...Object.values(d.versions)].join(" • ");
+ byId("sha").textContent="Compiler SHA-256 "+d.compiler_sha256;
+}
+document.querySelectorAll("select").forEach(s=>s.onchange=draw);draw();
+</script></html>

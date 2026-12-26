@@ -43,6 +43,10 @@ Each timing cell gives **median milliseconds / median peak committed MiB** acros
 * **Sales** reads a generated file of 500,000 decimal price and quantity pairs and sums their products in signed 64-bit integers. Expected output is `250005354300`. This is a fixed two-column ASCII format with LF endings. It excludes quoting, headers and malformed rows. GRAN reads validated text while Rust and C++ read bytes.
 * **Sort** generates 150,000 values from the same recurrence, sorts a copy and computes an order-sensitive weighted checksum. The reference uses Python’s built-in sort. Expected output is `1840480527`.
 
+## Explore the recorded runs
+
+Run `node benchmarks/native/explorer.mjs` from the repository root. Open `GRAN-benchmarks.html` locally and choose a comparison, workload and metric. Expand the samples to inspect variation. This view embeds the three checked-in reports and needs no network connection. To generate new data, follow the measurements below.
+
 ## Reproduction
 
 Run from the repository root in 64-bit Windows Python with the Rust GNU target and MinGW-w64 GCC on PATH. Supply a trusted local full compiler. The harness writes `target/native-results.json` or `target/library-results.json` and uses a temporary directory under `target`.
