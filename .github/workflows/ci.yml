@@ -57,6 +57,27 @@ jobs:
           node tests/async.cjs
           node tests/packages.cjs
           node tests/install.mjs target/freestanding
+      - name: Package the tested Linux compiler and offline installer
+        if: runner.os == 'Linux'
+        run: |
+          mkdir -p target/GRAN-linux-x64
+          cp -R target/freestanding target/GRAN-linux-x64/kit
+          tar -czf target/GRAN-linux-x64.tar.gz -C target GRAN-linux-x64
+          node scripts/offline-installer.mjs target/GRAN-linux-x64.tar.gz
+          HOME="$RUNNER_TEMP/installer-home"
+          export HOME
+          mkdir "$HOME"
+          sh target/install-gran.sh
+          "$HOME/.local/share/gran/current/kit/gran" --version
+          sh target/install-gran.sh --uninstall
+      - uses: actions/upload-artifact@v4
+        if: runner.os == 'Linux'
+        with:
+          name: testing-linux
+          path: |
+            target/GRAN-linux-x64.tar.gz
+            target/install-gran.sh
+          if-no-files-found: error
       - name: Diagnose a failed Linux bootstrap
         if: failure() && runner.os == 'Linux'
         run: |
@@ -204,12 +225,45 @@ jobs:
           test "$(gran run demo)" = 42
           npm uninstall --global --prefix "$prefix" --offline --ignore-scripts @anubhav-n-mishra/gran
           test ! -e "$prefix/bin/gran"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: testing-terminal
+          path: target/*.tgz
+          if-no-files-found: error
       - run: cargo package --locked
       - name: Rehearse upgrade and restore
         run: |
           git archive 46221ac010aa560104500c903240893399cd729b -o "$RUNNER_TEMP/previous.tar"
           git archive HEAD -o "$RUNNER_TEMP/candidate.tar"
           sh scripts/rollback.sh "$RUNNER_TEMP/previous.tar" "$RUNNER_TEMP/candidate.tar"
+
+  terminal-install:
+    needs: release-check
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest, ubuntu-latest]
+    steps:
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "24"
+      - uses: actions/download-artifact@v4
+        with:
+          name: testing-terminal
+      - name: Exercise the exact release package with an isolated prefix
+        shell: bash
+        run: |
+          set -eu
+          prefix="$PWD/prefix"
+          npm install --global --prefix "$prefix" --offline --ignore-scripts --no-audit --no-fund ./*.tgz
+          export PATH="$prefix/bin:$prefix:$PATH"
+          gran --version
+          gran init hello
+          gran test hello
+          test "$(gran run hello | tr -d '\r')" = 42
+          npm uninstall --global --prefix "$prefix" --offline --ignore-scripts @anubhav-n-mishra/gran
+          test ! -e "$prefix/bin/gran" && test ! -e "$prefix/gran.cmd"
 
   editor:
     runs-on: ubuntu-latest

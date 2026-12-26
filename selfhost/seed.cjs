@@ -765,7 +765,7 @@ rt_pushText(p_t, v219);
 function module_fn_14(p_t, p_s, p_op) {
 let v222 = module_fn_12(p_t);
 if (v222) {
-module_fn_51(p_t, p_op);
+module_fn_57(p_t, p_op);
 }
 else {
 module_fn_13(p_t, p_s);
@@ -788,7 +788,7 @@ v230 = "0f85";
 if (rt_eq(p_op, "call ")) {
 v230 = "e8";
 }
-module_fn_54(p_t, v230, p_name, true);
+module_fn_60(p_t, v230, p_name, true);
 }
 function module_fn_16(p_t, p_name, p_dest) {
 let v236 = module_fn_12(p_t);
@@ -805,100 +805,266 @@ v240 = "488d3d";
 if (rt_eq(p_dest, "%rsi")) {
 v240 = "488d35";
 }
-module_fn_54(p_t, v240, p_name, true);
+module_fn_60(p_t, v240, p_name, true);
 }
 function module_fn_17(p_t, p_id, p_quoted) {
 let v245 = module_fn_12(p_t);
 if (v245) {
-module_fn_56(p_t, p_id, p_quoted);
+module_fn_62(p_t, p_id, p_quoted);
 return;
 }
 module_fn_13(p_t, ".pushsection .rodata");
-module_fn_20(p_t, p_id);
+module_fn_23(p_t, p_id);
 let v247 = rt_concat(".asciz ", p_quoted);
 module_fn_13(p_t, v247);
 module_fn_13(p_t, ".popsection");
 }
-function module_fn_18(p_t, p_value, p_r, p_load) {
-let v250 = module_fn_12(p_t);
-if ((!v250)) {
-if (p_load) {
-let v253 = g_cat("movq ", p_value, ",");
-let v254 = g_cat(v253, p_r, "");
-module_fn_13(p_t, v254);
+function module_fn_18(p_t) {
+let v250 = rt_hasKey(p_t, "freestanding");
+let v251 = v250;
+if (v251) {
+let v252 = rt_lookup(p_t, "suspends");
+v251 = rt_eq(v252, ""); }
+if (v251) {
+let v254 = rt_lookup(p_t, "frame64");
+let v255 = rt_concat(v254, "_locals");
+let v256 = v255;
+let v257 = rt_lookup(p_t, v256);
+let v258 = v257;
+if (rt_eq(v258, "")) {
+rt_put(p_t, v256, "1");
+return "$3";
+}
+if (rt_eq(v258, "1")) {
+rt_put(p_t, v256, "2");
+return "$4";
+}
+if (rt_eq(v258, "2")) {
+rt_put(p_t, v256, "3");
+return "$5";
+}
+if (rt_eq(v258, "3")) {
+rt_put(p_t, v256, "4");
+return "$6";
+}
+}
+let v263 = module_fn_25(p_t, "Int");
+return v263;
+}
+function module_fn_19(p_t, p_value, p_opcode, p_field, p_high) {
+let v266 = 72n;
+if (!rt_eq(p_value, "$3")) {
+let v268 = rt_add(v266, 1n);
+v266 = v268;
+}
+if (p_high) {
+let v270 = rt_add(v266, 4n);
+v266 = v270;
+}
+let v271 = rt_mul(8n, p_field);
+let v272 = rt_add(192n, v271);
+let v273 = rt_byteAt(p_value, 1n);
+let v274 = rt_add(v272, v273);
+let v275 = rt_sub(v274, 48n);
+let v276 = v275;
+let v277 = module_fn_53(v266);
+let v278 = module_fn_53(v276);
+let v279 = g_cat(v277, p_opcode, v278);
+module_fn_57(p_t, v279);
+}
+function module_fn_20(p_t, p_value, p_op) {
+let v282 = rt_byteAt(p_value, 0n);
+if ((v282==35n)) {
+let v284 = "4805";
+if (rt_eq(p_op, "2b")) {
+v284 = "482d";
+}
+if (rt_eq(p_op, "3b")) {
+v284 = "483d";
+}
+if (rt_eq(p_op, "0faf")) {
+v284 = "4869c0";
+}
+let v288 = rt_cut(p_value, 1n, 9n);
+let v289 = rt_concat(v284, v288);
+module_fn_57(p_t, v289);
+return;
+}
+let v290 = rt_byteAt(p_value, 0n);
+if ((v290==36n)) {
+module_fn_19(p_t, p_value, p_op, 0n, false);
 }
 else {
-let v256 = g_cat("movq ", p_r, ",");
-let v257 = g_cat(v256, p_value, "");
-module_fn_13(p_t, v257);
+let v293 = rt_concat("48", p_op);
+let v294 = module_fn_56(p_value);
+let v295 = g_cat(v293, "85", v294);
+module_fn_57(p_t, v295);
+}
+}
+function module_fn_21(p_t, p_value, p_r, p_load) {
+let v298 = module_fn_12(p_t);
+if ((!v298)) {
+if (p_load) {
+let v301 = g_cat("movq ", p_value, ",");
+let v302 = g_cat(v301, p_r, "");
+module_fn_13(p_t, v302);
+}
+else {
+let v304 = g_cat("movq ", p_r, ",");
+let v305 = g_cat(v304, p_value, "");
+module_fn_13(p_t, v305);
 }
 return;
 }
-let v258 = "48";
-let v259 = "89";
-if (p_load) {
-v259 = "8b";
-}
-let v261 = "85";
-if (rt_eq(p_r, "%rcx")) {
-v261 = "8d";
-}
-if (rt_eq(p_r, "%rdx")) {
-v261 = "95";
+let v306 = p_load;
+if (v306) {
+let v307 = rt_lookup(p_t, "raxSlot");
+v306 = rt_eq(p_value, v307); }
+let v308 = v306;
+if (v308) {
+let v309 = rt_lookup(p_t, "raxEnd");
+let v310 = rt_lookup(p_t, "pc64");
+v308 = rt_eq(v309, v310); }
+if (v308) {
+if (rt_eq(p_r, "%rax")) {
+return;
 }
 if (rt_eq(p_r, "%rdi")) {
-v261 = "bd";
+module_fn_57(p_t, "4889c7");
+return;
 }
 if (rt_eq(p_r, "%rsi")) {
-v261 = "b5";
+module_fn_57(p_t, "4889c6");
+return;
+}
+}
+let v315 = rt_byteAt(p_value, 0n);
+if ((v315==35n)) {
+let v317 = "b8";
+if (rt_eq(p_r, "%rcx")) {
+v317 = "b9";
+}
+if (rt_eq(p_r, "%rdx")) {
+v317 = "ba";
+}
+if (rt_eq(p_r, "%rdi")) {
+v317 = "bf";
+}
+if (rt_eq(p_r, "%rsi")) {
+v317 = "be";
 }
 if (rt_eq(p_r, "%r8")) {
-v258 = "4c";
+v317 = "41b8";
 }
 if (rt_eq(p_r, "%r9")) {
-v258 = "4c";
-v261 = "8d";
+v317 = "41b9";
 }
-let v268 = g_cat(v258, v259, v261);
-let v269 = module_fn_50(p_value);
-let v270 = rt_concat(v268, v269);
-module_fn_51(p_t, v270);
+let v324 = rt_cut(p_value, 1n, 9n);
+let v325 = rt_concat(v317, v324);
+module_fn_57(p_t, v325);
+return;
 }
-function module_fn_19(p_t) {
-let v273 = g_fresh(p_t);
-let v274 = rt_concat(".L", v273);
-return v274;
+let v326 = rt_byteAt(p_value, 0n);
+if ((v326==36n)) {
+let v328 = 0n;
+let v329 = rt_eq(p_r, "%rcx");
+if (!v329) {
+v329 = rt_eq(p_r, "%r9"); }
+if (v329) {
+v328 = 1n;
 }
-function module_fn_20(p_t, p_name) {
-let v277 = module_fn_12(p_t);
-if (v277) {
-module_fn_53(p_t, p_name);
+if (rt_eq(p_r, "%rdx")) {
+v328 = 2n;
+}
+if (rt_eq(p_r, "%rdi")) {
+v328 = 7n;
+}
+if (rt_eq(p_r, "%rsi")) {
+v328 = 6n;
+}
+let v334 = "89";
+if (p_load) {
+v334 = "8b";
+}
+let v336 = rt_eq(p_r, "%r8");
+if (!v336) {
+v336 = rt_eq(p_r, "%r9"); }
+module_fn_19(p_t, p_value, v334, v328, v336);
+return;
+}
+let v337 = "48";
+let v338 = "89";
+if (p_load) {
+v338 = "8b";
+}
+let v340 = "85";
+if (rt_eq(p_r, "%rcx")) {
+v340 = "8d";
+}
+if (rt_eq(p_r, "%rdx")) {
+v340 = "95";
+}
+if (rt_eq(p_r, "%rdi")) {
+v340 = "bd";
+}
+if (rt_eq(p_r, "%rsi")) {
+v340 = "b5";
+}
+if (rt_eq(p_r, "%r8")) {
+v337 = "4c";
+}
+if (rt_eq(p_r, "%r9")) {
+v337 = "4c";
+v340 = "8d";
+}
+let v347 = g_cat(v337, v338, v340);
+let v348 = module_fn_56(p_value);
+let v349 = rt_concat(v347, v348);
+module_fn_57(p_t, v349);
+let v350 = (!p_load);
+if (v350) {
+v350 = rt_eq(p_r, "%rax"); }
+if (v350) {
+let v352 = rt_lookup(p_t, "pc64");
+rt_put(p_t, "raxEnd", v352);
+rt_put(p_t, "raxSlot", p_value);
+}
+}
+function module_fn_22(p_t) {
+let v355 = g_fresh(p_t);
+let v356 = rt_concat(".L", v355);
+return v356;
+}
+function module_fn_23(p_t, p_name) {
+let v359 = module_fn_12(p_t);
+if (v359) {
+module_fn_59(p_t, p_name);
 }
 else {
-let v280 = rt_concat(p_name, ":");
-module_fn_13(p_t, v280);
+let v362 = rt_concat(p_name, ":");
+module_fn_13(p_t, v362);
 }
 }
-function module_fn_21(p_t, p_k) {
-let v283 = rt_eq(p_k, "Int");
-if (!v283) {
-v283 = rt_eq(p_k, "Bool"); }
-let v284 = v283;
-if (!v284) {
-v284 = rt_eq(p_k, "UInt"); }
-let v285 = v284;
-if (!v285) {
-v285 = rt_eq(p_k, "Byte"); }
-let v286 = v285;
-if (!v286) {
-let v287 = g_key("enum", p_k);
-let v288 = rt_lookup(p_t, v287);
-v286 = !rt_eq(v288, ""); }
-if (v286) {
+function module_fn_24(p_t, p_k) {
+let v365 = rt_eq(p_k, "Int");
+if (!v365) {
+v365 = rt_eq(p_k, "Bool"); }
+let v366 = v365;
+if (!v366) {
+v366 = rt_eq(p_k, "UInt"); }
+let v367 = v366;
+if (!v367) {
+v367 = rt_eq(p_k, "Byte"); }
+let v368 = v367;
+if (!v368) {
+let v369 = g_key("enum", p_k);
+let v370 = rt_lookup(p_t, v369);
+v368 = !rt_eq(v370, ""); }
+if (v368) {
 return "i";
 }
-let v290 = g_isTask(p_k);
-if (v290) {
+let v372 = g_isTask(p_k);
+if (v372) {
 return "f";
 }
 if (rt_eq(p_k, "Str")) {
@@ -907,58 +1073,58 @@ return "s";
 if (rt_eq(p_k, "Table")) {
 return "t";
 }
-let v294 = rt_eq(p_k, "Ints");
-if (!v294) {
-let v295 = g_key("element", p_k);
-let v296 = rt_hasKey(p_t, v295);
-v294 = v296; }
-if (v294) {
+let v376 = rt_eq(p_k, "Ints");
+if (!v376) {
+let v377 = g_key("element", p_k);
+let v378 = rt_hasKey(p_t, v377);
+v376 = v378; }
+if (v376) {
 return "l";
 }
-let v298 = g_floating(p_k);
-if (v298) {
+let v380 = g_floating(p_k);
+if (v380) {
 return "i";
 }
-let v300 = rt_eq(p_k, "IntFn");
-if (!v300) {
-let v301 = g_key("payload", p_k);
-let v302 = rt_hasKey(p_t, v301);
-v300 = v302; }
-let v303 = v300;
-if (!v303) {
-let v304 = g_key("optional", p_k);
-let v305 = rt_hasKey(p_t, v304);
-v303 = v305; }
-if (v303) {
+let v382 = rt_eq(p_k, "IntFn");
+if (!v382) {
+let v383 = g_key("payload", p_k);
+let v384 = rt_hasKey(p_t, v383);
+v382 = v384; }
+let v385 = v382;
+if (!v385) {
+let v386 = g_key("optional", p_k);
+let v387 = rt_hasKey(p_t, v386);
+v385 = v387; }
+if (v385) {
 return "r";
 }
-let v307 = g_key("struct", p_k);
-let v308 = rt_lookup(p_t, v307);
-if (!rt_eq(v308, "")) {
+let v389 = g_key("struct", p_k);
+let v390 = rt_lookup(p_t, v389);
+if (!rt_eq(v390, "")) {
 return "r";
 }
-let v310 = rt_concat("x64 cannot store ", p_k);
-g_error(p_t, v310);
+let v392 = rt_concat("x64 cannot store ", p_k);
+g_error(p_t, v392);
 return "";
 }
-function module_fn_22(p_t, p_k) {
-let v313 = rt_lookup(p_t, "slots64");
-let v314 = module_fn_21(p_t, p_k);
-let v315 = rt_concat(v313, v314);
-let v316 = v315;
-let v317 = rt_bytes(v316);
-if ((v317>4096n)) {
+function module_fn_25(p_t, p_k) {
+let v395 = rt_lookup(p_t, "slots64");
+let v396 = module_fn_24(p_t, p_k);
+let v397 = rt_concat(v395, v396);
+let v398 = v397;
+let v399 = rt_bytes(v398);
+if ((v399>4096n)) {
 g_error(p_t, "x64 function needs too many slots");
 }
-rt_put(p_t, "slots64", v316);
-let v319 = rt_bytes(v316);
-let v320 = rt_mul(v319, 8n);
-let v321 = rt_add(v320, 8n);
-let v322 = rt_digits(v321);
-let v323 = g_cat("-", v322, "(%rbp)");
-return v323;
+rt_put(p_t, "slots64", v398);
+let v401 = rt_bytes(v398);
+let v402 = rt_mul(v401, 8n);
+let v403 = rt_add(v402, 8n);
+let v404 = rt_digits(v403);
+let v405 = g_cat("-", v404, "(%rbp)");
+return v405;
 }
-function module_fn_23(p_t, p_i) {
+function module_fn_26(p_t, p_i) {
 if ((p_i==0n)) {
 return "%rdi";
 }
@@ -980,2664 +1146,3062 @@ return "%r9";
 g_error(p_t, "x64 supports up to six function arguments");
 return "";
 }
-function module_fn_24(p_t, p_src, p_dest) {
-module_fn_18(p_t, p_src, "%rax", true);
-module_fn_18(p_t, p_dest, "%rax", false);
+function module_fn_27(p_t, p_src, p_dest) {
+module_fn_21(p_t, p_src, "%rax", true);
+module_fn_21(p_t, p_dest, "%rax", false);
 }
-function module_fn_25(p_t, p_k) {
+function module_fn_28(p_t, p_k) {
 if (rt_eq(p_k, "Unit")) {
-let v337 = g_Expr(p_k, "");
-return v337;
+let v419 = g_Expr(p_k, "");
+return v419;
 }
-let v338 = module_fn_22(p_t, p_k);
-let v339 = v338;
-module_fn_18(p_t, v339, "%rax", false);
-let v340 = g_Expr(p_k, v339);
-return v340;
+let v420 = module_fn_25(p_t, p_k);
+let v421 = v420;
+module_fn_21(p_t, v421, "%rax", false);
+let v422 = g_Expr(p_k, v421);
+return v422;
 }
-function module_fn_26(p_t, p_k, p_value) {
+function module_fn_29(p_t, p_k, p_value) {
+let v425 = rt_eq(p_k, "Int");
+if (v425) {
+let v426 = rt_hasKey(p_t, "freestanding");
+let v427 = v426;
+if (!v427) {
+let v428 = rt_hasKey(p_t, "raw");
+v427 = v428; }
+v425 = v427; }
+let v429 = v425;
+if (v429) {
+let v430 = rt_bytes(p_value);
+v429 = (v430<=10n); }
+let v431 = v429;
+if (v431) {
+let v432 = rt_byteAt(p_value, 0n);
+v431 = (v432>=48n); }
+let v433 = v431;
+if (v433) {
+let v434 = rt_byteAt(p_value, 0n);
+v433 = (v434<=57n); }
+if (v433) {
+let v436 = rt_number(p_value);
+let v437 = v436;
+if ((v437<=2147483647n)) {
+let v439 = module_fn_54(v437, 4n);
+let v440 = g_cat("#", v439, p_value);
+let v441 = g_Expr(p_k, v440);
+return v441;
+}
+}
 if (rt_eq(p_k, "Str")) {
-let v344 = module_fn_19(p_t);
-let v345 = v344;
-module_fn_17(p_t, v345, p_value);
-module_fn_16(p_t, v345, "%rax");
+let v443 = module_fn_22(p_t);
+let v444 = v443;
+module_fn_17(p_t, v444, p_value);
+module_fn_16(p_t, v444, "%rax");
 }
 else {
-let v347 = p_value;
-if (rt_eq(v347, "true")) {
-v347 = "1";
+let v446 = p_value;
+if (rt_eq(v446, "true")) {
+v446 = "1";
 }
-if (rt_eq(v347, "false")) {
-v347 = "0";
+if (rt_eq(v446, "false")) {
+v446 = "0";
 }
-let v350 = module_fn_12(p_t);
-if (v350) {
-let v352 = module_fn_49(v347);
-let v353 = rt_concat("48b8", v352);
-module_fn_51(p_t, v353);
+let v449 = module_fn_12(p_t);
+if (v449) {
+let v451 = module_fn_55(v446);
+let v452 = rt_concat("48b8", v451);
+module_fn_57(p_t, v452);
 }
 else {
-let v355 = g_cat("movabsq $", v347, ",%rax");
-module_fn_13(p_t, v355);
+let v454 = g_cat("movabsq $", v446, ",%rax");
+module_fn_13(p_t, v454);
 }
 }
-let v356 = module_fn_25(p_t, p_k);
-return v356;
+let v455 = module_fn_28(p_t, p_k);
+return v455;
 }
-function module_fn_27(p_t, p_value, p_branch, p_target) {
-let v359 = rt_concat("cmpq $0,", p_value);
-module_fn_13(p_t, v359);
-let v360 = module_fn_12(p_t);
-if (v360) {
-let v362 = module_fn_50(p_value);
-let v363 = g_cat("4883bd", v362, "00");
-module_fn_51(p_t, v363);
+function module_fn_30(p_t, p_slotName) {
+let v458 = rt_byteAt(p_slotName, 0n);
+if ((v458!=35n)) {
+return 0n;
+}
+let v460 = rt_bytes(p_slotName);
+let v461 = rt_cut(p_slotName, 9n, v460);
+let v462 = rt_number(v461);
+return v462;
+}
+function module_fn_31(p_t, p_input, p_d) {
+let v465 = 0n;
+let v466 = 1n;
+while (true) {
+let v467 = rt_mul(v466, 2n);
+if (!((v467<=p_d))) break;
+let v469 = rt_mul(v466, 2n);
+v466 = v469;
+let v470 = rt_add(v465, 1n);
+v465 = v470;
+}
+module_fn_21(p_t, p_input, "%rdi", true);
+if ((v466==p_d)) {
+let v472 = rt_sub(p_d, 1n);
+let v473 = module_fn_54(v472, 4n);
+let v474 = g_cat("4889f848c1f83f4825", v473, "4889c14801f84825");
+module_fn_57(p_t, v474);
+let v475 = rt_sub(p_d, 1n);
+let v476 = module_fn_54(v475, 4n);
+let v477 = rt_concat(v476, "4829c8");
+module_fn_57(p_t, v477);
+}
+else {
+let v479 = rt_sub(p_d, v466);
+let v480 = v479;
+let v481 = 0n;
+let v482 = 0n;
+while (true) {
+if (!((v482<63n))) break;
+let v484 = rt_mul(v480, 2n);
+v480 = v484;
+let v485 = rt_mul(v481, 2n);
+v481 = v485;
+if ((v480>=p_d)) {
+let v487 = rt_sub(v480, p_d);
+v480 = v487;
+let v488 = rt_add(v481, 1n);
+v481 = v488;
+}
+let v489 = rt_add(v482, 1n);
+v482 = v489;
+}
+if ((v480<v466)) {
+let v491 = rt_sub(9223372036854775807n, v481);
+let v492 = rt_add(v491, 1n);
+let v493 = v492;
+let v494 = module_fn_54(v493, 8n);
+let v495 = g_cat("48b8", v494, "48f7ef48c1fa");
+module_fn_57(p_t, v495);
+let v496 = rt_sub(v465, 1n);
+let v497 = module_fn_54(v496, 1n);
+module_fn_57(p_t, v497);
+}
+else {
+let v499 = rt_mul(v481, 2n);
+let v500 = rt_mul(v480, 2n);
+let v501 = rt_div(v500, p_d);
+let v502 = rt_add(v499, v501);
+v481 = v502;
+let v503 = rt_neg(v481);
+let v504 = module_fn_54(v503, 8n);
+let v505 = g_cat("48b8", v504, "48f7ef4801fa48c1fa");
+module_fn_57(p_t, v505);
+let v506 = module_fn_54(v465, 1n);
+module_fn_57(p_t, v506);
+}
+module_fn_57(p_t, "4889f848c1e83f4801c2");
+let v507 = rt_mul(v466, 2n);
+let v508 = rt_sub(v507, 1n);
+if ((p_d==v508)) {
+let v510 = rt_add(v465, 1n);
+let v511 = module_fn_54(v510, 1n);
+let v512 = g_cat("488d041748c1e2", v511, "4829d0");
+module_fn_57(p_t, v512);
+}
+else {
+let v514 = module_fn_54(p_d, 4n);
+let v515 = g_cat("4869d2", v514, "4889f84829d0");
+module_fn_57(p_t, v515);
+}
+}
+let v516 = module_fn_28(p_t, "Int");
+return v516;
+}
+function module_fn_32(p_t, p_value, p_branch, p_target) {
+let v519 = module_fn_12(p_t);
+let v520 = v519;
+if (v520) {
+let v521 = rt_lookup(p_t, "flagsEnd");
+let v522 = rt_lookup(p_t, "pc64");
+v520 = rt_eq(v521, v522); }
+let v523 = v520;
+if (v523) {
+let v524 = rt_lookup(p_t, "raxSlot");
+v523 = rt_eq(v524, p_value); }
+let v525 = v523;
+if (v525) {
+v525 = rt_eq(p_branch, "je "); }
+if (v525) {
+let v527 = rt_lookup(p_t, "chunk");
+let v528 = v527;
+let v529 = rt_lookup(p_t, "flagsStart");
+let v530 = v529;
+let v531 = rt_lookup(p_t, "pc64");
+let v532 = rt_number(v531);
+let v533 = rt_number(v530);
+let v534 = rt_sub(v532, v533);
+let v535 = v534;
+let v536 = rt_bytes(v528);
+let v537 = rt_mul(v535, 2n);
+let v538 = rt_sub(v536, v537);
+let v539 = rt_cut(v528, 0n, v538);
+rt_put(p_t, "chunk", v539);
+rt_put(p_t, "pc64", v530);
+rt_put(p_t, "flagsEnd", "");
+rt_put(p_t, "raxSlot", "");
+let v540 = rt_lookup(p_t, "flagsFalse");
+let v541 = rt_concat("0f", v540);
+module_fn_60(p_t, v541, p_target, true);
+return;
+}
+let v542 = rt_concat("cmpq $0,", p_value);
+module_fn_13(p_t, v542);
+let v543 = module_fn_12(p_t);
+if (v543) {
+let v545 = module_fn_56(p_value);
+let v546 = g_cat("4883bd", v545, "00");
+module_fn_57(p_t, v546);
 }
 module_fn_15(p_t, p_branch, p_target);
 }
-function module_fn_28(p_t, p_name) {
-let v366 = module_fn_19(p_t);
-let v367 = v366;
+function module_fn_33(p_t, p_name) {
+let v549 = module_fn_22(p_t);
+let v550 = v549;
 rt_put(p_t, "slots64", "");
-rt_put(p_t, "frame64", v367);
+rt_put(p_t, "frame64", v550);
 module_fn_13(p_t, ".text");
-let v368 = g_key("symbol", p_name);
-let v369 = rt_lookup(p_t, v368);
-let v370 = v369;
+let v551 = g_key("symbol", p_name);
+let v552 = rt_lookup(p_t, v551);
+let v553 = v552;
 if (rt_eq(p_name, "main")) {
 module_fn_13(p_t, ".globl g_main");
 }
-module_fn_20(p_t, v370);
-module_fn_29(p_t, v367);
+module_fn_23(p_t, v553);
+module_fn_34(p_t, v550);
 }
-function module_fn_29(p_t, p_id) {
+function module_fn_34(p_t, p_id) {
 module_fn_14(p_t, "pushq %rbp\nmovq %rsp,%rbp", "554889e5");
-let v374 = module_fn_12(p_t);
-if (v374) {
-let v376 = rt_concat(p_id, "_size");
-module_fn_54(p_t, "4881ec", v376, false);
+let v557 = module_fn_12(p_t);
+if (v557) {
+let v559 = rt_lookup(p_t, "imageOS");
+let v560 = rt_eq(v559, "--windows-x64");
+if (v560) {
+let v561 = rt_hasKey(p_t, "freestanding");
+let v562 = v561;
+if (!v562) {
+let v563 = rt_hasKey(p_t, "raw");
+v562 = v563; }
+v560 = v562; }
+if (v560) {
+let v565 = rt_concat(p_id, "_size");
+module_fn_60(p_t, "b8", v565, false);
+module_fn_57(p_t, "3d0010000072114881ec001000008504242d00100000ebe84829c4850424");
 }
-let v377 = g_cat("subq $", p_id, "_size,%rsp");
-module_fn_13(p_t, v377);
+else {
+let v567 = rt_concat(p_id, "_size");
+module_fn_60(p_t, "4881ec", v567, false);
 }
-function module_fn_30(p_t, p_count) {
-let v380 = rt_hasKey(p_t, "raw");
-if (v380) {
+}
+let v568 = g_cat("subq $", p_id, "_size,%rsp");
+module_fn_13(p_t, v568);
+}
+function module_fn_35(p_t) {
+let v571 = rt_hasKey(p_t, "freestanding");
+if (v571) {
+module_fn_57(p_t, "49837f18007f05");
+}
+module_fn_15(p_t, "call ", "gran_collect");
+}
+function module_fn_36(p_t, p_count) {
+let v575 = rt_hasKey(p_t, "raw");
+if (v575) {
+return;
+}
+let v577 = rt_hasKey(p_t, "freestanding");
+let v578 = v577;
+if (v578) {
+let v579 = rt_lookup(p_t, "suspends");
+v578 = rt_eq(v579, ""); }
+if (v578) {
+let v581 = rt_lookup(p_t, "frame64");
+let v582 = v581;
+let v583 = rt_concat(v582, "_args");
+let v584 = rt_digits(p_count);
+rt_put(p_t, v583, v584);
+let v585 = rt_concat(v582, "_map");
+module_fn_16(p_t, v585, "%rsi");
+module_fn_57(p_t, "488975f849892f4889e731c0");
+let v586 = rt_concat(v582, "_clear");
+module_fn_60(p_t, "b9", v586, false);
+module_fn_57(p_t, "f348ab");
+module_fn_35(p_t);
+module_fn_57(p_t, "53415441554156");
 return;
 }
 module_fn_14(p_t, "movq %rbp,%rdi", "4889ef");
-let v382 = rt_lookup(p_t, "frame64");
-let v383 = rt_concat(v382, "_map");
-module_fn_16(p_t, v383, "%rsi");
-let v384 = rt_digits(p_count);
-let v385 = g_cat("movq $", v384, ",%rdx");
-let v386 = module_fn_48(p_count, 4n);
-let v387 = rt_concat("ba", v386);
-module_fn_14(p_t, v385, v387);
-let v388 = rt_lookup(p_t, "suspends");
-if (!rt_eq(v388, "")) {
-let v390 = module_fn_19(p_t);
-let v391 = v390;
-let v392 = module_fn_19(p_t);
-let v393 = v392;
-let v394 = rt_lookup(p_t, "return");
-let v395 = v394;
-let v396 = 105n;
-if (!rt_eq(v395, "Unit")) {
-let v398 = module_fn_21(p_t, v395);
-let v399 = rt_byteAt(v398, 0n);
-v396 = v399;
+let v587 = rt_lookup(p_t, "frame64");
+let v588 = rt_concat(v587, "_map");
+module_fn_16(p_t, v588, "%rsi");
+let v589 = rt_digits(p_count);
+let v590 = g_cat("movq $", v589, ",%rdx");
+let v591 = module_fn_54(p_count, 4n);
+let v592 = rt_concat("ba", v591);
+module_fn_14(p_t, v590, v592);
+let v593 = rt_lookup(p_t, "suspends");
+if (!rt_eq(v593, "")) {
+let v595 = module_fn_22(p_t);
+let v596 = v595;
+let v597 = module_fn_22(p_t);
+let v598 = v597;
+let v599 = rt_lookup(p_t, "return");
+let v600 = v599;
+let v601 = 105n;
+if (!rt_eq(v600, "Unit")) {
+let v603 = module_fn_24(p_t, v600);
+let v604 = rt_byteAt(v603, 0n);
+v601 = v604;
 }
-let v400 = module_fn_12(p_t);
-if (v400) {
-module_fn_54(p_t, "488d0d", v391, true);
+let v605 = module_fn_12(p_t);
+if (v605) {
+module_fn_60(p_t, "488d0d", v596, true);
 }
 else {
-let v403 = g_cat("leaq ", v391, "(%rip),%rcx");
-module_fn_13(p_t, v403);
+let v608 = g_cat("leaq ", v596, "(%rip),%rcx");
+module_fn_13(p_t, v608);
 }
-let v404 = rt_digits(v396);
-let v405 = g_cat("movq $", v404, ",%r8");
-let v406 = module_fn_48(v396, 4n);
-let v407 = rt_concat("41b8", v406);
-module_fn_14(p_t, v405, v407);
+let v609 = rt_digits(v601);
+let v610 = g_cat("movq $", v609, ",%r8");
+let v611 = module_fn_54(v601, 4n);
+let v612 = rt_concat("41b8", v611);
+module_fn_14(p_t, v610, v612);
 module_fn_15(p_t, "call ", "gran_spawn");
 module_fn_14(p_t, "leave\nret", "c9c3");
-module_fn_20(p_t, v391);
-let v408 = rt_lookup(p_t, "frame64");
-module_fn_29(p_t, v408);
+module_fn_23(p_t, v596);
+let v613 = rt_lookup(p_t, "frame64");
+module_fn_34(p_t, v613);
 module_fn_14(p_t, "movq %rbp,%rsi", "4889ee");
 module_fn_15(p_t, "call ", "gran_resume");
 module_fn_14(p_t, "testq %rax,%rax", "4885c0");
-module_fn_15(p_t, "je ", v393);
+module_fn_15(p_t, "je ", v598);
 module_fn_14(p_t, "jmp *%rax", "ffe0");
-module_fn_20(p_t, v393);
+module_fn_23(p_t, v598);
 return;
 }
 module_fn_15(p_t, "call ", "gran_enter");
-module_fn_18(p_t, "-8(%rbp)", "%rax", false);
+module_fn_21(p_t, "-8(%rbp)", "%rax", false);
 }
-function module_fn_31(p_t, p_job, p_k) {
-let v411 = module_fn_19(p_t);
-let v412 = v411;
-module_fn_18(p_t, p_job.m_code, "%rdi", true);
-module_fn_16(p_t, v412, "%rsi");
+function module_fn_37(p_t, p_job, p_k) {
+let v616 = module_fn_22(p_t);
+let v617 = v616;
+module_fn_21(p_t, p_job.m_code, "%rdi", true);
+module_fn_16(p_t, v617, "%rsi");
 module_fn_14(p_t, "movq %rbp,%rdx", "4889ea");
 module_fn_15(p_t, "call ", "gran_pause");
-module_fn_18(p_t, "-8(%rbp)", "%rdi", true);
+module_fn_21(p_t, "-8(%rbp)", "%rdi", true);
 module_fn_15(p_t, "call ", "gran_leave");
 module_fn_14(p_t, "leave\nret", "c9c3");
-module_fn_20(p_t, v412);
+module_fn_23(p_t, v617);
 module_fn_15(p_t, "call ", "gran_answer");
-let v413 = module_fn_25(p_t, p_k);
-return v413;
+let v618 = module_fn_28(p_t, p_k);
+return v618;
 }
-function module_fn_32(p_t, p_value) {
-let v416 = rt_hasKey(p_t, "raw");
-if (v416) {
+function module_fn_38(p_t, p_value) {
+let v621 = rt_hasKey(p_t, "freestanding");
+let v622 = v621;
+if (v622) {
+let v623 = rt_lookup(p_t, "suspends");
+v622 = rt_eq(v623, ""); }
+if (v622) {
+module_fn_57(p_t, "488b4500498907");
 if (!rt_eq(p_value, "")) {
-module_fn_18(p_t, p_value, "%rax", true);
+module_fn_21(p_t, p_value, "%rax", true);
 }
-module_fn_51(p_t, "c9c3");
+module_fn_57(p_t, "415e415d415c5bc9c3");
 return;
 }
-let v419 = rt_lookup(p_t, "suspends");
-if (!rt_eq(v419, "")) {
+let v626 = rt_hasKey(p_t, "raw");
+if (v626) {
 if (!rt_eq(p_value, "")) {
-module_fn_18(p_t, p_value, "%rdi", true);
+module_fn_21(p_t, p_value, "%rax", true);
+}
+module_fn_57(p_t, "c9c3");
+return;
+}
+let v629 = rt_lookup(p_t, "suspends");
+if (!rt_eq(v629, "")) {
+if (!rt_eq(p_value, "")) {
+module_fn_21(p_t, p_value, "%rdi", true);
 }
 else {
 module_fn_14(p_t, "xorl %edi,%edi", "31ff");
 }
 module_fn_15(p_t, "call ", "gran_finishTask");
 }
-module_fn_18(p_t, "-8(%rbp)", "%rdi", true);
+module_fn_21(p_t, "-8(%rbp)", "%rdi", true);
 module_fn_15(p_t, "call ", "gran_leave");
 if (!rt_eq(p_value, "")) {
-module_fn_18(p_t, p_value, "%rax", true);
+module_fn_21(p_t, p_value, "%rax", true);
 }
 module_fn_14(p_t, "leave\nret", "c9c3");
 }
-function module_fn_33(p_t) {
-let v426 = rt_lookup(p_t, "frame64");
-let v427 = v426;
-let v428 = rt_lookup(p_t, "slots64");
-let v429 = v428;
-let v430 = g_cat(".set ", v427, "_size,");
-let v431 = rt_bytes(v429);
-let v432 = rt_add(v431, 2n);
-let v433 = rt_div(v432, 2n);
-let v434 = rt_mul(v433, 16n);
-let v435 = rt_digits(v434);
-let v436 = g_cat(v430, v435, "");
-module_fn_13(p_t, v436);
-let v437 = module_fn_12(p_t);
-if (v437) {
-let v439 = rt_concat(v427, "_size");
-let v440 = rt_bytes(v429);
-let v441 = rt_add(v440, 2n);
-let v442 = rt_div(v441, 2n);
-let v443 = rt_mul(v442, 16n);
-let v444 = rt_digits(v443);
-module_fn_52(p_t, v439, v444);
+function module_fn_39(p_t) {
+let v636 = rt_lookup(p_t, "frame64");
+let v637 = v636;
+let v638 = rt_lookup(p_t, "slots64");
+let v639 = v638;
+let v640 = rt_concat(v637, "_args");
+let v641 = rt_hasKey(p_t, v640);
+if (v641) {
+let v643 = rt_concat(v637, "_args");
+let v644 = rt_lookup(p_t, v643);
+let v645 = rt_number(v644);
+let v646 = v645;
+let v647 = rt_concat(v637, "_clear");
+let v648 = rt_bytes(v639);
+let v649 = rt_add(v648, 2n);
+let v650 = rt_div(v649, 2n);
+let v651 = rt_mul(v650, 2n);
+let v652 = rt_sub(v651, 1n);
+let v653 = rt_sub(v652, v646);
+let v654 = rt_digits(v653);
+module_fn_58(p_t, v647, v654);
 }
-let v445 = rt_hasKey(p_t, "raw");
-if (v445) {
+let v655 = g_cat(".set ", v637, "_size,");
+let v656 = rt_bytes(v639);
+let v657 = rt_add(v656, 2n);
+let v658 = rt_div(v657, 2n);
+let v659 = rt_mul(v658, 16n);
+let v660 = rt_digits(v659);
+let v661 = g_cat(v655, v660, "");
+module_fn_13(p_t, v661);
+let v662 = module_fn_12(p_t);
+if (v662) {
+let v664 = rt_concat(v637, "_size");
+let v665 = rt_bytes(v639);
+let v666 = rt_add(v665, 2n);
+let v667 = rt_div(v666, 2n);
+let v668 = rt_mul(v667, 16n);
+let v669 = rt_digits(v668);
+module_fn_58(p_t, v664, v669);
+}
+let v670 = rt_hasKey(p_t, "raw");
+if (v670) {
 return;
 }
-let v447 = rt_concat(v427, "_map");
-let v448 = g_cat("\"", v429, "\"");
-module_fn_17(p_t, v447, v448);
+let v672 = rt_concat(v637, "_map");
+let v673 = g_cat("\"", v639, "\"");
+module_fn_17(p_t, v672, v673);
 }
-function module_fn_34(p_t, p_values, p_record) {
-let v451 = 0n;
-let v452 = 0n;
-let v453 = 0n;
+function module_fn_40(p_t, p_values, p_record) {
+let v676 = 0n;
+let v677 = 0n;
+let v678 = 0n;
 while (true) {
-let v454 = rt_bytes(p_values);
-let v455 = (v451<=v454);
-if (v455) {
-v455 = !rt_eq(p_values, ""); }
-if (!(v455)) break;
-let v457 = rt_bytes(p_values);
-let v458 = (v451==v457);
-if (!v458) {
-let v459 = rt_byteAt(p_values, v451);
-v458 = (v459==44n); }
-if (v458) {
-let v461 = rt_cut(p_values, v452, v451);
-let v462 = v461;
+let v679 = rt_bytes(p_values);
+let v680 = (v676<=v679);
+if (v680) {
+v680 = !rt_eq(p_values, ""); }
+if (!(v680)) break;
+let v682 = rt_bytes(p_values);
+let v683 = (v676==v682);
+if (!v683) {
+let v684 = rt_byteAt(p_values, v676);
+v683 = (v684==44n); }
+if (v683) {
+let v686 = rt_cut(p_values, v677, v676);
+let v687 = v686;
 if (p_record) {
-module_fn_18(p_t, v462, "%rcx", true);
-let v464 = module_fn_12(p_t);
-if (v464) {
-let v466 = rt_mul(v453, 8n);
-let v467 = rt_add(8n, v466);
-let v468 = module_fn_48(v467, 4n);
-let v469 = rt_concat("488988", v468);
-module_fn_51(p_t, v469);
+module_fn_21(p_t, v687, "%rcx", true);
+let v689 = module_fn_12(p_t);
+if (v689) {
+let v691 = rt_mul(v678, 8n);
+let v692 = rt_add(8n, v691);
+let v693 = module_fn_54(v692, 4n);
+let v694 = rt_concat("488988", v693);
+module_fn_57(p_t, v694);
 }
-let v470 = rt_mul(v453, 8n);
-let v471 = rt_add(8n, v470);
-let v472 = rt_digits(v471);
-let v473 = g_cat("movq %rcx,", v472, "(%rax)");
-module_fn_13(p_t, v473);
+let v695 = rt_mul(v678, 8n);
+let v696 = rt_add(8n, v695);
+let v697 = rt_digits(v696);
+let v698 = g_cat("movq %rcx,", v697, "(%rax)");
+module_fn_13(p_t, v698);
 }
 else {
-let v475 = module_fn_23(p_t, v453);
-module_fn_18(p_t, v462, v475, true);
+let v700 = module_fn_26(p_t, v678);
+module_fn_21(p_t, v687, v700, true);
 }
-let v476 = rt_add(v453, 1n);
-v453 = v476;
-let v477 = rt_add(v451, 1n);
-v451 = v477;
-let v478 = rt_add(v451, 1n);
-v452 = v478;
+let v701 = rt_add(v678, 1n);
+v678 = v701;
+let v702 = rt_add(v676, 1n);
+v676 = v702;
+let v703 = rt_add(v676, 1n);
+v677 = v703;
 }
-let v479 = rt_add(v451, 1n);
-v451 = v479;
+let v704 = rt_add(v676, 1n);
+v676 = v704;
 }
 }
-function module_fn_35(p_t, p_k, p_symbol, p_values) {
-module_fn_34(p_t, p_values, false);
+function module_fn_41(p_t, p_k, p_symbol, p_values) {
+let v707 = rt_hasKey(p_t, "freestanding");
+let v708 = v707;
+if (!v708) {
+let v709 = rt_hasKey(p_t, "raw");
+v708 = v709; }
+let v710 = v708;
+if (v710) {
+let v711 = rt_eq(p_symbol, "gran_add");
+if (!v711) {
+v711 = rt_eq(p_symbol, "gran_sub"); }
+let v712 = v711;
+if (!v712) {
+v712 = rt_eq(p_symbol, "gran_mul"); }
+v710 = v712; }
+if (v710) {
+let v714 = module_fn_52(p_values, 0n, 44n);
+let v715 = v714;
+let v716 = rt_cut(p_values, 0n, v715);
+let v717 = v716;
+let v718 = rt_add(v715, 2n);
+let v719 = rt_bytes(p_values);
+let v720 = rt_cut(p_values, v718, v719);
+let v721 = v720;
+let v722 = "03";
+if (rt_eq(p_symbol, "gran_sub")) {
+v722 = "2b";
+}
+if (rt_eq(p_symbol, "gran_mul")) {
+v722 = "0faf";
+}
+let v725 = !rt_eq(p_symbol, "gran_sub");
+if (v725) {
+let v726 = rt_lookup(p_t, "raxSlot");
+v725 = rt_eq(v726, v721); }
+let v727 = v725;
+if (v727) {
+let v728 = rt_lookup(p_t, "raxEnd");
+let v729 = rt_lookup(p_t, "pc64");
+v727 = rt_eq(v728, v729); }
+if (v727) {
+module_fn_20(p_t, v717, v722);
+}
+else {
+module_fn_21(p_t, v717, "%rax", true);
+module_fn_20(p_t, v721, v722);
+}
+module_fn_60(p_t, "0f80", "trapOverflow", true);
+let v732 = module_fn_28(p_t, p_k);
+return v732;
+}
+let v733 = rt_lookup(p_t, "lengthSource");
+if (!rt_eq(v733, "")) {
+let v735 = rt_lookup(p_t, "lengthSource");
+let v736 = v735;
+let v737 = rt_lookup(p_t, "lengthSlot");
+let v738 = v737;
+let v739 = rt_eq(p_symbol, "gran_bytes");
+if (v739) {
+v739 = rt_eq(p_values, v736); }
+if (v739) {
+let v741 = g_Expr("Int", v738);
+return v741;
+}
+let v742 = rt_eq(p_symbol, "gran_byteAt");
+if (v742) {
+let v743 = module_fn_52(p_values, 0n, 44n);
+let v744 = rt_cut(p_values, 0n, v743);
+v742 = rt_eq(v744, v736); }
+if (v742) {
+module_fn_40(p_t, p_values, false);
+let v746 = module_fn_56(v738);
+let v747 = rt_concat("483bb5", v746);
+module_fn_57(p_t, v747);
+module_fn_57(p_t, "48c7c0ffffffff73040fb60437");
+let v748 = module_fn_28(p_t, p_k);
+return v748;
+}
+}
+module_fn_40(p_t, p_values, false);
+let v749 = rt_hasKey(p_t, "freestanding");
+let v750 = v749;
+if (!v750) {
+let v751 = rt_hasKey(p_t, "raw");
+v750 = v751; }
+if (v750) {
+let v753 = rt_eq(p_symbol, "gran_bytes");
+if (!v753) {
+v753 = rt_eq(p_symbol, "gran_byteAt"); }
+if (v753) {
+let v755 = module_fn_22(p_t);
+let v756 = v755;
+let v757 = module_fn_22(p_t);
+let v758 = v757;
+module_fn_57(p_t, "498d87001000004839c7");
+module_fn_60(p_t, "0f82", v756, true);
+module_fn_57(p_t, "493b7f08");
+module_fn_60(p_t, "0f83", v756, true);
+module_fn_57(p_t, "488b47f8");
+if (rt_eq(p_symbol, "gran_byteAt")) {
+module_fn_57(p_t, "4839c648c7c0ffffffff73040fb60437");
+}
+module_fn_60(p_t, "e9", v758, true);
+module_fn_23(p_t, v756);
 module_fn_15(p_t, "call ", p_symbol);
-let v482 = rt_eq(p_k, "Bool");
-if (!v482) {
-v482 = rt_eq(p_k, "Byte"); }
-if (v482) {
+module_fn_23(p_t, v758);
+let v760 = module_fn_28(p_t, p_k);
+return v760;
+}
+if (rt_eq(p_symbol, "gran_len")) {
+module_fn_57(p_t, "488b4708");
+let v762 = module_fn_28(p_t, p_k);
+return v762;
+}
+}
+let v763 = rt_hasKey(p_t, "raw");
+if (v763) {
+if (rt_eq(p_symbol, "g_store")) {
+module_fn_57(p_t, "488937");
+let v766 = module_fn_28(p_t, p_k);
+return v766;
+}
+if (rt_eq(p_symbol, "g_storeByte")) {
+module_fn_57(p_t, "408837");
+let v768 = module_fn_28(p_t, p_k);
+return v768;
+}
+if (rt_eq(p_symbol, "g_state")) {
+module_fn_57(p_t, "4c89f8");
+let v770 = module_fn_28(p_t, p_k);
+return v770;
+}
+if (rt_eq(p_symbol, "g_load")) {
+module_fn_57(p_t, "488b07");
+let v772 = module_fn_28(p_t, p_k);
+return v772;
+}
+if (rt_eq(p_symbol, "g_octet")) {
+module_fn_57(p_t, "0fb607");
+let v774 = module_fn_28(p_t, p_k);
+return v774;
+}
+}
+module_fn_15(p_t, "call ", p_symbol);
+let v775 = rt_eq(p_k, "Bool");
+if (!v775) {
+v775 = rt_eq(p_k, "Byte"); }
+if (v775) {
 module_fn_14(p_t, "movzbq %al,%rax", "480fb6c0");
 }
-let v484 = module_fn_25(p_t, p_k);
-return v484;
+let v777 = module_fn_28(p_t, p_k);
+return v777;
 }
-function module_fn_36(p_t, p_name, p_values) {
-let v487 = g_key("params", p_name);
-let v488 = rt_lookup(p_t, v487);
-let v489 = v488;
-let v490 = "";
-let v491 = 0n;
-let v492 = 0n;
+function module_fn_42(p_t, p_name, p_values) {
+let v780 = g_key("params", p_name);
+let v781 = rt_lookup(p_t, v780);
+let v782 = v781;
+let v783 = "";
+let v784 = 0n;
+let v785 = 0n;
 while (true) {
-let v493 = rt_bytes(v489);
-if (!((v492<v493))) break;
-let v495 = rt_byteAt(v489, v492);
-if ((v495==58n)) {
-let v497 = rt_cut(v489, v491, v492);
-let v498 = module_fn_21(p_t, v497);
-let v499 = rt_concat(v490, v498);
-v490 = v499;
-let v500 = rt_add(v492, 1n);
-v491 = v500;
+let v786 = rt_bytes(v782);
+if (!((v785<v786))) break;
+let v788 = rt_byteAt(v782, v785);
+if ((v788==58n)) {
+let v790 = rt_cut(v782, v784, v785);
+let v791 = module_fn_24(p_t, v790);
+let v792 = rt_concat(v783, v791);
+v783 = v792;
+let v793 = rt_add(v785, 1n);
+v784 = v793;
 }
-let v501 = rt_add(v492, 1n);
-v492 = v501;
+let v794 = rt_add(v785, 1n);
+v785 = v794;
 }
-let v502 = module_fn_19(p_t);
-let v503 = v502;
-let v504 = g_cat("\"", v490, "\"");
-module_fn_17(p_t, v503, v504);
-module_fn_16(p_t, v503, "%rdi");
+let v795 = module_fn_22(p_t);
+let v796 = v795;
+let v797 = g_cat("\"", v783, "\"");
+module_fn_17(p_t, v796, v797);
+module_fn_16(p_t, v796, "%rdi");
 module_fn_15(p_t, "call ", "gran_record");
-module_fn_34(p_t, p_values, true);
-let v505 = module_fn_25(p_t, p_name);
-return v505;
+module_fn_40(p_t, p_values, true);
+let v798 = module_fn_28(p_t, p_name);
+return v798;
 }
-function module_fn_37(p_t, p_v, p_id, p_k) {
-module_fn_18(p_t, p_v.m_code, "%rax", true);
-let v508 = module_fn_12(p_t);
-if (v508) {
-let v510 = rt_concat("disp:", p_id);
-let v511 = rt_lookup(p_t, v510);
-let v512 = rt_number(v511);
-let v513 = module_fn_48(v512, 4n);
-let v514 = rt_concat("488b80", v513);
-module_fn_51(p_t, v514);
+function module_fn_43(p_t, p_v, p_id, p_k) {
+module_fn_21(p_t, p_v.m_code, "%rax", true);
+let v801 = module_fn_12(p_t);
+if (v801) {
+let v803 = rt_concat("disp:", p_id);
+let v804 = rt_lookup(p_t, v803);
+let v805 = rt_number(v804);
+let v806 = module_fn_54(v805, 4n);
+let v807 = rt_concat("488b80", v806);
+module_fn_57(p_t, v807);
 }
-let v515 = rt_concat("disp:", p_id);
-let v516 = rt_lookup(p_t, v515);
-let v517 = g_cat("movq ", v516, "(%rax),%rax");
-module_fn_13(p_t, v517);
-let v518 = module_fn_25(p_t, p_k);
-return v518;
+let v808 = rt_concat("disp:", p_id);
+let v809 = rt_lookup(p_t, v808);
+let v810 = g_cat("movq ", v809, "(%rax),%rax");
+module_fn_13(p_t, v810);
+let v811 = module_fn_28(p_t, p_k);
+return v811;
 }
-function module_fn_38(p_t, p_op, p_a, p_b) {
-let v521 = "e";
+function module_fn_44(p_t, p_op, p_a, p_b) {
+let v814 = "e";
 if (rt_eq(p_a.m_kind, "Str")) {
-let v523 = g_cat(p_a.m_code, ", ", p_b.m_code);
-module_fn_34(p_t, v523, false);
+let v816 = g_cat(p_a.m_code, ", ", p_b.m_code);
+module_fn_40(p_t, v816, false);
 module_fn_15(p_t, "call ", "gran_eq");
 module_fn_14(p_t, "testb %al,%al", "84c0");
-v521 = "ne";
+v814 = "ne";
 if (rt_eq(p_op, "!=")) {
-v521 = "e";
+v814 = "e";
 }
 }
 else {
-let v526 = rt_eq(p_a.m_kind, "Int");
-module_fn_18(p_t, p_a.m_code, "%rax", true);
-let v527 = module_fn_12(p_t);
-if (v527) {
-let v529 = module_fn_50(p_b.m_code);
-let v530 = rt_concat("483b85", v529);
-module_fn_51(p_t, v530);
+let v819 = rt_eq(p_a.m_kind, "Int");
+module_fn_21(p_t, p_a.m_code, "%rax", true);
+let v820 = module_fn_12(p_t);
+if (v820) {
+module_fn_20(p_t, p_b.m_code, "3b");
 }
-let v531 = g_cat("cmpq ", p_b.m_code, ",%rax");
-module_fn_13(p_t, v531);
+let v822 = g_cat("cmpq ", p_b.m_code, ",%rax");
+module_fn_13(p_t, v822);
 if (rt_eq(p_op, "!=")) {
-v521 = "ne";
+v814 = "ne";
 }
 if (rt_eq(p_op, "<")) {
-v521 = "b";
-if (v526) {
-v521 = "l";
+v814 = "b";
+if (v819) {
+v814 = "l";
 }
 }
 if (rt_eq(p_op, "<=")) {
-v521 = "be";
-if (v526) {
-v521 = "le";
+v814 = "be";
+if (v819) {
+v814 = "le";
 }
 }
 if (rt_eq(p_op, ">")) {
-v521 = "a";
-if (v526) {
-v521 = "g";
+v814 = "a";
+if (v819) {
+v814 = "g";
 }
 }
 if (rt_eq(p_op, ">=")) {
-v521 = "ae";
-if (v526) {
-v521 = "ge";
+v814 = "ae";
+if (v819) {
+v814 = "ge";
 }
 }
 }
-let v541 = module_fn_12(p_t);
-if (v541) {
-let v543 = "94";
-if (rt_eq(v521, "ne")) {
-v543 = "95";
+let v832 = module_fn_12(p_t);
+if (v832) {
+let v834 = "94";
+if (rt_eq(v814, "ne")) {
+v834 = "95";
 }
-if (rt_eq(v521, "b")) {
-v543 = "92";
+if (rt_eq(v814, "b")) {
+v834 = "92";
 }
-if (rt_eq(v521, "be")) {
-v543 = "96";
+if (rt_eq(v814, "be")) {
+v834 = "96";
 }
-if (rt_eq(v521, "a")) {
-v543 = "97";
+if (rt_eq(v814, "a")) {
+v834 = "97";
 }
-if (rt_eq(v521, "ae")) {
-v543 = "93";
+if (rt_eq(v814, "ae")) {
+v834 = "93";
 }
-if (rt_eq(v521, "l")) {
-v543 = "9c";
+if (rt_eq(v814, "l")) {
+v834 = "9c";
 }
-if (rt_eq(v521, "le")) {
-v543 = "9e";
+if (rt_eq(v814, "le")) {
+v834 = "9e";
 }
-if (rt_eq(v521, "g")) {
-v543 = "9f";
+if (rt_eq(v814, "g")) {
+v834 = "9f";
 }
-if (rt_eq(v521, "ge")) {
-v543 = "9d";
+if (rt_eq(v814, "ge")) {
+v834 = "9d";
 }
-let v553 = g_cat("0f", v543, "c0480fb6c0");
-module_fn_51(p_t, v553);
-}
-let v554 = g_cat("set", v521, " %al\nmovzbq %al,%rax");
-module_fn_13(p_t, v554);
-let v555 = module_fn_25(p_t, "Bool");
-return v555;
-}
-function module_fn_39(p_t, p_items, p_k, p_element) {
-let v558 = module_fn_21(p_t, p_element);
-let v559 = rt_byteAt(v558, 0n);
-let v560 = rt_digits(v559);
-let v561 = module_fn_26(p_t, "Int", v560);
-let v562 = v561;
-let v563 = module_fn_35(p_t, p_k, "gran_empty", v562.m_code);
-let v564 = v563;
-let v565 = 0n;
-let v566 = 0n;
-while (true) {
-let v567 = rt_bytes(p_items);
-let v568 = (v566<=v567);
-if (v568) {
-v568 = !rt_eq(p_items, ""); }
-if (!(v568)) break;
-let v570 = rt_bytes(p_items);
-let v571 = (v566==v570);
-if (!v571) {
-let v572 = rt_byteAt(p_items, v566);
-v571 = (v572==44n); }
-if (v571) {
-let v574 = rt_cut(p_items, v565, v566);
-let v575 = g_cat(v564.m_code, ", ", v574);
-let v576 = module_fn_35(p_t, p_k, "gran_append", v575);
-v564 = v576;
-let v577 = rt_add(v566, 1n);
-v566 = v577;
-let v578 = rt_add(v566, 1n);
-v565 = v578;
-}
-let v579 = rt_add(v566, 1n);
-v566 = v579;
-}
-return v564;
-}
-function module_fn_40(p_t, p_k, p_inner, p_v, p_ok) {
-let v582 = module_fn_21(p_t, p_inner);
-let v583 = rt_byteAt(v582, 0n);
-let v584 = rt_digits(v583);
-let v585 = module_fn_26(p_t, "Int", v584);
-let v586 = v585;
-let v587 = "0";
-if (p_ok) {
-v587 = "1";
-}
-let v589 = module_fn_26(p_t, "Bool", v587);
-let v590 = v589;
-let v591 = g_cat(v586.m_code, ", ", v590.m_code);
-let v592 = g_cat(p_v, ", ", v591);
-let v593 = module_fn_35(p_t, p_k, "gran_wrap", v592);
-return v593;
-}
-function module_fn_41(p_t, p_value, p_present, p_skip) {
-let v596 = module_fn_35(p_t, "Bool", "gran_present", p_value.m_code);
-let v597 = v596;
-let v598 = "jne ";
-if (p_present) {
-v598 = "je ";
-}
-module_fn_27(p_t, v597.m_code, v598, p_skip);
-}
-function module_fn_42(p_t, p_op, p_a, p_b) {
-let v602 = g_cat("\"", p_op, "\"");
-let v603 = module_fn_26(p_t, "Str", v602);
-let v604 = v603;
-let v605 = "0";
-if (rt_eq(p_a.m_kind, "F32")) {
-v605 = "1";
-}
-let v607 = module_fn_26(p_t, "Bool", v605);
-let v608 = v607;
-let v609 = p_a.m_kind;
-let v610 = g_precedence(p_op);
-if ((v610<=4n)) {
-v609 = "Bool";
-}
-let v612 = g_cat(p_a.m_code, ", ", p_b.m_code);
-let v613 = g_cat(v604.m_code, ", ", v608.m_code);
-let v614 = g_cat(v612, ", ", v613);
-let v615 = v614;
-let v616 = module_fn_35(p_t, v609, "gran_floatOp", v615);
-return v616;
-}
-function module_fn_43(p_t, p_scope) {
-rt_put(p_t, "captures", "");
-rt_put(p_t, "captureCount", "0");
-let v619 = rt_lookup(p_t, "frame64");
-rt_put(p_t, "outerFrame", v619);
-let v620 = rt_lookup(p_t, "slots64");
-rt_put(p_t, "outerSlots", v620);
-let v621 = rt_concat(".Lclosure", p_scope);
-let v622 = v621;
-let v623 = g_key("symbol", v622);
-rt_put(p_t, v623, v622);
-let v624 = rt_concat(v622, "_end");
-module_fn_15(p_t, "jmp ", v624);
-module_fn_28(p_t, v622);
-let v625 = module_fn_22(p_t, "Int");
-let v626 = v625;
-let v627 = module_fn_22(p_t, "Ints");
-let v628 = v627;
-module_fn_18(p_t, v626, "%rdi", false);
-module_fn_18(p_t, v628, "%rsi", false);
-}
-function module_fn_44(p_t, p_scope, p_result, p_captures) {
-module_fn_18(p_t, p_result, "%rax", true);
-module_fn_14(p_t, "leave\nret", "c9c3");
-module_fn_33(p_t);
-let v631 = rt_lookup(p_t, "outerFrame");
-rt_put(p_t, "frame64", v631);
-let v632 = rt_lookup(p_t, "outerSlots");
-rt_put(p_t, "slots64", v632);
-let v633 = rt_concat(".Lclosure", p_scope);
-let v634 = v633;
-let v635 = rt_concat(v634, "_end");
-module_fn_20(p_t, v635);
-let v636 = module_fn_39(p_t, p_captures, "Ints", "Int");
-let v637 = v636;
-module_fn_16(p_t, v634, "%rax");
-let v638 = module_fn_25(p_t, "Int");
-let v639 = v638;
-let v640 = g_cat(v639.m_code, ", ", v637.m_code);
-let v641 = module_fn_35(p_t, "IntFn", "gran_closure", v640);
-return v641;
-}
-function module_fn_45(p_t, p_raw) {
-let v644 = module_fn_26(p_t, "Str", "\"\"");
-let v645 = v644;
-let v646 = 1n;
-let v647 = 1n;
-while (true) {
-let v648 = rt_bytes(p_raw);
-if (!((v646<v648))) break;
-let v650 = rt_byteAt(p_raw, v646);
-let v651 = (v650==123n);
-if (!v651) {
-let v652 = rt_bytes(p_raw);
-let v653 = rt_sub(v652, 1n);
-v651 = (v646==v653); }
-if (v651) {
-let v655 = rt_cut(p_raw, v647, v646);
-let v656 = g_cat("\"", v655, "\"");
-let v657 = module_fn_26(p_t, "Str", v656);
-let v658 = v657;
-let v659 = g_cat(v645.m_code, ", ", v658.m_code);
-let v660 = module_fn_35(p_t, "Str", "gran_concat", v659);
-v645 = v660;
-let v661 = rt_bytes(p_raw);
-let v662 = rt_sub(v661, 1n);
-if ((v646==v662)) {
-return v645;
-}
-let v664 = rt_add(v646, 1n);
-v646 = v664;
-v647 = v646;
-while (true) {
-let v665 = rt_bytes(p_raw);
-let v666 = rt_sub(v665, 1n);
-let v667 = (v646<v666);
-if (v667) {
-let v668 = rt_byteAt(p_raw, v646);
-v667 = (v668!=125n); }
-if (!(v667)) break;
-let v670 = rt_add(v646, 1n);
-v646 = v670;
-}
-let v671 = rt_bytes(p_raw);
-let v672 = rt_sub(v671, 1n);
-if ((v646==v672)) {
-g_error(p_t, "unclosed interpolation");
-}
-let v674 = rt_cut(p_raw, v647, v646);
-let v675 = rt_lookup(p_t, "pos");
-let v676 = g_variable(p_t, v674, v675);
-let v677 = v676;
-if (rt_eq(v677.m_kind, "Int")) {
-let v679 = module_fn_35(p_t, "Str", "gran_digits", v677.m_code);
-v677 = v679;
-}
-else {
-if (rt_eq(v677.m_kind, "Bool")) {
-let v681 = module_fn_35(p_t, "Str", "gran_boolText", v677.m_code);
-v677 = v681;
-}
-else {
-g_same(p_t, "Str", v677.m_kind);
-}
-}
-let v683 = g_cat(v645.m_code, ", ", v677.m_code);
-let v684 = module_fn_35(p_t, "Str", "gran_concat", v683);
-v645 = v684;
-let v685 = rt_add(v646, 1n);
-v647 = v685;
-}
-let v686 = rt_add(v646, 1n);
-v646 = v686;
-}
-return v645;
-}
-function module_fn_46(p_s, p_start, p_ch) {
-let v689 = p_start;
-while (true) {
-let v690 = rt_bytes(p_s);
-let v691 = (v689<v690);
-if (v691) {
-let v692 = rt_byteAt(p_s, v689);
-v691 = (v692!=p_ch); }
-if (!(v691)) break;
-let v694 = rt_add(v689, 1n);
-v689 = v694;
-}
-let v695 = rt_bytes(p_s);
-if ((v689==v695)) {
-rt_fail("invalid x64 runtime descriptor");
-}
-return v689;
-}
-function module_fn_47(p_n) {
-let v699 = "0123456789abcdef";
-let v700 = rt_div(p_n, 16n);
-let v701 = v700;
-let v702 = rt_rem(p_n, 16n);
-let v703 = v702;
-let v704 = rt_add(v701, 1n);
-let v705 = rt_cut(v699, v701, v704);
-let v706 = rt_add(v703, 1n);
-let v707 = rt_cut(v699, v703, v706);
-let v708 = rt_concat(v705, v707);
-return v708;
-}
-function module_fn_48(p_value, p_width) {
-let v711 = 0n;
-let v712 = "";
-let v713 = p_value;
-while (true) {
-if (!((v711<p_width))) break;
-let v715 = rt_rem(v713, 256n);
-let v716 = rt_add(v715, 256n);
-let v717 = rt_rem(v716, 256n);
-let v718 = v717;
-let v719 = module_fn_47(v718);
-let v720 = rt_concat(v712, v719);
-v712 = v720;
-let v721 = rt_sub(v713, v718);
-let v722 = rt_div(v721, 256n);
-v713 = v722;
-let v723 = rt_add(v711, 1n);
-v711 = v723;
-}
-return v712;
-}
-function module_fn_49(p_s) {
-let v726 = 0n;
-let v727 = 0n;
-let v728 = 0n;
-while (true) {
-let v729 = rt_bytes(p_s);
-if (!((v728<v729))) break;
-let v731 = rt_mul(v727, 10n);
-let v732 = rt_byteAt(p_s, v728);
-let v733 = rt_add(v731, v732);
-let v734 = rt_sub(v733, 48n);
-let v735 = v734;
-let v736 = rt_mul(v726, 10n);
-let v737 = rt_div(v735, 4294967296n);
-let v738 = rt_add(v736, v737);
-v726 = v738;
-let v739 = rt_rem(v735, 4294967296n);
-v727 = v739;
-let v740 = rt_add(v728, 1n);
-v728 = v740;
-}
-let v741 = module_fn_48(v727, 4n);
-let v742 = module_fn_48(v726, 4n);
-let v743 = rt_concat(v741, v742);
-return v743;
-}
-function module_fn_50(p_slot) {
-let v746 = rt_bytes(p_slot);
-let v747 = rt_sub(v746, 6n);
-let v748 = rt_cut(p_slot, 0n, v747);
-let v749 = rt_number(v748);
-let v750 = module_fn_48(v749, 4n);
-return v750;
-}
-function module_fn_51(p_t, p_hex) {
-let v753 = rt_lookup(p_t, "chunk");
-let v754 = rt_concat(v753, p_hex);
-let v755 = v754;
-rt_put(p_t, "chunk", v755);
-let v756 = rt_lookup(p_t, "pc64");
-let v757 = rt_number(v756);
-let v758 = rt_bytes(p_hex);
-let v759 = rt_div(v758, 2n);
-let v760 = rt_add(v757, v759);
-let v761 = rt_digits(v760);
-rt_put(p_t, "pc64", v761);
-}
-function module_fn_52(p_t, p_name, p_value) {
-let v764 = g_key("address", p_name);
-let v765 = v764;
-let v766 = rt_hasKey(p_t, v765);
-if (v766) {
-let v768 = rt_concat("duplicate x64 symbol ", p_name);
-rt_fail(v768);
-}
-rt_put(p_t, v765, p_value);
-}
-function module_fn_53(p_t, p_name) {
-let v771 = rt_lookup(p_t, "pc64");
-module_fn_52(p_t, p_name, v771);
-}
-function module_fn_54(p_t, p_opcode, p_symbol, p_relative) {
-module_fn_51(p_t, p_opcode);
-let v774 = rt_lookup(p_t, "fixups");
-let v775 = v774;
-let v776 = rt_lookup(p_t, "pc64");
-let v777 = rt_number(v776);
-let v778 = rt_add(v777, 4n);
-let v779 = v778;
-let v780 = g_key("chunk", v775);
-let v781 = rt_lookup(p_t, "chunk");
-rt_put(p_t, v780, v781);
-rt_put(p_t, "chunk", "");
-let v782 = g_key("symbol64", v775);
-rt_put(p_t, v782, p_symbol);
-let v783 = 0n;
-if (p_relative) {
-v783 = v779;
-}
-let v785 = g_key("base64", v775);
-let v786 = rt_digits(v783);
-rt_put(p_t, v785, v786);
-let v787 = rt_digits(v779);
-rt_put(p_t, "pc64", v787);
-let v788 = rt_number(v775);
-let v789 = rt_add(v788, 1n);
-let v790 = rt_digits(v789);
-rt_put(p_t, "fixups", v790);
-}
-function module_fn_55(p_t) {
-rt_put(p_t, "pc64", "0");
-rt_put(p_t, "fixups", "0");
-let v793 = rt_hasKey(p_t, "freestanding");
-if (v793) {
-module_fn_54(p_t, "e9", "bareEntry", true);
-}
-else {
-module_fn_54(p_t, "e9", "g_main", true);
-}
-}
-function module_fn_56(p_t, p_name, p_quoted) {
-let v798 = rt_dictionary();
-let v799 = v798;
-let v800 = 1n;
-while (true) {
-let v801 = rt_bytes(p_quoted);
-let v802 = rt_sub(v801, 1n);
-if (!((v800<v802))) break;
-let v804 = rt_byteAt(p_quoted, v800);
-let v805 = v804;
-if ((v805==92n)) {
-let v807 = rt_add(v800, 1n);
-v800 = v807;
-let v808 = rt_byteAt(p_quoted, v800);
-v805 = v808;
-if ((v805==110n)) {
-v805 = 10n;
-}
-else {
-if ((v805==114n)) {
-v805 = 13n;
-}
-else {
-if ((v805==116n)) {
-v805 = 9n;
-}
-}
-}
-}
-let v812 = module_fn_47(v805);
-rt_pushText(v799, v812);
-let v813 = rt_add(v800, 1n);
-v800 = v813;
-}
-let v814 = rt_finish(v799);
-let v815 = rt_concat(v814, "00");
-let v816 = v815;
-let v817 = rt_bytes(v816);
-let v818 = rt_div(v817, 2n);
-let v819 = module_fn_48(v818, 4n);
-let v820 = rt_concat("e9", v819);
-module_fn_51(p_t, v820);
-module_fn_53(p_t, p_name);
-module_fn_51(p_t, v816);
-}
-function module_fn_57(p_t) {
-let v823 = rt_lookup(p_t, "imageOS");
-let v824 = rt_eq(v823, "--windows-x64");
-let v825 = "target/portable/linux-x64.grt";
-let v826 = "GRAN-x64-v1";
-if (v824) {
-v825 = "target/portable/windows-x64.grt";
-v826 = "GRAN-pe-v1";
-}
-let v828 = rt_resource(v825);
-let v829 = v828;
-let v830 = module_fn_46(v829, 0n, 10n);
-let v831 = v830;
-let v832 = rt_cut(v829, 0n, v831);
-if (!rt_eq(v832, v826)) {
-rt_fail("incompatible x64 runtime");
-}
-let v834 = rt_add(v831, 1n);
-v831 = v834;
-while (true) {
-let v835 = rt_byteAt(v829, v831);
-if (!((v835!=10n))) break;
-let v837 = module_fn_46(v829, v831, 32n);
-let v838 = v837;
-let v839 = rt_add(v838, 1n);
-let v840 = module_fn_46(v829, v839, 10n);
-let v841 = v840;
-let v842 = rt_cut(v829, v831, v838);
-let v843 = rt_add(v838, 1n);
-let v844 = rt_cut(v829, v843, v841);
-module_fn_52(p_t, v842, v844);
-let v845 = rt_add(v841, 1n);
-v831 = v845;
-}
-let v846 = rt_dictionary();
+let v844 = rt_lookup(p_t, "pc64");
+rt_put(p_t, "flagsStart", v844);
+let v845 = g_cat("0f", v834, "c0480fb6c0");
+module_fn_57(p_t, v845);
+let v846 = module_fn_28(p_t, "Bool");
 let v847 = v846;
 let v848 = rt_lookup(p_t, "pc64");
-let v849 = rt_number(v848);
-let v850 = v849;
-if ((v850>1073741824n)) {
+rt_put(p_t, "flagsEnd", v848);
+let v849 = rt_byteAt(v834, 1n);
+let v850 = module_fn_52("0123456789abcdef", 0n, v849);
+let v851 = v850;
+let v852 = rt_add(128n, v851);
+let v853 = rt_add(v852, 1n);
+let v854 = rt_rem(v851, 2n);
+let v855 = rt_mul(2n, v854);
+let v856 = rt_sub(v853, v855);
+let v857 = module_fn_53(v856);
+rt_put(p_t, "flagsFalse", v857);
+return v847;
+}
+let v858 = g_cat("set", v814, " %al\nmovzbq %al,%rax");
+module_fn_13(p_t, v858);
+let v859 = module_fn_28(p_t, "Bool");
+return v859;
+}
+function module_fn_45(p_t, p_items, p_k, p_element) {
+let v862 = module_fn_24(p_t, p_element);
+let v863 = rt_byteAt(v862, 0n);
+let v864 = rt_digits(v863);
+let v865 = module_fn_29(p_t, "Int", v864);
+let v866 = v865;
+let v867 = module_fn_41(p_t, p_k, "gran_empty", v866.m_code);
+let v868 = v867;
+let v869 = 0n;
+let v870 = 0n;
+while (true) {
+let v871 = rt_bytes(p_items);
+let v872 = (v870<=v871);
+if (v872) {
+v872 = !rt_eq(p_items, ""); }
+if (!(v872)) break;
+let v874 = rt_bytes(p_items);
+let v875 = (v870==v874);
+if (!v875) {
+let v876 = rt_byteAt(p_items, v870);
+v875 = (v876==44n); }
+if (v875) {
+let v878 = rt_cut(p_items, v869, v870);
+let v879 = g_cat(v868.m_code, ", ", v878);
+let v880 = module_fn_41(p_t, p_k, "gran_append", v879);
+v868 = v880;
+let v881 = rt_add(v870, 1n);
+v870 = v881;
+let v882 = rt_add(v870, 1n);
+v869 = v882;
+}
+let v883 = rt_add(v870, 1n);
+v870 = v883;
+}
+return v868;
+}
+function module_fn_46(p_t, p_k, p_inner, p_v, p_ok) {
+let v886 = module_fn_24(p_t, p_inner);
+let v887 = rt_byteAt(v886, 0n);
+let v888 = rt_digits(v887);
+let v889 = module_fn_29(p_t, "Int", v888);
+let v890 = v889;
+let v891 = "0";
+if (p_ok) {
+v891 = "1";
+}
+let v893 = module_fn_29(p_t, "Bool", v891);
+let v894 = v893;
+let v895 = g_cat(v890.m_code, ", ", v894.m_code);
+let v896 = g_cat(p_v, ", ", v895);
+let v897 = module_fn_41(p_t, p_k, "gran_wrap", v896);
+return v897;
+}
+function module_fn_47(p_t, p_value, p_present, p_skip) {
+let v900 = module_fn_41(p_t, "Bool", "gran_present", p_value.m_code);
+let v901 = v900;
+let v902 = "jne ";
+if (p_present) {
+v902 = "je ";
+}
+module_fn_32(p_t, v901.m_code, v902, p_skip);
+}
+function module_fn_48(p_t, p_op, p_a, p_b) {
+let v906 = g_cat("\"", p_op, "\"");
+let v907 = module_fn_29(p_t, "Str", v906);
+let v908 = v907;
+let v909 = "0";
+if (rt_eq(p_a.m_kind, "F32")) {
+v909 = "1";
+}
+let v911 = module_fn_29(p_t, "Bool", v909);
+let v912 = v911;
+let v913 = p_a.m_kind;
+let v914 = g_precedence(p_op);
+if ((v914<=4n)) {
+v913 = "Bool";
+}
+let v916 = g_cat(p_a.m_code, ", ", p_b.m_code);
+let v917 = g_cat(v908.m_code, ", ", v912.m_code);
+let v918 = g_cat(v916, ", ", v917);
+let v919 = v918;
+let v920 = module_fn_41(p_t, v913, "gran_floatOp", v919);
+return v920;
+}
+function module_fn_49(p_t, p_scope) {
+rt_put(p_t, "captures", "");
+rt_put(p_t, "captureCount", "0");
+let v923 = rt_lookup(p_t, "frame64");
+rt_put(p_t, "outerFrame", v923);
+let v924 = rt_lookup(p_t, "slots64");
+rt_put(p_t, "outerSlots", v924);
+let v925 = rt_concat(".Lclosure", p_scope);
+let v926 = v925;
+let v927 = g_key("symbol", v926);
+rt_put(p_t, v927, v926);
+let v928 = rt_concat(v926, "_end");
+module_fn_15(p_t, "jmp ", v928);
+module_fn_33(p_t, v926);
+let v929 = module_fn_25(p_t, "Int");
+let v930 = v929;
+let v931 = module_fn_25(p_t, "Ints");
+let v932 = v931;
+module_fn_21(p_t, v930, "%rdi", false);
+module_fn_21(p_t, v932, "%rsi", false);
+}
+function module_fn_50(p_t, p_scope, p_result, p_captures) {
+module_fn_21(p_t, p_result, "%rax", true);
+module_fn_14(p_t, "leave\nret", "c9c3");
+module_fn_39(p_t);
+let v935 = rt_lookup(p_t, "outerFrame");
+rt_put(p_t, "frame64", v935);
+let v936 = rt_lookup(p_t, "outerSlots");
+rt_put(p_t, "slots64", v936);
+let v937 = rt_concat(".Lclosure", p_scope);
+let v938 = v937;
+let v939 = rt_concat(v938, "_end");
+module_fn_23(p_t, v939);
+let v940 = module_fn_45(p_t, p_captures, "Ints", "Int");
+let v941 = v940;
+module_fn_16(p_t, v938, "%rax");
+let v942 = module_fn_28(p_t, "Int");
+let v943 = v942;
+let v944 = g_cat(v943.m_code, ", ", v941.m_code);
+let v945 = module_fn_41(p_t, "IntFn", "gran_closure", v944);
+return v945;
+}
+function module_fn_51(p_t, p_raw) {
+let v948 = module_fn_29(p_t, "Str", "\"\"");
+let v949 = v948;
+let v950 = 1n;
+let v951 = 1n;
+while (true) {
+let v952 = rt_bytes(p_raw);
+if (!((v950<v952))) break;
+let v954 = rt_byteAt(p_raw, v950);
+let v955 = (v954==123n);
+if (!v955) {
+let v956 = rt_bytes(p_raw);
+let v957 = rt_sub(v956, 1n);
+v955 = (v950==v957); }
+if (v955) {
+let v959 = rt_cut(p_raw, v951, v950);
+let v960 = g_cat("\"", v959, "\"");
+let v961 = module_fn_29(p_t, "Str", v960);
+let v962 = v961;
+let v963 = g_cat(v949.m_code, ", ", v962.m_code);
+let v964 = module_fn_41(p_t, "Str", "gran_concat", v963);
+v949 = v964;
+let v965 = rt_bytes(p_raw);
+let v966 = rt_sub(v965, 1n);
+if ((v950==v966)) {
+return v949;
+}
+let v968 = rt_add(v950, 1n);
+v950 = v968;
+v951 = v950;
+while (true) {
+let v969 = rt_bytes(p_raw);
+let v970 = rt_sub(v969, 1n);
+let v971 = (v950<v970);
+if (v971) {
+let v972 = rt_byteAt(p_raw, v950);
+v971 = (v972!=125n); }
+if (!(v971)) break;
+let v974 = rt_add(v950, 1n);
+v950 = v974;
+}
+let v975 = rt_bytes(p_raw);
+let v976 = rt_sub(v975, 1n);
+if ((v950==v976)) {
+g_error(p_t, "unclosed interpolation");
+}
+let v978 = rt_cut(p_raw, v951, v950);
+let v979 = rt_lookup(p_t, "pos");
+let v980 = g_variable(p_t, v978, v979);
+let v981 = v980;
+if (rt_eq(v981.m_kind, "Int")) {
+let v983 = module_fn_41(p_t, "Str", "gran_digits", v981.m_code);
+v981 = v983;
+}
+else {
+if (rt_eq(v981.m_kind, "Bool")) {
+let v985 = module_fn_41(p_t, "Str", "gran_boolText", v981.m_code);
+v981 = v985;
+}
+else {
+g_same(p_t, "Str", v981.m_kind);
+}
+}
+let v987 = g_cat(v949.m_code, ", ", v981.m_code);
+let v988 = module_fn_41(p_t, "Str", "gran_concat", v987);
+v949 = v988;
+let v989 = rt_add(v950, 1n);
+v951 = v989;
+}
+let v990 = rt_add(v950, 1n);
+v950 = v990;
+}
+return v949;
+}
+function module_fn_52(p_s, p_start, p_ch) {
+let v993 = p_start;
+while (true) {
+let v994 = rt_bytes(p_s);
+let v995 = (v993<v994);
+if (v995) {
+let v996 = rt_byteAt(p_s, v993);
+v995 = (v996!=p_ch); }
+if (!(v995)) break;
+let v998 = rt_add(v993, 1n);
+v993 = v998;
+}
+let v999 = rt_bytes(p_s);
+if ((v993==v999)) {
+rt_fail("invalid x64 runtime descriptor");
+}
+return v993;
+}
+function module_fn_53(p_n) {
+let v1003 = "0123456789abcdef";
+let v1004 = rt_div(p_n, 16n);
+let v1005 = v1004;
+let v1006 = rt_rem(p_n, 16n);
+let v1007 = v1006;
+let v1008 = rt_add(v1005, 1n);
+let v1009 = rt_cut(v1003, v1005, v1008);
+let v1010 = rt_add(v1007, 1n);
+let v1011 = rt_cut(v1003, v1007, v1010);
+let v1012 = rt_concat(v1009, v1011);
+return v1012;
+}
+function module_fn_54(p_value, p_width) {
+let v1015 = 0n;
+let v1016 = "";
+let v1017 = p_value;
+while (true) {
+if (!((v1015<p_width))) break;
+let v1019 = rt_rem(v1017, 256n);
+let v1020 = rt_add(v1019, 256n);
+let v1021 = rt_rem(v1020, 256n);
+let v1022 = v1021;
+let v1023 = module_fn_53(v1022);
+let v1024 = rt_concat(v1016, v1023);
+v1016 = v1024;
+let v1025 = rt_sub(v1017, v1022);
+let v1026 = rt_div(v1025, 256n);
+v1017 = v1026;
+let v1027 = rt_add(v1015, 1n);
+v1015 = v1027;
+}
+return v1016;
+}
+function module_fn_55(p_s) {
+let v1030 = 0n;
+let v1031 = 0n;
+let v1032 = 0n;
+while (true) {
+let v1033 = rt_bytes(p_s);
+if (!((v1032<v1033))) break;
+let v1035 = rt_mul(v1031, 10n);
+let v1036 = rt_byteAt(p_s, v1032);
+let v1037 = rt_add(v1035, v1036);
+let v1038 = rt_sub(v1037, 48n);
+let v1039 = v1038;
+let v1040 = rt_mul(v1030, 10n);
+let v1041 = rt_div(v1039, 4294967296n);
+let v1042 = rt_add(v1040, v1041);
+v1030 = v1042;
+let v1043 = rt_rem(v1039, 4294967296n);
+v1031 = v1043;
+let v1044 = rt_add(v1032, 1n);
+v1032 = v1044;
+}
+let v1045 = module_fn_54(v1031, 4n);
+let v1046 = module_fn_54(v1030, 4n);
+let v1047 = rt_concat(v1045, v1046);
+return v1047;
+}
+function module_fn_56(p_slot) {
+let v1050 = rt_bytes(p_slot);
+let v1051 = rt_sub(v1050, 6n);
+let v1052 = rt_cut(p_slot, 0n, v1051);
+let v1053 = rt_number(v1052);
+let v1054 = module_fn_54(v1053, 4n);
+return v1054;
+}
+function module_fn_57(p_t, p_hex) {
+let v1057 = rt_lookup(p_t, "chunk");
+let v1058 = rt_concat(v1057, p_hex);
+let v1059 = v1058;
+rt_put(p_t, "chunk", v1059);
+let v1060 = rt_lookup(p_t, "pc64");
+let v1061 = rt_number(v1060);
+let v1062 = rt_bytes(p_hex);
+let v1063 = rt_div(v1062, 2n);
+let v1064 = rt_add(v1061, v1063);
+let v1065 = rt_digits(v1064);
+rt_put(p_t, "pc64", v1065);
+}
+function module_fn_58(p_t, p_name, p_value) {
+let v1068 = g_key("address", p_name);
+let v1069 = v1068;
+let v1070 = rt_hasKey(p_t, v1069);
+if (v1070) {
+let v1072 = rt_concat("duplicate x64 symbol ", p_name);
+rt_fail(v1072);
+}
+rt_put(p_t, v1069, p_value);
+}
+function module_fn_59(p_t, p_name) {
+rt_put(p_t, "raxSlot", "");
+let v1075 = rt_lookup(p_t, "pc64");
+module_fn_58(p_t, p_name, v1075);
+}
+function module_fn_60(p_t, p_opcode, p_symbol, p_relative) {
+module_fn_57(p_t, p_opcode);
+let v1078 = rt_lookup(p_t, "fixups");
+let v1079 = v1078;
+let v1080 = rt_lookup(p_t, "pc64");
+let v1081 = rt_number(v1080);
+let v1082 = rt_add(v1081, 4n);
+let v1083 = v1082;
+let v1084 = g_key("chunk", v1079);
+let v1085 = rt_lookup(p_t, "chunk");
+rt_put(p_t, v1084, v1085);
+rt_put(p_t, "chunk", "");
+let v1086 = g_key("symbol64", v1079);
+rt_put(p_t, v1086, p_symbol);
+let v1087 = 0n;
+if (p_relative) {
+v1087 = v1083;
+}
+let v1089 = g_key("base64", v1079);
+let v1090 = rt_digits(v1087);
+rt_put(p_t, v1089, v1090);
+let v1091 = rt_digits(v1083);
+rt_put(p_t, "pc64", v1091);
+let v1092 = rt_number(v1079);
+let v1093 = rt_add(v1092, 1n);
+let v1094 = rt_digits(v1093);
+rt_put(p_t, "fixups", v1094);
+}
+function module_fn_61(p_t) {
+rt_put(p_t, "pc64", "0");
+rt_put(p_t, "fixups", "0");
+let v1097 = rt_hasKey(p_t, "freestanding");
+if (v1097) {
+module_fn_60(p_t, "e9", "bareEntry", true);
+}
+else {
+module_fn_60(p_t, "e9", "g_main", true);
+}
+}
+function module_fn_62(p_t, p_name, p_quoted) {
+let v1102 = rt_dictionary();
+let v1103 = v1102;
+let v1104 = 1n;
+while (true) {
+let v1105 = rt_bytes(p_quoted);
+let v1106 = rt_sub(v1105, 1n);
+if (!((v1104<v1106))) break;
+let v1108 = rt_byteAt(p_quoted, v1104);
+let v1109 = v1108;
+if ((v1109==92n)) {
+let v1111 = rt_add(v1104, 1n);
+v1104 = v1111;
+let v1112 = rt_byteAt(p_quoted, v1104);
+v1109 = v1112;
+if ((v1109==110n)) {
+v1109 = 10n;
+}
+else {
+if ((v1109==114n)) {
+v1109 = 13n;
+}
+else {
+if ((v1109==116n)) {
+v1109 = 9n;
+}
+}
+}
+}
+let v1116 = module_fn_53(v1109);
+rt_pushText(v1103, v1116);
+let v1117 = rt_add(v1104, 1n);
+v1104 = v1117;
+}
+let v1118 = rt_finish(v1103);
+let v1119 = rt_concat(v1118, "00");
+let v1120 = v1119;
+let v1121 = rt_bytes(v1120);
+let v1122 = rt_div(v1121, 2n);
+let v1123 = module_fn_54(v1122, 4n);
+let v1124 = rt_concat("e9", v1123);
+module_fn_57(p_t, v1124);
+module_fn_59(p_t, p_name);
+module_fn_57(p_t, v1120);
+}
+function module_fn_63(p_t) {
+let v1127 = rt_lookup(p_t, "imageOS");
+let v1128 = rt_eq(v1127, "--windows-x64");
+let v1129 = "target/portable/linux-x64.grt";
+let v1130 = "GRAN-x64-v1";
+if (v1128) {
+v1129 = "target/portable/windows-x64.grt";
+v1130 = "GRAN-pe-v1";
+}
+let v1132 = rt_resource(v1129);
+let v1133 = v1132;
+let v1134 = module_fn_52(v1133, 0n, 10n);
+let v1135 = v1134;
+let v1136 = rt_cut(v1133, 0n, v1135);
+if (!rt_eq(v1136, v1130)) {
+rt_fail("incompatible x64 runtime");
+}
+let v1138 = rt_add(v1135, 1n);
+v1135 = v1138;
+while (true) {
+let v1139 = rt_byteAt(v1133, v1135);
+if (!((v1139!=10n))) break;
+let v1141 = module_fn_52(v1133, v1135, 32n);
+let v1142 = v1141;
+let v1143 = rt_add(v1142, 1n);
+let v1144 = module_fn_52(v1133, v1143, 10n);
+let v1145 = v1144;
+let v1146 = rt_cut(v1133, v1135, v1142);
+let v1147 = rt_add(v1142, 1n);
+let v1148 = rt_cut(v1133, v1147, v1145);
+module_fn_58(p_t, v1146, v1148);
+let v1149 = rt_add(v1145, 1n);
+v1135 = v1149;
+}
+let v1150 = rt_dictionary();
+let v1151 = v1150;
+let v1152 = rt_lookup(p_t, "pc64");
+let v1153 = rt_number(v1152);
+let v1154 = v1153;
+if ((v1154>1073741824n)) {
 rt_fail("x64 program exceeds 1 GiB");
 }
-let v852 = rt_add(v831, 1n);
-let v853 = module_fn_46(v829, v852, 10n);
-let v854 = v853;
-if (v824) {
-let v856 = rt_add(v831, 1n);
-let v857 = rt_cut(v829, v856, v854);
-let v858 = rt_number(v857);
-let v859 = v858;
-v831 = v854;
-let v860 = rt_add(v831, 1n);
-let v861 = module_fn_46(v829, v860, 10n);
-v854 = v861;
-let v862 = rt_add(v831, 1n);
-let v863 = rt_cut(v829, v862, v854);
-let v864 = rt_number(v863);
-let v865 = v864;
-let v866 = rt_add(v850, 511n);
-let v867 = rt_div(v866, 512n);
-let v868 = rt_mul(v867, 512n);
-let v869 = v868;
-let v870 = rt_add(v850, 4095n);
-let v871 = rt_div(v870, 4096n);
-let v872 = rt_mul(v871, 4096n);
-let v873 = rt_add(v859, v872);
-let v874 = v873;
-let v875 = rt_add(v865, v869);
-let v876 = [v875, v874, v850, v869];
-let v877 = v876;
-let v878 = 0n;
-let v879 = rt_add(v854, 1n);
-let v880 = v879;
+let v1156 = rt_add(v1135, 1n);
+let v1157 = module_fn_52(v1133, v1156, 10n);
+let v1158 = v1157;
+if (v1128) {
+let v1160 = rt_add(v1135, 1n);
+let v1161 = rt_cut(v1133, v1160, v1158);
+let v1162 = rt_number(v1161);
+let v1163 = v1162;
+v1135 = v1158;
+let v1164 = rt_add(v1135, 1n);
+let v1165 = module_fn_52(v1133, v1164, 10n);
+v1158 = v1165;
+let v1166 = rt_add(v1135, 1n);
+let v1167 = rt_cut(v1133, v1166, v1158);
+let v1168 = rt_number(v1167);
+let v1169 = v1168;
+let v1170 = rt_add(v1154, 511n);
+let v1171 = rt_div(v1170, 512n);
+let v1172 = rt_mul(v1171, 512n);
+let v1173 = v1172;
+let v1174 = rt_add(v1154, 4095n);
+let v1175 = rt_div(v1174, 4096n);
+let v1176 = rt_mul(v1175, 4096n);
+let v1177 = rt_add(v1163, v1176);
+let v1178 = v1177;
+let v1179 = rt_add(v1169, v1173);
+let v1180 = [v1179, v1178, v1154, v1173];
+let v1181 = v1180;
+let v1182 = 0n;
+let v1183 = rt_add(v1158, 1n);
+let v1184 = v1183;
 while (true) {
-if (!((v878<5n))) break;
-let v882 = module_fn_46(v829, v880, 10n);
-let v883 = v882;
-let v884 = rt_cut(v829, v880, v883);
-rt_pushText(v847, v884);
-if ((v878<4n)) {
-let v886 = rt_index(v877, v878);
-let v887 = module_fn_48(v886, 4n);
-rt_pushText(v847, v887);
+if (!((v1182<5n))) break;
+let v1186 = module_fn_52(v1133, v1184, 10n);
+let v1187 = v1186;
+let v1188 = rt_cut(v1133, v1184, v1187);
+rt_pushText(v1151, v1188);
+if ((v1182<4n)) {
+let v1190 = rt_index(v1181, v1182);
+let v1191 = module_fn_54(v1190, 4n);
+rt_pushText(v1151, v1191);
 }
-let v888 = rt_add(v883, 1n);
-v880 = v888;
-let v889 = rt_add(v878, 1n);
-v878 = v889;
+let v1192 = rt_add(v1187, 1n);
+v1184 = v1192;
+let v1193 = rt_add(v1182, 1n);
+v1182 = v1193;
 }
 }
 else {
-let v891 = rt_add(v854, 1n);
-let v892 = module_fn_46(v829, v891, 10n);
-let v893 = v892;
-let v894 = module_fn_48(v850, 8n);
-let v895 = v894;
-let v896 = rt_add(v831, 1n);
-let v897 = rt_cut(v829, v896, v854);
-rt_pushText(v847, v897);
-let v898 = rt_concat(v895, v895);
-rt_pushText(v847, v898);
-let v899 = rt_add(v854, 1n);
-let v900 = rt_cut(v829, v899, v893);
-rt_pushText(v847, v900);
+let v1195 = rt_add(v1158, 1n);
+let v1196 = module_fn_52(v1133, v1195, 10n);
+let v1197 = v1196;
+let v1198 = module_fn_54(v1154, 8n);
+let v1199 = v1198;
+let v1200 = rt_add(v1135, 1n);
+let v1201 = rt_cut(v1133, v1200, v1158);
+rt_pushText(v1151, v1201);
+let v1202 = rt_concat(v1199, v1199);
+rt_pushText(v1151, v1202);
+let v1203 = rt_add(v1158, 1n);
+let v1204 = rt_cut(v1133, v1203, v1197);
+rt_pushText(v1151, v1204);
 }
-module_fn_58(p_t, p_t, v847);
-if (v824) {
-let v902 = rt_rem(v850, 512n);
-let v903 = rt_sub(512n, v902);
-let v904 = rt_rem(v903, 512n);
-let v905 = module_fn_48(0n, v904);
-rt_pushText(v847, v905);
+module_fn_64(p_t, p_t, v1151);
+if (v1128) {
+let v1206 = rt_rem(v1154, 512n);
+let v1207 = rt_sub(512n, v1206);
+let v1208 = rt_rem(v1207, 512n);
+let v1209 = module_fn_54(0n, v1208);
+rt_pushText(v1151, v1209);
 }
-let v906 = rt_finish(v847);
-return v906;
+let v1210 = rt_finish(v1151);
+return v1210;
 }
-function module_fn_58(p_t, p_runtime, p_out) {
-let v909 = 0n;
+function module_fn_64(p_t, p_runtime, p_out) {
+let v1213 = 0n;
 while (true) {
-let v910 = rt_lookup(p_t, "fixups");
-let v911 = rt_number(v910);
-if (!((v909<v911))) break;
-let v913 = rt_digits(v909);
-let v914 = v913;
-let v915 = g_key("symbol64", v914);
-let v916 = rt_lookup(p_t, v915);
-let v917 = v916;
-let v918 = g_key("address", v917);
-let v919 = rt_lookup(p_t, v918);
-let v920 = v919;
-let v921 = rt_eq(v920, "");
-if (v921) {
-let v922 = rt_hasKey(p_t, "freestanding");
-v921 = v922; }
-if (v921) {
-let v924 = g_key("address", v917);
-let v925 = rt_lookup(p_runtime, v924);
-v920 = v925;
-if (rt_eq(v920, "")) {
-let v927 = rt_concat("unsupported freestanding runtime operation ", v917);
-rt_fail(v927);
+let v1214 = rt_lookup(p_t, "fixups");
+let v1215 = rt_number(v1214);
+if (!((v1213<v1215))) break;
+let v1217 = rt_digits(v1213);
+let v1218 = v1217;
+let v1219 = g_key("symbol64", v1218);
+let v1220 = rt_lookup(p_t, v1219);
+let v1221 = v1220;
+let v1222 = g_key("address", v1221);
+let v1223 = rt_lookup(p_t, v1222);
+let v1224 = v1223;
+let v1225 = rt_eq(v1224, "");
+if (v1225) {
+let v1226 = rt_hasKey(p_t, "freestanding");
+v1225 = v1226; }
+if (v1225) {
+let v1228 = g_key("address", v1221);
+let v1229 = rt_lookup(p_runtime, v1228);
+v1224 = v1229;
+if (rt_eq(v1224, "")) {
+let v1231 = rt_concat("unsupported freestanding runtime operation ", v1221);
+rt_fail(v1231);
 }
 }
-if (rt_eq(v920, "")) {
-let v929 = rt_concat("missing x64 symbol ", v917);
-rt_fail(v929);
+if (rt_eq(v1224, "")) {
+let v1233 = rt_concat("missing x64 symbol ", v1221);
+rt_fail(v1233);
 }
-let v930 = rt_number(v920);
-let v931 = g_key("base64", v914);
-let v932 = rt_lookup(p_t, v931);
-let v933 = rt_number(v932);
-let v934 = rt_sub(v930, v933);
-let v935 = v934;
-let v936 = (v935>2147483647n);
-if (!v936) {
-let v937 = rt_sub(0n, 2147483648n);
-v936 = (v935<v937); }
-if (v936) {
+let v1234 = rt_number(v1224);
+let v1235 = g_key("base64", v1218);
+let v1236 = rt_lookup(p_t, v1235);
+let v1237 = rt_number(v1236);
+let v1238 = rt_sub(v1234, v1237);
+let v1239 = v1238;
+let v1240 = (v1239>2147483647n);
+if (!v1240) {
+let v1241 = rt_sub(0n, 2147483648n);
+v1240 = (v1239<v1241); }
+if (v1240) {
 rt_fail("x64 displacement out of range");
 }
-let v939 = g_key("chunk", v914);
-let v940 = rt_lookup(p_t, v939);
-rt_pushText(p_out, v940);
-let v941 = module_fn_48(v935, 4n);
-rt_pushText(p_out, v941);
-let v942 = rt_add(v909, 1n);
-v909 = v942;
+let v1243 = g_key("chunk", v1218);
+let v1244 = rt_lookup(p_t, v1243);
+rt_pushText(p_out, v1244);
+let v1245 = module_fn_54(v1239, 4n);
+rt_pushText(p_out, v1245);
+let v1246 = rt_add(v1213, 1n);
+v1213 = v1246;
 }
-let v943 = rt_lookup(p_t, "chunk");
-rt_pushText(p_out, v943);
+let v1247 = rt_lookup(p_t, "chunk");
+rt_pushText(p_out, v1247);
 }
-function module_fn_59(p_message) {
+function module_fn_65(p_message) {
 if (!rt_eq(p_message, "")) {
 rt_fail(p_message);
 }
 }
-function module_fn_60(p_dir, p_file) {
-let v949 = g_cat(p_dir, "/", p_file);
-return v949;
+function module_fn_66(p_dir, p_file) {
+let v1253 = g_cat(p_dir, "/", p_file);
+return v1253;
 }
-function module_fn_61(p_dir) {
-let v952 = rt_dictionary();
-let v953 = v952;
-let v954 = rt_hostEntries(v953, p_dir);
-module_fn_59(v954);
-return v953;
+function module_fn_67(p_dir) {
+let v1256 = rt_dictionary();
+let v1257 = v1256;
+let v1258 = rt_hostEntries(v1257, p_dir);
+module_fn_65(v1258);
+return v1257;
 }
-function module_fn_62(p_path) {
-let v957 = rt_bytes(p_path);
-let v958 = v957;
+function module_fn_68(p_path) {
+let v1261 = rt_bytes(p_path);
+let v1262 = v1261;
 while (true) {
-let v959 = (v958>0n);
-if (v959) {
-let v960 = rt_sub(v958, 1n);
-let v961 = rt_byteAt(p_path, v960);
-v959 = (v961!=47n); }
-let v962 = v959;
-if (v962) {
-let v963 = rt_sub(v958, 1n);
-let v964 = rt_byteAt(p_path, v963);
-v962 = (v964!=92n); }
-if (!(v962)) break;
-let v966 = rt_sub(v958, 1n);
-v958 = v966;
+let v1263 = (v1262>0n);
+if (v1263) {
+let v1264 = rt_sub(v1262, 1n);
+let v1265 = rt_byteAt(p_path, v1264);
+v1263 = (v1265!=47n); }
+let v1266 = v1263;
+if (v1266) {
+let v1267 = rt_sub(v1262, 1n);
+let v1268 = rt_byteAt(p_path, v1267);
+v1266 = (v1268!=92n); }
+if (!(v1266)) break;
+let v1270 = rt_sub(v1262, 1n);
+v1262 = v1270;
 }
-let v967 = rt_bytes(p_path);
-let v968 = rt_cut(p_path, v958, v967);
-return v968;
+let v1271 = rt_bytes(p_path);
+let v1272 = rt_cut(p_path, v1262, v1271);
+return v1272;
 }
-function module_fn_63(p_path) {
-let v971 = rt_bytes(p_path);
-let v972 = (v971>=5n);
-if (v972) {
-let v973 = rt_bytes(p_path);
-let v974 = rt_sub(v973, 5n);
-let v975 = rt_bytes(p_path);
-let v976 = rt_cut(p_path, v974, v975);
-v972 = rt_eq(v976, ".gran"); }
-let v977 = v972;
-if (v977) {
-let v978 = rt_hostKind(p_path);
-v977 = rt_eq(v978, "file"); }
-return v977;
+function module_fn_69(p_path) {
+let v1275 = rt_bytes(p_path);
+let v1276 = (v1275>=5n);
+if (v1276) {
+let v1277 = rt_bytes(p_path);
+let v1278 = rt_sub(v1277, 5n);
+let v1279 = rt_bytes(p_path);
+let v1280 = rt_cut(p_path, v1278, v1279);
+v1276 = rt_eq(v1280, ".gran"); }
+let v1281 = v1276;
+if (v1281) {
+let v1282 = rt_hostKind(p_path);
+v1281 = rt_eq(v1282, "file"); }
+return v1281;
 }
-function module_fn_64(p_name) {
-let v981 = rt_byteAt(p_name, 0n);
-let v982 = g_letter(v981);
-if ((!v982)) {
+function module_fn_70(p_name) {
+let v1285 = rt_byteAt(p_name, 0n);
+let v1286 = g_letter(v1285);
+if ((!v1286)) {
 return false;
 }
-let v984 = 1n;
+let v1288 = 1n;
 while (true) {
-let v985 = rt_bytes(p_name);
-if (!((v984<v985))) break;
-let v987 = rt_byteAt(p_name, v984);
-let v988 = g_letter(v987);
-let v989 = (!v988);
-if (v989) {
-let v990 = rt_byteAt(p_name, v984);
-let v991 = g_digit(v990);
-v989 = (!v991); }
-if (v989) {
+let v1289 = rt_bytes(p_name);
+if (!((v1288<v1289))) break;
+let v1291 = rt_byteAt(p_name, v1288);
+let v1292 = g_letter(v1291);
+let v1293 = (!v1292);
+if (v1293) {
+let v1294 = rt_byteAt(p_name, v1288);
+let v1295 = g_digit(v1294);
+v1293 = (!v1295); }
+if (v1293) {
 return false;
 }
-let v993 = rt_add(v984, 1n);
-v984 = v993;
+let v1297 = rt_add(v1288, 1n);
+v1288 = v1297;
 }
 return true;
 }
-function module_fn_65(p_path) {
-let v996 = rt_hostKind(p_path);
-if (rt_eq(v996, "")) {
-let v998 = rt_hostMkdir(p_path);
-module_fn_59(v998);
+function module_fn_71(p_path) {
+let v1300 = rt_hostKind(p_path);
+if (rt_eq(v1300, "")) {
+let v1302 = rt_hostMkdir(p_path);
+module_fn_65(v1302);
 }
-let v999 = rt_hostKind(p_path);
-if (!rt_eq(v999, "dir")) {
-let v1001 = rt_concat("expected real directory ", p_path);
-rt_fail(v1001);
+let v1303 = rt_hostKind(p_path);
+if (!rt_eq(v1303, "dir")) {
+let v1305 = rt_concat("expected real directory ", p_path);
+rt_fail(v1305);
 }
 }
-function module_fn_66(p_dir) {
-let v1004 = 0n;
+function module_fn_72(p_dir) {
+let v1308 = 0n;
 while (true) {
-let v1005 = rt_bytes(p_dir);
-if (!((v1004<v1005))) break;
-let v1007 = rt_byteAt(p_dir, v1004);
-let v1008 = v1007;
-let v1009 = (v1004>0n);
-if (v1009) {
-let v1010 = (v1008==47n);
-if (!v1010) {
-let v1011 = (v1008==92n);
-if (v1011) {
-let v1012 = rt_machineTarget();
-v1011 = rt_eq(v1012, "--windows-x64"); }
-v1010 = v1011; }
-v1009 = v1010; }
-let v1013 = v1009;
-if (v1013) {
-let v1014 = rt_sub(v1004, 1n);
-let v1015 = rt_byteAt(p_dir, v1014);
-v1013 = (v1015!=58n); }
-if (v1013) {
-let v1017 = rt_cut(p_dir, 0n, v1004);
-let v1018 = v1017;
-let v1019 = rt_hostKind(v1018);
-if (rt_eq(v1019, "")) {
-module_fn_65(v1018);
+let v1309 = rt_bytes(p_dir);
+if (!((v1308<v1309))) break;
+let v1311 = rt_byteAt(p_dir, v1308);
+let v1312 = v1311;
+let v1313 = (v1308>0n);
+if (v1313) {
+let v1314 = (v1312==47n);
+if (!v1314) {
+let v1315 = (v1312==92n);
+if (v1315) {
+let v1316 = rt_machineTarget();
+v1315 = rt_eq(v1316, "--windows-x64"); }
+v1314 = v1315; }
+v1313 = v1314; }
+let v1317 = v1313;
+if (v1317) {
+let v1318 = rt_sub(v1308, 1n);
+let v1319 = rt_byteAt(p_dir, v1318);
+v1317 = (v1319!=58n); }
+if (v1317) {
+let v1321 = rt_cut(p_dir, 0n, v1308);
+let v1322 = v1321;
+let v1323 = rt_hostKind(v1322);
+if (rt_eq(v1323, "")) {
+module_fn_71(v1322);
 }
 }
-let v1021 = rt_add(v1004, 1n);
-v1004 = v1021;
+let v1325 = rt_add(v1308, 1n);
+v1308 = v1325;
 }
-module_fn_65(p_dir);
-let v1022 = module_fn_61(p_dir);
-let v1023 = rt_lookup(v1022, "length");
-if (!rt_eq(v1023, "0")) {
+module_fn_71(p_dir);
+let v1326 = module_fn_67(p_dir);
+let v1327 = rt_lookup(v1326, "length");
+if (!rt_eq(v1327, "0")) {
 rt_fail("init needs an empty directory");
 }
-let v1025 = rt_hostReal(p_dir);
-let v1026 = module_fn_62(v1025);
-let v1027 = v1026;
-let v1028 = "pkg_";
-let v1029 = 0n;
+let v1329 = rt_hostReal(p_dir);
+let v1330 = module_fn_68(v1329);
+let v1331 = v1330;
+let v1332 = "pkg_";
+let v1333 = 0n;
 while (true) {
-let v1030 = rt_bytes(v1027);
-if (!((v1029<v1030))) break;
-let v1032 = rt_byteAt(v1027, v1029);
-let v1033 = v1032;
-let v1034 = g_letter(v1033);
-let v1035 = v1034;
-if (!v1035) {
-let v1036 = g_digit(v1033);
-v1035 = v1036; }
-if (v1035) {
-let v1038 = rt_add(v1029, 1n);
-let v1039 = rt_cut(v1027, v1029, v1038);
-let v1040 = rt_concat(v1028, v1039);
-v1028 = v1040;
+let v1334 = rt_bytes(v1331);
+if (!((v1333<v1334))) break;
+let v1336 = rt_byteAt(v1331, v1333);
+let v1337 = v1336;
+let v1338 = g_letter(v1337);
+let v1339 = v1338;
+if (!v1339) {
+let v1340 = g_digit(v1337);
+v1339 = v1340; }
+if (v1339) {
+let v1342 = rt_add(v1333, 1n);
+let v1343 = rt_cut(v1331, v1333, v1342);
+let v1344 = rt_concat(v1332, v1343);
+v1332 = v1344;
 }
 else {
-let v1042 = rt_concat(v1028, "_");
-v1028 = v1042;
+let v1346 = rt_concat(v1332, "_");
+v1332 = v1346;
 }
-let v1043 = rt_add(v1029, 1n);
-v1029 = v1043;
+let v1347 = rt_add(v1333, 1n);
+v1333 = v1347;
 }
-let v1044 = module_fn_60(p_dir, "tests");
-module_fn_65(v1044);
-let v1045 = module_fn_60(p_dir, "gran.json");
-let v1046 = g_cat("{\n  \"name\": \"", v1028, "\",\n  \"dependencies\": {}\n}\n");
-rt_saveText(v1045, v1046);
-let v1047 = module_fn_60(p_dir, "main.gran");
-rt_saveText(v1047, "mod math;\nfn main() { print(math::double(21)); }\n");
-let v1048 = module_fn_60(p_dir, "math.gran");
-rt_saveText(v1048, "fn double(n: Int) -> Int { return n*2; }\n");
-let v1049 = module_fn_60(p_dir, "tests/math.gran");
-rt_saveText(v1049, "mod math;\nfn main() { if math::double(21) != 42 { fail(\"double\"); } }\n");
+let v1348 = module_fn_66(p_dir, "tests");
+module_fn_71(v1348);
+let v1349 = module_fn_66(p_dir, "gran.json");
+let v1350 = g_cat("{\n  \"name\": \"", v1332, "\",\n  \"dependencies\": {}\n}\n");
+rt_saveText(v1349, v1350);
+let v1351 = module_fn_66(p_dir, "main.gran");
+rt_saveText(v1351, "mod math;\nfn main() { print(math::double(21)); }\n");
+let v1352 = module_fn_66(p_dir, "math.gran");
+rt_saveText(v1352, "fn double(n: Int) -> Int { return n*2; }\n");
+let v1353 = module_fn_66(p_dir, "tests/math.gran");
+rt_saveText(v1353, "mod math;\nfn main() { if math::double(21) != 42 { fail(\"double\"); } }\n");
 }
-function module_fn_67(p_doc, p_id, p_name) {
-let v1052 = module_fn_204(p_doc, p_id, p_name);
-let v1053 = v1052;
-let v1054 = module_fn_199(p_doc, v1053);
-if (!rt_eq(v1054, "string")) {
-let v1056 = rt_concat("expected string field ", p_name);
-rt_fail(v1056);
+function module_fn_73(p_doc, p_id, p_name) {
+let v1356 = module_fn_213(p_doc, p_id, p_name);
+let v1357 = v1356;
+let v1358 = module_fn_208(p_doc, v1357);
+if (!rt_eq(v1358, "string")) {
+let v1360 = rt_concat("expected string field ", p_name);
+rt_fail(v1360);
 }
-let v1057 = module_fn_200(p_doc, v1053);
-return v1057;
+let v1361 = module_fn_209(p_doc, v1357);
+return v1361;
 }
-function module_fn_68(p_version, p_url, p_hash) {
-let v1060 = module_fn_237(p_version, ".");
-let v1061 = v1060;
-let v1062 = module_fn_234(v1061);
-let v1063 = (v1062!=3n);
-if (!v1063) {
-let v1064 = rt_bytes(p_hash);
-v1063 = (v1064!=64n); }
-if (v1063) {
+function module_fn_74(p_version, p_url, p_hash) {
+let v1364 = module_fn_246(p_version, ".");
+let v1365 = v1364;
+let v1366 = module_fn_243(v1365);
+let v1367 = (v1366!=3n);
+if (!v1367) {
+let v1368 = rt_bytes(p_hash);
+v1367 = (v1368!=64n); }
+if (v1367) {
 return false;
 }
-let v1066 = 0n;
+let v1370 = 0n;
 while (true) {
-if (!((v1066<3n))) break;
-let v1068 = module_fn_236(v1061, v1066);
-let v1069 = v1068;
-let v1070 = rt_eq(v1069, "");
-if (!v1070) {
-let v1071 = rt_bytes(v1069);
-let v1072 = (v1071>1n);
-if (v1072) {
-let v1073 = rt_byteAt(v1069, 0n);
-v1072 = (v1073==48n); }
-v1070 = v1072; }
-if (v1070) {
+if (!((v1370<3n))) break;
+let v1372 = module_fn_245(v1365, v1370);
+let v1373 = v1372;
+let v1374 = rt_eq(v1373, "");
+if (!v1374) {
+let v1375 = rt_bytes(v1373);
+let v1376 = (v1375>1n);
+if (v1376) {
+let v1377 = rt_byteAt(v1373, 0n);
+v1376 = (v1377==48n); }
+v1374 = v1376; }
+if (v1374) {
 return false;
 }
-let v1075 = 0n;
+let v1379 = 0n;
 while (true) {
-let v1076 = rt_bytes(v1069);
-if (!((v1075<v1076))) break;
-let v1078 = rt_byteAt(v1069, v1075);
-let v1079 = g_digit(v1078);
-if ((!v1079)) {
+let v1380 = rt_bytes(v1373);
+if (!((v1379<v1380))) break;
+let v1382 = rt_byteAt(v1373, v1379);
+let v1383 = g_digit(v1382);
+if ((!v1383)) {
 return false;
 }
-let v1081 = rt_add(v1075, 1n);
-v1075 = v1081;
+let v1385 = rt_add(v1379, 1n);
+v1379 = v1385;
 }
-let v1082 = rt_add(v1066, 1n);
-v1066 = v1082;
+let v1386 = rt_add(v1370, 1n);
+v1370 = v1386;
 }
-v1066 = 0n;
+v1370 = 0n;
 while (true) {
-if (!((v1066<64n))) break;
-let v1084 = rt_byteAt(p_hash, v1066);
-let v1085 = v1084;
-let v1086 = g_digit(v1085);
-let v1087 = (!v1086);
-if (v1087) {
-let v1088 = (v1085<97n);
-if (!v1088) {
-v1088 = (v1085>102n); }
-v1087 = v1088; }
-if (v1087) {
+if (!((v1370<64n))) break;
+let v1388 = rt_byteAt(p_hash, v1370);
+let v1389 = v1388;
+let v1390 = g_digit(v1389);
+let v1391 = (!v1390);
+if (v1391) {
+let v1392 = (v1389<97n);
+if (!v1392) {
+v1392 = (v1389>102n); }
+v1391 = v1392; }
+if (v1391) {
 return false;
 }
-let v1090 = rt_add(v1066, 1n);
-v1066 = v1090;
+let v1394 = rt_add(v1370, 1n);
+v1370 = v1394;
 }
-let v1091 = module_fn_230(p_url, 0n, "https://");
-let v1092 = (!v1091);
-if (!v1092) {
-let v1093 = rt_bytes(p_url);
-v1092 = (v1093<=8n); }
-let v1094 = v1092;
-if (!v1094) {
-let v1095 = rt_byteAt(p_url, 8n);
-v1094 = (v1095==47n); }
-if (v1094) {
+let v1395 = module_fn_239(p_url, 0n, "https://");
+let v1396 = (!v1395);
+if (!v1396) {
+let v1397 = rt_bytes(p_url);
+v1396 = (v1397<=8n); }
+let v1398 = v1396;
+if (!v1398) {
+let v1399 = rt_byteAt(p_url, 8n);
+v1398 = (v1399==47n); }
+if (v1398) {
 return false;
 }
-v1066 = 8n;
+v1370 = 8n;
 while (true) {
-let v1097 = rt_bytes(p_url);
-if (!((v1066<v1097))) break;
-let v1099 = rt_byteAt(p_url, v1066);
-let v1100 = v1099;
-let v1101 = (v1100<=32n);
-if (!v1101) {
-v1101 = (v1100==127n); }
-let v1102 = v1101;
-if (!v1102) {
-v1102 = (v1100==92n); }
-let v1103 = v1102;
-if (!v1103) {
-v1103 = (v1100==34n); }
-let v1104 = v1103;
-if (!v1104) {
-v1104 = (v1100==35n); }
-let v1105 = v1104;
-if (!v1105) {
-v1105 = (v1100==63n); }
-let v1106 = v1105;
-if (!v1106) {
-v1106 = (v1100==64n); }
-if (v1106) {
+let v1401 = rt_bytes(p_url);
+if (!((v1370<v1401))) break;
+let v1403 = rt_byteAt(p_url, v1370);
+let v1404 = v1403;
+let v1405 = (v1404<=32n);
+if (!v1405) {
+v1405 = (v1404==127n); }
+let v1406 = v1405;
+if (!v1406) {
+v1406 = (v1404==92n); }
+let v1407 = v1406;
+if (!v1407) {
+v1407 = (v1404==34n); }
+let v1408 = v1407;
+if (!v1408) {
+v1408 = (v1404==35n); }
+let v1409 = v1408;
+if (!v1409) {
+v1409 = (v1404==63n); }
+let v1410 = v1409;
+if (!v1410) {
+v1410 = (v1404==64n); }
+if (v1410) {
 return false;
 }
-let v1108 = rt_add(v1066, 1n);
-v1066 = v1108;
+let v1412 = rt_add(v1370, 1n);
+v1370 = v1412;
 }
 return true;
 }
-function module_fn_69(p_g, p_name, p_identity, p_hash) {
-let v1111 = rt_lookup(p_g, "length");
-let v1112 = v1111;
-rt_put(p_g, v1112, p_name);
-let v1113 = rt_number(v1112);
-let v1114 = rt_add(v1113, 1n);
-let v1115 = rt_digits(v1114);
-rt_put(p_g, "length", v1115);
-let v1116 = g_key("id", p_name);
-rt_put(p_g, v1116, p_identity);
-let v1117 = g_key("hash", p_name);
-rt_put(p_g, v1117, p_hash);
+function module_fn_75(p_g, p_name, p_identity, p_hash) {
+let v1415 = rt_lookup(p_g, "length");
+let v1416 = v1415;
+rt_put(p_g, v1416, p_name);
+let v1417 = rt_number(v1416);
+let v1418 = rt_add(v1417, 1n);
+let v1419 = rt_digits(v1418);
+rt_put(p_g, "length", v1419);
+let v1420 = g_key("id", p_name);
+rt_put(p_g, v1420, p_identity);
+let v1421 = g_key("hash", p_name);
+rt_put(p_g, v1421, p_hash);
 }
-function module_fn_70(p_g, p_doc, p_id, p_name) {
-let v1120 = module_fn_199(p_doc, p_id);
-let v1121 = !rt_eq(v1120, "object");
-if (!v1121) {
-let v1122 = module_fn_201(p_doc, p_id);
-v1121 = (v1122!=3n); }
-if (v1121) {
-let v1124 = rt_concat("expected pinned dependency ", p_name);
-rt_fail(v1124);
+function module_fn_76(p_g, p_doc, p_id, p_name) {
+let v1424 = module_fn_208(p_doc, p_id);
+let v1425 = !rt_eq(v1424, "object");
+if (!v1425) {
+let v1426 = module_fn_210(p_doc, p_id);
+v1425 = (v1426!=3n); }
+if (v1425) {
+let v1428 = rt_concat("expected pinned dependency ", p_name);
+rt_fail(v1428);
 }
-let v1125 = module_fn_67(p_doc, p_id, "version");
-let v1126 = v1125;
-let v1127 = module_fn_67(p_doc, p_id, "url");
-let v1128 = v1127;
-let v1129 = module_fn_67(p_doc, p_id, "sha256");
-let v1130 = v1129;
-let v1131 = module_fn_68(v1126, v1128, v1130);
-if ((!v1131)) {
-let v1133 = rt_concat("expected exact version, HTTPS URL and lowercase sha256 for ", p_name);
-rt_fail(v1133);
+let v1429 = module_fn_73(p_doc, p_id, "version");
+let v1430 = v1429;
+let v1431 = module_fn_73(p_doc, p_id, "url");
+let v1432 = v1431;
+let v1433 = module_fn_73(p_doc, p_id, "sha256");
+let v1434 = v1433;
+let v1435 = module_fn_74(v1430, v1432, v1434);
+if ((!v1435)) {
+let v1437 = rt_concat("expected exact version, HTTPS URL and lowercase sha256 for ", p_name);
+rt_fail(v1437);
 }
-let v1134 = g_cat(v1128, " ", v1126);
-let v1135 = g_cat(v1134, " ", v1130);
-let v1136 = v1135;
-let v1137 = g_key("id", p_name);
-let v1138 = rt_hasKey(p_g, v1137);
-if (v1138) {
-let v1140 = g_key("id", p_name);
-let v1141 = rt_lookup(p_g, v1140);
-if (!rt_eq(v1141, v1136)) {
-let v1143 = rt_concat("conflicting package ", p_name);
-rt_fail(v1143);
+let v1438 = g_cat(v1432, " ", v1430);
+let v1439 = g_cat(v1438, " ", v1434);
+let v1440 = v1439;
+let v1441 = g_key("id", p_name);
+let v1442 = rt_hasKey(p_g, v1441);
+if (v1442) {
+let v1444 = g_key("id", p_name);
+let v1445 = rt_lookup(p_g, v1444);
+if (!rt_eq(v1445, v1440)) {
+let v1447 = rt_concat("conflicting package ", p_name);
+rt_fail(v1447);
 }
 return;
 }
-module_fn_69(p_g, p_name, v1136, v1130);
-let v1144 = g_key("url", p_name);
-rt_put(p_g, v1144, v1128);
+module_fn_75(p_g, p_name, v1440, v1434);
+let v1448 = g_key("url", p_name);
+rt_put(p_g, v1448, v1432);
 }
-function module_fn_71(p_g, p_root, p_name, p_fetch) {
-let v1147 = g_key("hash", p_name);
-let v1148 = rt_lookup(p_g, v1147);
-let v1149 = v1148;
-let v1150 = module_fn_60(p_root, ".gran");
-let v1151 = v1150;
-let v1152 = module_fn_60(v1151, "packages");
-let v1153 = v1152;
-let v1154 = p_fetch;
-if (v1154) {
-let v1155 = rt_hostKind(v1151);
-v1154 = rt_eq(v1155, ""); }
-if (v1154) {
-module_fn_65(v1151);
+function module_fn_77(p_g, p_root, p_name, p_fetch) {
+let v1451 = g_key("hash", p_name);
+let v1452 = rt_lookup(p_g, v1451);
+let v1453 = v1452;
+let v1454 = module_fn_66(p_root, ".gran");
+let v1455 = v1454;
+let v1456 = module_fn_66(v1455, "packages");
+let v1457 = v1456;
+let v1458 = p_fetch;
+if (v1458) {
+let v1459 = rt_hostKind(v1455);
+v1458 = rt_eq(v1459, ""); }
+if (v1458) {
+module_fn_71(v1455);
 }
-let v1157 = rt_hostKind(v1151);
-if (rt_eq(v1157, "")) {
-let v1159 = g_cat("missing ", p_name, ", run gran fetch");
-rt_fail(v1159);
+let v1461 = rt_hostKind(v1455);
+if (rt_eq(v1461, "")) {
+let v1463 = g_cat("missing ", p_name, ", run gran fetch");
+rt_fail(v1463);
 }
-let v1160 = rt_hostKind(v1151);
-if (!rt_eq(v1160, "dir")) {
+let v1464 = rt_hostKind(v1455);
+if (!rt_eq(v1464, "dir")) {
 rt_fail("invalid package cache directory");
 }
-let v1162 = p_fetch;
-if (v1162) {
-let v1163 = rt_hostKind(v1153);
-v1162 = rt_eq(v1163, ""); }
-if (v1162) {
-module_fn_65(v1153);
+let v1466 = p_fetch;
+if (v1466) {
+let v1467 = rt_hostKind(v1457);
+v1466 = rt_eq(v1467, ""); }
+if (v1466) {
+module_fn_71(v1457);
 }
-let v1165 = rt_hostKind(v1153);
-if (rt_eq(v1165, "")) {
-let v1167 = g_cat("missing ", p_name, ", run gran fetch");
-rt_fail(v1167);
+let v1469 = rt_hostKind(v1457);
+if (rt_eq(v1469, "")) {
+let v1471 = g_cat("missing ", p_name, ", run gran fetch");
+rt_fail(v1471);
 }
-let v1168 = rt_hostKind(v1153);
-if (!rt_eq(v1168, "dir")) {
+let v1472 = rt_hostKind(v1457);
+if (!rt_eq(v1472, "dir")) {
 rt_fail("invalid package cache directory");
 }
-let v1170 = rt_concat(v1149, ".gran");
-let v1171 = module_fn_60(v1153, v1170);
-let v1172 = v1171;
-let v1173 = rt_hostKind(v1172);
-let v1174 = v1173;
-let v1175 = "";
-if (rt_eq(v1174, "file")) {
-let v1177 = rt_hostReadSmall(v1172);
-v1175 = v1177;
+let v1474 = rt_concat(v1453, ".gran");
+let v1475 = module_fn_66(v1457, v1474);
+let v1476 = v1475;
+let v1477 = rt_hostKind(v1476);
+let v1478 = v1477;
+let v1479 = "";
+if (rt_eq(v1478, "file")) {
+let v1481 = rt_hostReadSmall(v1476);
+v1479 = v1481;
 }
 else {
-if (!rt_eq(v1174, "")) {
+if (!rt_eq(v1478, "")) {
 rt_fail("invalid package cache entry");
 }
 else {
 if ((!p_fetch)) {
-let v1180 = g_cat("missing ", p_name, ", run gran fetch");
-rt_fail(v1180);
+let v1484 = g_cat("missing ", p_name, ", run gran fetch");
+rt_fail(v1484);
 }
 else {
-let v1181 = rt_lookup(p_g, "mirror");
-if (!rt_eq(v1181, "")) {
-let v1183 = rt_lookup(p_g, "mirror");
-let v1184 = rt_concat(v1149, ".gran");
-let v1185 = module_fn_60(v1183, v1184);
-let v1186 = v1185;
-let v1187 = rt_hostKind(v1186);
-if (!rt_eq(v1187, "file")) {
-let v1189 = rt_concat("missing or invalid offline package ", p_name);
-rt_fail(v1189);
+let v1485 = rt_lookup(p_g, "mirror");
+if (!rt_eq(v1485, "")) {
+let v1487 = rt_lookup(p_g, "mirror");
+let v1488 = rt_concat(v1453, ".gran");
+let v1489 = module_fn_66(v1487, v1488);
+let v1490 = v1489;
+let v1491 = rt_hostKind(v1490);
+if (!rt_eq(v1491, "file")) {
+let v1493 = rt_concat("missing or invalid offline package ", p_name);
+rt_fail(v1493);
 }
-let v1190 = rt_hostReadSmall(v1186);
-v1175 = v1190;
+let v1494 = rt_hostReadSmall(v1490);
+v1479 = v1494;
 }
 else {
-let v1192 = g_key("url", p_name);
-let v1193 = rt_lookup(p_g, v1192);
-let v1194 = rt_hostFetch(v1193);
-let v1195 = v1194;
-let v1196 = rt_lookup(v1195, "error");
-module_fn_59(v1196);
-let v1197 = rt_lookup(v1195, "status");
-if (!rt_eq(v1197, "200")) {
-let v1199 = rt_lookup(v1195, "status");
-let v1200 = rt_concat(" HTTP ", v1199);
-let v1201 = g_cat("cannot fetch ", p_name, v1200);
-rt_fail(v1201);
+let v1496 = g_key("url", p_name);
+let v1497 = rt_lookup(p_g, v1496);
+let v1498 = rt_hostFetch(v1497);
+let v1499 = v1498;
+let v1500 = rt_lookup(v1499, "error");
+module_fn_65(v1500);
+let v1501 = rt_lookup(v1499, "status");
+if (!rt_eq(v1501, "200")) {
+let v1503 = rt_lookup(v1499, "status");
+let v1504 = rt_concat(" HTTP ", v1503);
+let v1505 = g_cat("cannot fetch ", p_name, v1504);
+rt_fail(v1505);
 }
-let v1202 = rt_lookup(v1195, "body");
-v1175 = v1202;
-}
-}
+let v1506 = rt_lookup(v1499, "body");
+v1479 = v1506;
 }
 }
-let v1203 = rt_bytes(v1175);
-let v1204 = (v1203==0n);
-if (!v1204) {
-let v1205 = rt_bytes(v1175);
-v1204 = (v1205>1048576n); }
-if (v1204) {
-let v1207 = rt_concat("empty or oversized package ", p_name);
-rt_fail(v1207);
 }
-let v1208 = rt_hostSha256(v1175);
-if (!rt_eq(v1208, v1149)) {
-let v1210 = rt_concat("checksum mismatch for ", p_name);
-rt_fail(v1210);
 }
-if (rt_eq(v1174, "")) {
-let v1212 = rt_hostReplace(v1172, v1175);
-module_fn_59(v1212);
+let v1507 = rt_bytes(v1479);
+let v1508 = (v1507==0n);
+if (!v1508) {
+let v1509 = rt_bytes(v1479);
+v1508 = (v1509>1048576n); }
+if (v1508) {
+let v1511 = rt_concat("empty or oversized package ", p_name);
+rt_fail(v1511);
+}
+let v1512 = rt_hostSha256(v1479);
+if (!rt_eq(v1512, v1453)) {
+let v1514 = rt_concat("checksum mismatch for ", p_name);
+rt_fail(v1514);
+}
+if (rt_eq(v1478, "")) {
+let v1516 = rt_hostReplace(v1476, v1479);
+module_fn_65(v1516);
 }
 if (p_fetch) {
-let v1214 = rt_concat(" ", v1149);
-let v1215 = g_cat("verified ", p_name, v1214);
-rt_printStr(v1215);
+let v1518 = rt_concat(" ", v1453);
+let v1519 = g_cat("verified ", p_name, v1518);
+rt_printStr(v1519);
 }
-let v1216 = g_key("source", p_name);
-rt_put(p_g, v1216, v1175);
-let v1217 = g_key("file", p_name);
-rt_put(p_g, v1217, v1172);
+let v1520 = g_key("source", p_name);
+rt_put(p_g, v1520, v1479);
+let v1521 = g_key("file", p_name);
+rt_put(p_g, v1521, v1476);
 }
-function module_fn_72(p_g, p_dir, p_expected, p_depth) {
+function module_fn_78(p_g, p_dir, p_expected, p_depth) {
 if ((p_depth>64n)) {
 rt_fail("dependency graph too deep");
 }
-let v1221 = rt_hostReal(p_dir);
-let v1222 = v1221;
-let v1223 = g_key("id", p_expected);
-let v1224 = rt_hasKey(p_g, v1223);
-if (v1224) {
-let v1226 = g_key("active", p_expected);
-let v1227 = rt_lookup(p_g, v1226);
-if (rt_eq(v1227, "yes")) {
-let v1229 = rt_concat("dependency cycle at ", v1222);
-rt_fail(v1229);
+let v1525 = rt_hostReal(p_dir);
+let v1526 = v1525;
+let v1527 = g_key("id", p_expected);
+let v1528 = rt_hasKey(p_g, v1527);
+if (v1528) {
+let v1530 = g_key("active", p_expected);
+let v1531 = rt_lookup(p_g, v1530);
+if (rt_eq(v1531, "yes")) {
+let v1533 = rt_concat("dependency cycle at ", v1526);
+rt_fail(v1533);
 }
-let v1230 = g_key("id", p_expected);
-let v1231 = rt_lookup(p_g, v1230);
-if (!rt_eq(v1231, v1222)) {
-let v1233 = rt_concat("conflicting package ", p_expected);
-rt_fail(v1233);
+let v1534 = g_key("id", p_expected);
+let v1535 = rt_lookup(p_g, v1534);
+if (!rt_eq(v1535, v1526)) {
+let v1537 = rt_concat("conflicting package ", p_expected);
+rt_fail(v1537);
 }
 return;
 }
-let v1234 = module_fn_60(v1222, "gran.json");
-let v1235 = v1234;
-let v1236 = rt_hostReadSmall(v1235);
-let v1237 = v1236;
-let v1238 = rt_dictionary();
-let v1239 = v1238;
-let v1240 = module_fn_212(v1237);
-let v1241 = v1240;
-if (v1241.ok) {
-v1239 = v1241.val;
+let v1538 = module_fn_66(v1526, "gran.json");
+let v1539 = v1538;
+let v1540 = rt_hostReadSmall(v1539);
+let v1541 = v1540;
+let v1542 = rt_dictionary();
+let v1543 = v1542;
+let v1544 = module_fn_221(v1541);
+let v1545 = v1544;
+if (v1545.ok) {
+v1543 = v1545.val;
 }
 else {
-let v1246 = g_cat(v1235, ": ", v1241.err);
-rt_fail(v1246);
+let v1550 = g_cat(v1539, ": ", v1545.err);
+rt_fail(v1550);
 }
-let v1247 = module_fn_67(v1239, 0n, "name");
-let v1248 = v1247;
-let v1249 = module_fn_64(v1248);
-let v1250 = (!v1249);
-if (!v1250) {
-let v1251 = !rt_eq(p_expected, "");
-if (v1251) {
-v1251 = !rt_eq(p_expected, v1248); }
-v1250 = v1251; }
-if (v1250) {
-let v1253 = rt_concat("invalid or mismatched package name in ", v1235);
-rt_fail(v1253);
+let v1551 = module_fn_73(v1543, 0n, "name");
+let v1552 = v1551;
+let v1553 = module_fn_70(v1552);
+let v1554 = (!v1553);
+if (!v1554) {
+let v1555 = !rt_eq(p_expected, "");
+if (v1555) {
+v1555 = !rt_eq(p_expected, v1552); }
+v1554 = v1555; }
+if (v1554) {
+let v1557 = rt_concat("invalid or mismatched package name in ", v1539);
+rt_fail(v1557);
 }
-let v1254 = rt_dictionary();
-let v1255 = v1254;
-rt_pushText(v1255, v1237);
+let v1558 = rt_dictionary();
+let v1559 = v1558;
+rt_pushText(v1559, v1541);
 if (!rt_eq(p_expected, "")) {
-let v1257 = module_fn_61(v1222);
-let v1258 = v1257;
-let v1259 = 0n;
+let v1561 = module_fn_67(v1526);
+let v1562 = v1561;
+let v1563 = 0n;
 while (true) {
-let v1260 = rt_lookup(v1258, "length");
-let v1261 = rt_number(v1260);
-if (!((v1259<v1261))) break;
-let v1263 = rt_digits(v1259);
-let v1264 = rt_lookup(v1258, v1263);
-let v1265 = v1264;
-let v1266 = module_fn_63(v1265);
-if (v1266) {
-let v1268 = rt_readText(v1265);
-let v1269 = v1268;
-let v1270 = module_fn_62(v1265);
-let v1271 = module_fn_213(v1270);
-let v1272 = g_cat("[", v1271, ",");
-rt_pushText(v1255, v1272);
-let v1273 = rt_bytes(v1269);
-let v1274 = rt_digits(v1273);
-let v1275 = g_cat(v1274, "]", v1269);
-rt_pushText(v1255, v1275);
-let v1276 = module_fn_62(v1265);
-if (rt_eq(v1276, "lib.gran")) {
-let v1278 = g_key("source", v1248);
-rt_put(p_g, v1278, v1269);
-let v1279 = g_key("file", v1248);
-rt_put(p_g, v1279, v1265);
+let v1564 = rt_lookup(v1562, "length");
+let v1565 = rt_number(v1564);
+if (!((v1563<v1565))) break;
+let v1567 = rt_digits(v1563);
+let v1568 = rt_lookup(v1562, v1567);
+let v1569 = v1568;
+let v1570 = module_fn_69(v1569);
+if (v1570) {
+let v1572 = rt_readText(v1569);
+let v1573 = v1572;
+let v1574 = module_fn_68(v1569);
+let v1575 = module_fn_222(v1574);
+let v1576 = g_cat("[", v1575, ",");
+rt_pushText(v1559, v1576);
+let v1577 = rt_bytes(v1573);
+let v1578 = rt_digits(v1577);
+let v1579 = g_cat(v1578, "]", v1573);
+rt_pushText(v1559, v1579);
+let v1580 = module_fn_68(v1569);
+if (rt_eq(v1580, "lib.gran")) {
+let v1582 = g_key("source", v1552);
+rt_put(p_g, v1582, v1573);
+let v1583 = g_key("file", v1552);
+rt_put(p_g, v1583, v1569);
 }
 }
-let v1280 = rt_add(v1259, 1n);
-v1259 = v1280;
+let v1584 = rt_add(v1563, 1n);
+v1563 = v1584;
 }
-let v1281 = g_key("source", v1248);
-let v1282 = rt_hasKey(p_g, v1281);
-if ((!v1282)) {
-let v1284 = rt_concat("missing lib.gran in ", v1222);
-rt_fail(v1284);
+let v1585 = g_key("source", v1552);
+let v1586 = rt_hasKey(p_g, v1585);
+if ((!v1586)) {
+let v1588 = rt_concat("missing lib.gran in ", v1526);
+rt_fail(v1588);
 }
 }
 else {
-let v1285 = module_fn_60(v1222, "main.gran");
-let v1286 = module_fn_63(v1285);
-if ((!v1286)) {
-let v1288 = rt_concat("missing main.gran in ", v1222);
-rt_fail(v1288);
+let v1589 = module_fn_66(v1526, "main.gran");
+let v1590 = module_fn_69(v1589);
+if ((!v1590)) {
+let v1592 = rt_concat("missing main.gran in ", v1526);
+rt_fail(v1592);
 }
 }
-let v1289 = rt_finish(v1255);
-let v1290 = rt_hostSha256(v1289);
-module_fn_69(p_g, v1248, v1222, v1290);
-let v1291 = g_key("active", v1248);
-rt_put(p_g, v1291, "yes");
-let v1292 = module_fn_204(v1239, 0n, "dependencies");
-let v1293 = v1292;
-if ((v1293>=0n)) {
-let v1295 = module_fn_199(v1239, v1293);
-if (!rt_eq(v1295, "object")) {
-let v1297 = rt_concat("expected dependency map in ", v1235);
-rt_fail(v1297);
+let v1593 = rt_finish(v1559);
+let v1594 = rt_hostSha256(v1593);
+module_fn_75(p_g, v1552, v1526, v1594);
+let v1595 = g_key("active", v1552);
+rt_put(p_g, v1595, "yes");
+let v1596 = module_fn_213(v1543, 0n, "dependencies");
+let v1597 = v1596;
+if ((v1597>=0n)) {
+let v1599 = module_fn_208(v1543, v1597);
+if (!rt_eq(v1599, "object")) {
+let v1601 = rt_concat("expected dependency map in ", v1539);
+rt_fail(v1601);
 }
-let v1298 = module_fn_201(v1239, v1293);
-let v1299 = module_fn_214(v1239, v1293, 0n, v1298);
-let v1300 = v1299;
-let v1301 = 0n;
+let v1602 = module_fn_210(v1543, v1597);
+let v1603 = module_fn_223(v1543, v1597, 0n, v1602);
+let v1604 = v1603;
+let v1605 = 0n;
 while (true) {
-let v1302 = rt_len(v1300);
-if (!((v1301<v1302))) break;
-let v1304 = rt_index(v1300, v1301);
-let v1305 = module_fn_203(v1239, v1293, v1304);
-let v1306 = v1305;
-let v1307 = module_fn_64(v1306);
-let v1308 = (!v1307);
-if (!v1308) {
-v1308 = rt_eq(v1306, "main"); }
-if (v1308) {
-let v1310 = rt_concat("invalid library name ", v1306);
-rt_fail(v1310);
+let v1606 = rt_len(v1604);
+if (!((v1605<v1606))) break;
+let v1608 = rt_index(v1604, v1605);
+let v1609 = module_fn_212(v1543, v1597, v1608);
+let v1610 = v1609;
+let v1611 = module_fn_70(v1610);
+let v1612 = (!v1611);
+if (!v1612) {
+v1612 = rt_eq(v1610, "main"); }
+if (v1612) {
+let v1614 = rt_concat("invalid library name ", v1610);
+rt_fail(v1614);
 }
-let v1311 = rt_index(v1300, v1301);
-let v1312 = module_fn_202(v1239, v1293, v1311);
-let v1313 = v1312;
-let v1314 = module_fn_199(v1239, v1313);
-if (rt_eq(v1314, "string")) {
-let v1316 = module_fn_200(v1239, v1313);
-let v1317 = v1316;
-let v1318 = rt_eq(v1317, "");
-if (!v1318) {
-let v1319 = rt_byteAt(v1317, 0n);
-v1318 = (v1319==47n); }
-let v1320 = v1318;
-if (!v1320) {
-let v1321 = rt_byteAt(v1317, 0n);
-v1320 = (v1321==92n); }
-let v1322 = v1320;
-if (!v1322) {
-let v1323 = module_fn_231(v1317, ":");
-v1322 = (v1323>=0n); }
-if (v1322) {
-let v1325 = rt_concat("expected relative directory for ", v1306);
-rt_fail(v1325);
+let v1615 = rt_index(v1604, v1605);
+let v1616 = module_fn_211(v1543, v1597, v1615);
+let v1617 = v1616;
+let v1618 = module_fn_208(v1543, v1617);
+if (rt_eq(v1618, "string")) {
+let v1620 = module_fn_209(v1543, v1617);
+let v1621 = v1620;
+let v1622 = rt_eq(v1621, "");
+if (!v1622) {
+let v1623 = rt_byteAt(v1621, 0n);
+v1622 = (v1623==47n); }
+let v1624 = v1622;
+if (!v1624) {
+let v1625 = rt_byteAt(v1621, 0n);
+v1624 = (v1625==92n); }
+let v1626 = v1624;
+if (!v1626) {
+let v1627 = module_fn_240(v1621, ":");
+v1626 = (v1627>=0n); }
+if (v1626) {
+let v1629 = rt_concat("expected relative directory for ", v1610);
+rt_fail(v1629);
 }
-let v1326 = module_fn_60(v1222, v1317);
-let v1327 = rt_add(p_depth, 1n);
-module_fn_72(p_g, v1326, v1306, v1327);
+let v1630 = module_fn_66(v1526, v1621);
+let v1631 = rt_add(p_depth, 1n);
+module_fn_78(p_g, v1630, v1610, v1631);
 }
 else {
-module_fn_70(p_g, v1239, v1313, v1306);
+module_fn_76(p_g, v1543, v1617, v1610);
 }
-let v1329 = rt_add(v1301, 1n);
-v1301 = v1329;
+let v1633 = rt_add(v1605, 1n);
+v1605 = v1633;
 }
 }
-let v1330 = g_key("active", v1248);
-rt_put(p_g, v1330, "no");
+let v1634 = g_key("active", v1552);
+rt_put(p_g, v1634, "no");
 }
-function module_fn_73(p_root, p_command) {
-let v1333 = module_fn_74(p_root, p_command, "");
-return v1333;
+function module_fn_79(p_root, p_command) {
+let v1637 = module_fn_80(p_root, p_command, "");
+return v1637;
 }
-function module_fn_74(p_root, p_command, p_mirror) {
-let v1336 = rt_dictionary();
-let v1337 = v1336;
-rt_put(v1337, "mirror", p_mirror);
-rt_put(v1337, "length", "0");
-module_fn_72(v1337, p_root, "", 0n);
-let v1338 = rt_dictionary();
-let v1339 = v1338;
-rt_pushText(v1339, "{\n  \"format\": 1,\n  \"packages\": {\n");
-let v1340 = 0n;
+function module_fn_80(p_root, p_command, p_mirror) {
+let v1640 = rt_dictionary();
+let v1641 = v1640;
+rt_put(v1641, "mirror", p_mirror);
+rt_put(v1641, "length", "0");
+module_fn_78(v1641, p_root, "", 0n);
+let v1642 = rt_dictionary();
+let v1643 = v1642;
+rt_pushText(v1643, "{\n  \"format\": 1,\n  \"packages\": {\n");
+let v1644 = 0n;
 while (true) {
-let v1341 = rt_lookup(v1337, "length");
-let v1342 = rt_number(v1341);
-if (!((v1340<v1342))) break;
-let v1344 = rt_digits(v1340);
-let v1345 = rt_lookup(v1337, v1344);
-let v1346 = v1345;
-if ((v1340>0n)) {
-rt_pushText(v1339, ",\n");
-let v1348 = rt_concat(v1346, ".gran");
-let v1349 = module_fn_60(p_root, v1348);
-let v1350 = rt_hostKind(v1349);
-if (!rt_eq(v1350, "")) {
-let v1352 = rt_concat("module conflicts with package ", v1346);
-rt_fail(v1352);
+let v1645 = rt_lookup(v1641, "length");
+let v1646 = rt_number(v1645);
+if (!((v1644<v1646))) break;
+let v1648 = rt_digits(v1644);
+let v1649 = rt_lookup(v1641, v1648);
+let v1650 = v1649;
+if ((v1644>0n)) {
+rt_pushText(v1643, ",\n");
+let v1652 = rt_concat(v1650, ".gran");
+let v1653 = module_fn_66(p_root, v1652);
+let v1654 = rt_hostKind(v1653);
+if (!rt_eq(v1654, "")) {
+let v1656 = rt_concat("module conflicts with package ", v1650);
+rt_fail(v1656);
 }
 }
-let v1353 = g_key("url", v1346);
-let v1354 = rt_hasKey(v1337, v1353);
-if (v1354) {
-module_fn_71(v1337, p_root, v1346, rt_eq(p_command, "fetch"));
+let v1657 = g_key("url", v1650);
+let v1658 = rt_hasKey(v1641, v1657);
+if (v1658) {
+module_fn_77(v1641, p_root, v1650, rt_eq(p_command, "fetch"));
 }
-let v1356 = g_cat("    \"", v1346, "\": \"");
-rt_pushText(v1339, v1356);
-let v1357 = g_key("hash", v1346);
-let v1358 = rt_lookup(v1337, v1357);
-let v1359 = rt_concat(v1358, "\"");
-rt_pushText(v1339, v1359);
-let v1360 = rt_add(v1340, 1n);
-v1340 = v1360;
+let v1660 = g_cat("    \"", v1650, "\": \"");
+rt_pushText(v1643, v1660);
+let v1661 = g_key("hash", v1650);
+let v1662 = rt_lookup(v1641, v1661);
+let v1663 = rt_concat(v1662, "\"");
+rt_pushText(v1643, v1663);
+let v1664 = rt_add(v1644, 1n);
+v1644 = v1664;
 }
-rt_pushText(v1339, "\n  }\n}\n");
-let v1361 = rt_finish(v1339);
-let v1362 = v1361;
-let v1363 = module_fn_60(p_root, "gran.lock");
-let v1364 = v1363;
-let v1365 = rt_eq(p_command, "lock");
-if (!v1365) {
-v1365 = rt_eq(p_command, "init"); }
-if (v1365) {
-let v1367 = rt_hostKind(v1364);
-let v1368 = !rt_eq(v1367, "");
-if (v1368) {
-let v1369 = rt_hostKind(v1364);
-v1368 = !rt_eq(v1369, "file"); }
-if (v1368) {
+rt_pushText(v1643, "\n  }\n}\n");
+let v1665 = rt_finish(v1643);
+let v1666 = v1665;
+let v1667 = module_fn_66(p_root, "gran.lock");
+let v1668 = v1667;
+let v1669 = rt_eq(p_command, "lock");
+if (!v1669) {
+v1669 = rt_eq(p_command, "init"); }
+if (v1669) {
+let v1671 = rt_hostKind(v1668);
+let v1672 = !rt_eq(v1671, "");
+if (v1672) {
+let v1673 = rt_hostKind(v1668);
+v1672 = !rt_eq(v1673, "file"); }
+if (v1672) {
 rt_fail("invalid gran.lock");
 }
-let v1371 = rt_hostReplace(v1364, v1362);
-module_fn_59(v1371);
+let v1675 = rt_hostReplace(v1668, v1666);
+module_fn_65(v1675);
 }
 else {
-let v1372 = !rt_eq(p_command, "fetch");
-if (v1372) {
-let v1373 = rt_hostKind(v1364);
-let v1374 = !rt_eq(v1373, "file");
-if (!v1374) {
-let v1375 = rt_hostReadSmall(v1364);
-v1374 = !rt_eq(v1375, v1362); }
-v1372 = v1374; }
-if (v1372) {
+let v1676 = !rt_eq(p_command, "fetch");
+if (v1676) {
+let v1677 = rt_hostKind(v1668);
+let v1678 = !rt_eq(v1677, "file");
+if (!v1678) {
+let v1679 = rt_hostReadSmall(v1668);
+v1678 = !rt_eq(v1679, v1666); }
+v1676 = v1678; }
+if (v1676) {
 rt_fail("missing or stale gran.lock, inspect dependencies and run gran lock");
 }
 }
-return v1337;
+return v1641;
 }
-function module_fn_75(p_t, p_graph) {
-let v1379 = rt_dictionary();
-let v1380 = v1379;
-let v1381 = 1n;
+function module_fn_81(p_t, p_graph) {
+let v1683 = rt_dictionary();
+let v1684 = v1683;
+let v1685 = 1n;
 while (true) {
-let v1382 = rt_lookup(p_graph, "length");
-let v1383 = rt_number(v1382);
-if (!((v1381<v1383))) break;
-let v1385 = rt_digits(v1381);
-let v1386 = rt_lookup(p_graph, v1385);
-let v1387 = v1386;
-let v1388 = g_key("dependency", v1387);
-let v1389 = g_key("source", v1387);
-let v1390 = rt_lookup(p_graph, v1389);
-rt_put(p_t, v1388, v1390);
-let v1391 = g_key("dependencyFile", v1387);
-let v1392 = g_key("file", v1387);
-let v1393 = rt_lookup(p_graph, v1392);
-rt_put(p_t, v1391, v1393);
-let v1394 = g_cat("\nmod ", v1387, ";\n");
-rt_pushText(v1380, v1394);
-let v1395 = rt_add(v1381, 1n);
-v1381 = v1395;
+let v1686 = rt_lookup(p_graph, "length");
+let v1687 = rt_number(v1686);
+if (!((v1685<v1687))) break;
+let v1689 = rt_digits(v1685);
+let v1690 = rt_lookup(p_graph, v1689);
+let v1691 = v1690;
+let v1692 = g_key("dependency", v1691);
+let v1693 = g_key("source", v1691);
+let v1694 = rt_lookup(p_graph, v1693);
+rt_put(p_t, v1692, v1694);
+let v1695 = g_key("dependencyFile", v1691);
+let v1696 = g_key("file", v1691);
+let v1697 = rt_lookup(p_graph, v1696);
+rt_put(p_t, v1695, v1697);
+let v1698 = g_cat("\nmod ", v1691, ";\n");
+rt_pushText(v1684, v1698);
+let v1699 = rt_add(v1685, 1n);
+v1685 = v1699;
 }
-let v1396 = rt_finish(v1380);
-return v1396;
+let v1700 = rt_finish(v1684);
+return v1700;
 }
-function module_fn_76(p_n) {
-let v1399 = module_fn_48(p_n, 4n);
-return v1399;
+function module_fn_82(p_n) {
+let v1703 = module_fn_54(p_n, 4n);
+return v1703;
 }
-function module_fn_77(p_t) {
-let v1402 = rt_lookup(p_t, "pc64");
-let v1403 = rt_number(v1402);
-return v1403;
+function module_fn_83(p_t) {
+let v1706 = rt_lookup(p_t, "pc64");
+let v1707 = rt_number(v1706);
+return v1707;
 }
-function module_fn_78(p_t, p_name, p_code) {
-let v1406 = rt_concat("gran_", p_name);
-module_fn_53(p_t, v1406);
-module_fn_51(p_t, p_code);
+function module_fn_84(p_t, p_name, p_code) {
+let v1710 = rt_concat("gran_", p_name);
+module_fn_59(p_t, v1710);
+module_fn_57(p_t, p_code);
 }
-function module_fn_79(p_t, p_name, p_count, p_code) {
-let v1409 = "";
-let v1410 = 0n;
+function module_fn_85(p_t, p_name, p_count, p_code) {
+let v1713 = "";
+let v1714 = 0n;
 while (true) {
-if (!((v1410<p_count))) break;
-let v1412 = rt_concat(v1409, "Int:");
-v1409 = v1412;
-let v1413 = rt_add(v1410, 1n);
-v1410 = v1413;
+if (!((v1714<p_count))) break;
+let v1716 = rt_concat(v1713, "Int:");
+v1713 = v1716;
+let v1717 = rt_add(v1714, 1n);
+v1714 = v1717;
 }
 if (rt_eq(p_name, "ptr")) {
-v1409 = "Str:";
+v1713 = "Str:";
 }
-g_registerFn(p_t, p_name, "Int", v1409);
-let v1415 = rt_concat("g_", p_name);
-module_fn_53(p_t, v1415);
-module_fn_51(p_t, p_code);
+g_registerFn(p_t, p_name, "Int", v1713);
+let v1719 = rt_concat("g_", p_name);
+module_fn_59(p_t, v1719);
+module_fn_57(p_t, p_code);
 }
-function module_fn_80(p_t, p_name, p_op, p_jump) {
-module_fn_78(p_t, p_name, p_op);
-let v1418 = "g_overflow";
-let v1419 = rt_byteAt(p_name, 0n);
-let v1420 = (v1419==85n);
-if (!v1420) {
-let v1421 = rt_byteAt(p_name, 0n);
-v1420 = (v1421==66n); }
-if (v1420) {
-v1418 = "g_unsignedOverflow";
+function module_fn_86(p_t, p_name, p_op, p_jump) {
+module_fn_84(p_t, p_name, p_op);
+let v1722 = "g_overflow";
+let v1723 = rt_byteAt(p_name, 0n);
+let v1724 = (v1723==85n);
+if (!v1724) {
+let v1725 = rt_byteAt(p_name, 0n);
+v1724 = (v1725==66n); }
+if (v1724) {
+v1722 = "g_unsignedOverflow";
 }
-module_fn_54(p_t, p_jump, v1418, true);
-module_fn_51(p_t, "c3");
+module_fn_60(p_t, p_jump, v1722, true);
+module_fn_57(p_t, "c3");
 }
-function module_fn_81(p_t, p_name, p_signed, p_remainder) {
-module_fn_78(p_t, p_name, "4885f6");
-module_fn_54(p_t, "0f84", "g_zeroDivisor", true);
+function module_fn_87(p_t, p_name, p_signed, p_remainder) {
+module_fn_84(p_t, p_name, "4885f6");
+module_fn_60(p_t, "0f84", "g_zeroDivisor", true);
 if (p_signed) {
-module_fn_51(p_t, "4883feff750c4889f848f7d8");
-module_fn_54(p_t, "0f80", "g_overflow", true);
-module_fn_51(p_t, "4889f8489948f7fe");
+module_fn_57(p_t, "4883feff750c4889f848f7d8");
+module_fn_60(p_t, "0f80", "g_overflow", true);
+module_fn_57(p_t, "4889f8489948f7fe");
 }
 else {
-module_fn_51(p_t, "4889f831d248f7f6");
+module_fn_57(p_t, "4889f831d248f7f6");
 }
 if (p_remainder) {
-module_fn_51(p_t, "4889d0");
+module_fn_57(p_t, "4889d0");
 }
-module_fn_51(p_t, "c3");
+module_fn_57(p_t, "c3");
 }
-function module_fn_82(p_t) {
-module_fn_79(p_t, "ptr", 1n, "4889f8c3");
-module_fn_79(p_t, "state", 0n, "4c89f8c3");
-module_fn_79(p_t, "load", 1n, "488b07c3");
-module_fn_79(p_t, "octet", 1n, "0fb607c3");
-module_fn_79(p_t, "store", 2n, "488937c3");
-module_fn_79(p_t, "storeByte", 2n, "408837c3");
-module_fn_79(p_t, "clear", 2n, "4889f131c0f3aac3");
-module_fn_79(p_t, "copy", 3n, "4889d1f3a4c3");
-module_fn_79(p_t, "unsignedDiv", 2n, "4889f831d248f7f6c3");
-module_fn_79(p_t, "unsignedMod", 2n, "4889f831d248f7f64889d0c3");
-module_fn_79(p_t, "xorByte", 2n, "4889f84831f0c3");
-module_fn_79(p_t, "hashStep", 2n, "6bc72101f0c3");
-let v1430 = "66480f6ec766480f6ece";
-let v1431 = "66480f7ec0c3";
-module_fn_79(p_t, "flip", 1n, "4889f8480fbaf83fc3");
-let v1432 = g_cat("66480f6ec7", "f20f5ac0f30f5ac0", v1431);
-module_fn_79(p_t, "narrow", 1n, v1432);
-let v1433 = g_cat(v1430, "f20f58c1", v1431);
-module_fn_79(p_t, "fpPlus", 2n, v1433);
-let v1434 = g_cat(v1430, "f20f5cc1", v1431);
-module_fn_79(p_t, "fpMinus", 2n, v1434);
-let v1435 = g_cat(v1430, "f20f59c1", v1431);
-module_fn_79(p_t, "fpTimes", 2n, v1435);
-let v1436 = g_cat(v1430, "f20f5ec1", v1431);
-module_fn_79(p_t, "fpDivide", 2n, v1436);
-let v1437 = rt_concat(v1430, "660f2ec10f94c00f9bc120c80fb6c0c3");
-module_fn_79(p_t, "fpEqual", 2n, v1437);
-let v1438 = rt_concat(v1430, "660f2ec10f97c00fb6c0c3");
-module_fn_79(p_t, "fpAbove", 2n, v1438);
-let v1439 = rt_concat("f2480f2ac7", v1431);
-module_fn_78(p_t, "asFloat", v1439);
-module_fn_78(p_t, "fneg", "4889f8480fbaf83fc3");
-module_fn_79(p_t, "step", 2n, "4889f84889f7ffe0");
-module_fn_79(p_t, "applyFn", 2n, "4889f84889f7488b7010ff6008");
-module_fn_78(p_t, "apply", "4889f84889f7488b7010ff6008");
-module_fn_78(p_t, "not", "4889f883f001c3");
-module_fn_78(p_t, "magnitude", "4889f848f7d8480f48c7c3");
-module_fn_80(p_t, "add", "4889f84801f0", "0f80");
-module_fn_80(p_t, "sub", "4889f84829f0", "0f80");
-module_fn_80(p_t, "neg", "4889f848f7d8", "0f80");
-module_fn_80(p_t, "mul", "4889f8480fafc6", "0f80");
-module_fn_80(p_t, "UInt_add", "4889f84801f0", "0f82");
-module_fn_80(p_t, "UInt_sub", "4889f84829f0", "0f82");
-module_fn_80(p_t, "UInt_mul", "4889f848f7e6", "0f82");
-module_fn_80(p_t, "Byte_add", "4889f84801f0483dff000000", "0f87");
-module_fn_80(p_t, "Byte_sub", "4889f84829f0", "0f82");
-module_fn_80(p_t, "Byte_mul", "4889f8480fafc6483dff000000", "0f87");
-module_fn_81(p_t, "div", true, false);
-module_fn_81(p_t, "rem", true, true);
-module_fn_81(p_t, "UInt_div", false, false);
-module_fn_81(p_t, "UInt_rem", false, true);
-module_fn_81(p_t, "Byte_div", false, false);
-module_fn_81(p_t, "Byte_rem", false, true);
+function module_fn_88(p_t) {
+module_fn_85(p_t, "ptr", 1n, "4889f8c3");
+module_fn_85(p_t, "state", 0n, "4c89f8c3");
+module_fn_85(p_t, "load", 1n, "488b07c3");
+module_fn_85(p_t, "asciiMask", 1n, "f30f6f07660fefc9660f64c1660fd7c0c3");
+module_fn_85(p_t, "octet", 1n, "0fb607c3");
+module_fn_85(p_t, "store", 2n, "488937c3");
+module_fn_85(p_t, "storeByte", 2n, "408837c3");
+module_fn_85(p_t, "clear", 2n, "4889f131c0f3aac3");
+module_fn_85(p_t, "copy", 3n, "4889d1f3a4c3");
+module_fn_85(p_t, "unsignedDiv", 2n, "4889f831d248f7f6c3");
+module_fn_85(p_t, "unsignedMod", 2n, "4889f831d248f7f64889d0c3");
+module_fn_85(p_t, "xorByte", 2n, "4889f84831f0c3");
+module_fn_85(p_t, "hashStep", 2n, "6bc72101f0c3");
+let v1734 = "66480f6ec766480f6ece";
+let v1735 = "66480f7ec0c3";
+module_fn_85(p_t, "flip", 1n, "4889f8480fbaf83fc3");
+let v1736 = g_cat("66480f6ec7", "f20f5ac0f30f5ac0", v1735);
+module_fn_85(p_t, "narrow", 1n, v1736);
+let v1737 = g_cat(v1734, "f20f58c1", v1735);
+module_fn_85(p_t, "fpPlus", 2n, v1737);
+let v1738 = g_cat(v1734, "f20f5cc1", v1735);
+module_fn_85(p_t, "fpMinus", 2n, v1738);
+let v1739 = g_cat(v1734, "f20f59c1", v1735);
+module_fn_85(p_t, "fpTimes", 2n, v1739);
+let v1740 = g_cat(v1734, "f20f5ec1", v1735);
+module_fn_85(p_t, "fpDivide", 2n, v1740);
+let v1741 = rt_concat(v1734, "660f2ec10f94c00f9bc120c80fb6c0c3");
+module_fn_85(p_t, "fpEqual", 2n, v1741);
+let v1742 = rt_concat(v1734, "660f2ec10f97c00fb6c0c3");
+module_fn_85(p_t, "fpAbove", 2n, v1742);
+let v1743 = rt_concat("f2480f2ac7", v1735);
+module_fn_84(p_t, "asFloat", v1743);
+module_fn_84(p_t, "fneg", "4889f8480fbaf83fc3");
+module_fn_85(p_t, "step", 2n, "4889f84889f7ffe0");
+module_fn_85(p_t, "applyFn", 2n, "4889f84889f7488b7010ff6008");
+module_fn_84(p_t, "apply", "4889f84889f7488b7010ff6008");
+module_fn_84(p_t, "not", "4889f883f001c3");
+module_fn_84(p_t, "magnitude", "4889f848f7d8480f48c7c3");
+module_fn_59(p_t, "trapOverflow");
+module_fn_60(p_t, "e8", "g_overflow", true);
+module_fn_57(p_t, "0f0b");
+module_fn_86(p_t, "add", "4889f84801f0", "0f80");
+module_fn_86(p_t, "sub", "4889f84829f0", "0f80");
+module_fn_86(p_t, "neg", "4889f848f7d8", "0f80");
+module_fn_86(p_t, "mul", "4889f8480fafc6", "0f80");
+module_fn_86(p_t, "UInt_add", "4889f84801f0", "0f82");
+module_fn_86(p_t, "UInt_sub", "4889f84829f0", "0f82");
+module_fn_86(p_t, "UInt_mul", "4889f848f7e6", "0f82");
+module_fn_86(p_t, "Byte_add", "4889f84801f0483dff000000", "0f87");
+module_fn_86(p_t, "Byte_sub", "4889f84829f0", "0f82");
+module_fn_86(p_t, "Byte_mul", "4889f8480fafc6483dff000000", "0f87");
+module_fn_87(p_t, "div", true, false);
+module_fn_87(p_t, "rem", true, true);
+module_fn_87(p_t, "UInt_div", false, false);
+module_fn_87(p_t, "UInt_rem", false, true);
+module_fn_87(p_t, "Byte_div", false, false);
+module_fn_87(p_t, "Byte_rem", false, true);
 }
-function module_fn_83(p_t, p_name, p_count, p_number) {
-let v1442 = module_fn_76(p_number);
-let v1443 = g_cat("4989cab8", v1442, "0f05c3");
-module_fn_79(p_t, p_name, p_count, v1443);
+function module_fn_89(p_t, p_name, p_count, p_number) {
+let v1746 = module_fn_82(p_number);
+let v1747 = g_cat("4989cab8", v1746, "0f05c3");
+module_fn_85(p_t, p_name, p_count, v1747);
 }
-function module_fn_84(p_t) {
-module_fn_83(p_t, "sysMap", 6n, 9n);
-module_fn_83(p_t, "sysUnmap", 2n, 11n);
-module_fn_83(p_t, "sysExit", 1n, 60n);
-module_fn_83(p_t, "sysRead", 3n, 0n);
-module_fn_83(p_t, "sysWrite", 3n, 1n);
-module_fn_83(p_t, "sysOpen", 3n, 2n);
-module_fn_83(p_t, "sysClose", 1n, 3n);
-module_fn_83(p_t, "sysReadlink", 3n, 89n);
-module_fn_83(p_t, "sysUnlink", 1n, 87n);
-module_fn_83(p_t, "sysLstat", 2n, 6n);
-module_fn_83(p_t, "sysMkdir", 2n, 83n);
-module_fn_83(p_t, "sysChdir", 1n, 80n);
-module_fn_83(p_t, "sysRename", 2n, 82n);
-module_fn_83(p_t, "sysPid", 0n, 39n);
-module_fn_83(p_t, "sysEntries", 3n, 217n);
-module_fn_83(p_t, "sysSocket", 3n, 41n);
-module_fn_83(p_t, "sysBind", 3n, 49n);
-module_fn_83(p_t, "sysAccept", 3n, 43n);
-module_fn_83(p_t, "sysAccept4", 4n, 288n);
-module_fn_83(p_t, "sysTime", 2n, 228n);
-module_fn_83(p_t, "sysSleep", 2n, 35n);
-module_fn_83(p_t, "sysAlarm", 1n, 37n);
-module_fn_83(p_t, "sysRmdir", 1n, 84n);
-module_fn_83(p_t, "sysFork", 0n, 57n);
-module_fn_83(p_t, "sysExec", 3n, 59n);
-module_fn_83(p_t, "sysWait", 4n, 61n);
-let v1446 = rt_hasKey(p_t, "remote");
-if (v1446) {
-module_fn_83(p_t, "sysPipe", 2n, 293n);
-module_fn_83(p_t, "sysDup", 2n, 33n);
-module_fn_83(p_t, "sysKill", 2n, 62n);
+function module_fn_90(p_t) {
+module_fn_89(p_t, "sysMap", 6n, 9n);
+module_fn_89(p_t, "sysAdvise", 3n, 28n);
+module_fn_89(p_t, "sysUnmap", 2n, 11n);
+module_fn_89(p_t, "sysExit", 1n, 60n);
+module_fn_89(p_t, "sysRead", 3n, 0n);
+module_fn_89(p_t, "sysWrite", 3n, 1n);
+module_fn_89(p_t, "sysOpen", 3n, 2n);
+module_fn_89(p_t, "sysClose", 1n, 3n);
+module_fn_89(p_t, "sysReadlink", 3n, 89n);
+module_fn_89(p_t, "sysUnlink", 1n, 87n);
+module_fn_89(p_t, "sysLstat", 2n, 6n);
+module_fn_89(p_t, "sysFstat", 2n, 5n);
+module_fn_89(p_t, "sysMkdir", 2n, 83n);
+module_fn_89(p_t, "sysChdir", 1n, 80n);
+module_fn_89(p_t, "sysRename", 2n, 82n);
+module_fn_89(p_t, "sysPid", 0n, 39n);
+module_fn_89(p_t, "sysEntries", 3n, 217n);
+module_fn_89(p_t, "sysSocket", 3n, 41n);
+module_fn_89(p_t, "sysBind", 3n, 49n);
+module_fn_89(p_t, "sysAccept", 3n, 43n);
+module_fn_89(p_t, "sysAccept4", 4n, 288n);
+module_fn_89(p_t, "sysTime", 2n, 228n);
+module_fn_89(p_t, "sysSleep", 2n, 35n);
+module_fn_89(p_t, "sysAlarm", 1n, 37n);
+module_fn_89(p_t, "sysRmdir", 1n, 84n);
+module_fn_89(p_t, "sysFork", 0n, 57n);
+module_fn_89(p_t, "sysExec", 3n, 59n);
+module_fn_89(p_t, "sysWait", 4n, 61n);
+let v1750 = rt_hasKey(p_t, "remote");
+if (v1750) {
+module_fn_89(p_t, "sysPipe", 2n, 293n);
+module_fn_89(p_t, "sysDup", 2n, 33n);
+module_fn_89(p_t, "sysKill", 2n, 62n);
 }
 }
-function module_fn_85(p_t, p_name, p_count) {
-let v1450 = rt_lookup(p_t, "imports");
-let v1451 = v1450;
-let v1452 = g_key("win", v1451);
-rt_put(p_t, v1452, p_name);
-let v1453 = rt_number(v1451);
-let v1454 = rt_add(v1453, 1n);
-let v1455 = rt_digits(v1454);
-rt_put(p_t, "imports", v1455);
-let v1456 = "4889442430";
-let v1457 = g_cat("4883ec484c894424204c894c242831c0", v1456, "48894424384989c94989d04889f24889f9");
-module_fn_79(p_t, p_name, p_count, v1457);
-let v1458 = rt_concat("iat", v1451);
-module_fn_54(p_t, "ff15", v1458, true);
-module_fn_51(p_t, "4883c448c3");
+function module_fn_91(p_t, p_name, p_count) {
+let v1754 = rt_lookup(p_t, "imports");
+let v1755 = v1754;
+let v1756 = g_key("win", v1755);
+rt_put(p_t, v1756, p_name);
+let v1757 = rt_number(v1755);
+let v1758 = rt_add(v1757, 1n);
+let v1759 = rt_digits(v1758);
+rt_put(p_t, "imports", v1759);
+let v1760 = "4889442430";
+let v1761 = g_cat("4883ec484c894424204c894c242831c0", v1760, "48894424384989c94989d04889f24889f9");
+module_fn_85(p_t, p_name, p_count, v1761);
+let v1762 = rt_concat("iat", v1755);
+module_fn_60(p_t, "ff15", v1762, true);
+module_fn_57(p_t, "4883c448c3");
 }
-function module_fn_86(p_t, p_name) {
-let v1461 = rt_lookup(p_t, "imports");
-let v1462 = v1461;
-let v1463 = g_key("dll", v1462);
-rt_put(p_t, v1463, p_name);
-let v1464 = rt_lookup(p_t, "libraries");
-let v1465 = rt_number(v1464);
-let v1466 = rt_add(v1465, 1n);
-let v1467 = rt_digits(v1466);
-rt_put(p_t, "libraries", v1467);
+function module_fn_92(p_t, p_name) {
+let v1765 = rt_lookup(p_t, "imports");
+let v1766 = v1765;
+let v1767 = g_key("dll", v1766);
+rt_put(p_t, v1767, p_name);
+let v1768 = rt_lookup(p_t, "libraries");
+let v1769 = rt_number(v1768);
+let v1770 = rt_add(v1769, 1n);
+let v1771 = rt_digits(v1770);
+rt_put(p_t, "libraries", v1771);
 }
-function module_fn_87(p_t) {
+function module_fn_93(p_t) {
 rt_put(p_t, "imports", "0");
 rt_put(p_t, "libraries", "0");
-module_fn_86(p_t, "KERNEL32.dll");
-module_fn_85(p_t, "VirtualAlloc", 4n);
-module_fn_85(p_t, "ExitProcess", 1n);
-module_fn_85(p_t, "ExitThread", 1n);
-module_fn_85(p_t, "CreateThread", 6n);
-module_fn_85(p_t, "GetExitCodeThread", 2n);
-module_fn_79(p_t, "threadEntry", 0n, "488d0501000000c3575641574889cf4c8b7f28");
-module_fn_54(p_t, "e8", "g_mapRange", true);
-module_fn_51(p_t, "415f5e5fc3");
-module_fn_85(p_t, "GetStdHandle", 1n);
-module_fn_85(p_t, "WriteFile", 5n);
-module_fn_85(p_t, "ReadFile", 5n);
-module_fn_85(p_t, "GetCommandLineW", 0n);
-module_fn_85(p_t, "GetModuleFileNameW", 3n);
-module_fn_85(p_t, "MultiByteToWideChar", 6n);
-module_fn_85(p_t, "WideCharToMultiByte", 6n);
-module_fn_85(p_t, "CreateFileW", 6n);
-module_fn_85(p_t, "CloseHandle", 1n);
-module_fn_85(p_t, "DeleteFileW", 1n);
-module_fn_85(p_t, "GetFileAttributesW", 1n);
-module_fn_85(p_t, "CreateDirectoryW", 2n);
-module_fn_85(p_t, "SetCurrentDirectoryW", 1n);
-module_fn_85(p_t, "GetFullPathNameW", 4n);
-module_fn_85(p_t, "MoveFileExW", 3n);
-module_fn_85(p_t, "GetCurrentProcessId", 0n);
-module_fn_85(p_t, "FindFirstFileW", 2n);
-module_fn_85(p_t, "FindNextFileW", 2n);
-module_fn_85(p_t, "FindClose", 1n);
-module_fn_85(p_t, "GetLastError", 0n);
-module_fn_85(p_t, "GetTickCount64", 0n);
-module_fn_85(p_t, "Sleep", 1n);
-module_fn_85(p_t, "GetTempPathW", 2n);
-module_fn_85(p_t, "RemoveDirectoryW", 1n);
-module_fn_85(p_t, "WaitForSingleObject", 2n);
-module_fn_85(p_t, "GetExitCodeProcess", 2n);
-module_fn_85(p_t, "TerminateProcess", 2n);
-let v1470 = rt_lookup(p_t, "imports");
-let v1471 = v1470;
-let v1472 = g_key("win", v1471);
-rt_put(p_t, v1472, "CreateProcessW");
-let v1473 = rt_number(v1471);
-let v1474 = rt_add(v1473, 1n);
-let v1475 = rt_digits(v1474);
-rt_put(p_t, "imports", v1475);
-module_fn_79(p_t, "startProcess", 3n, "4883ec58488974244048895424484889f931d24531c04531c948c744242001000000488954242848895424304889542438");
-let v1476 = rt_concat("iat", v1471);
-module_fn_54(p_t, "ff15", v1476, true);
-module_fn_51(p_t, "4883c458c3");
-let v1477 = rt_hasKey(p_t, "fetchHost");
-if (v1477) {
-module_fn_85(p_t, "VirtualFree", 3n);
-module_fn_85(p_t, "GetSystemTimeAsFileTime", 1n);
-module_fn_85(p_t, "GetEnvironmentVariableW", 3n);
-module_fn_79(p_t, "requestEntry", 0n, "488d0501000000c3575641574889cf4c8b7f28");
-module_fn_54(p_t, "e8", "g_requestWorker", true);
-module_fn_51(p_t, "415f5e5fc3");
-module_fn_86(p_t, "CRYPT32.dll");
-module_fn_85(p_t, "CertOpenSystemStoreW", 2n);
-module_fn_85(p_t, "CertEnumCertificatesInStore", 2n);
-module_fn_85(p_t, "CertFreeCertificateContext", 1n);
-module_fn_85(p_t, "CertCloseStore", 2n);
+module_fn_92(p_t, "KERNEL32.dll");
+module_fn_91(p_t, "VirtualAlloc", 4n);
+module_fn_91(p_t, "ExitProcess", 1n);
+module_fn_91(p_t, "ExitThread", 1n);
+module_fn_91(p_t, "CreateThread", 6n);
+module_fn_91(p_t, "GetExitCodeThread", 2n);
+module_fn_85(p_t, "threadEntry", 0n, "488d0501000000c3575641574889cf4c8b7f28");
+module_fn_60(p_t, "e8", "g_mapRange", true);
+module_fn_57(p_t, "415f5e5fc3");
+module_fn_91(p_t, "GetStdHandle", 1n);
+module_fn_91(p_t, "WriteFile", 5n);
+module_fn_91(p_t, "ReadFile", 5n);
+module_fn_91(p_t, "GetFileSizeEx", 2n);
+module_fn_91(p_t, "GetCommandLineW", 0n);
+module_fn_91(p_t, "GetModuleFileNameW", 3n);
+module_fn_91(p_t, "MultiByteToWideChar", 6n);
+module_fn_91(p_t, "WideCharToMultiByte", 6n);
+module_fn_91(p_t, "CreateFileW", 6n);
+module_fn_91(p_t, "CloseHandle", 1n);
+module_fn_91(p_t, "DeleteFileW", 1n);
+module_fn_91(p_t, "GetFileAttributesW", 1n);
+module_fn_91(p_t, "CreateDirectoryW", 2n);
+module_fn_91(p_t, "SetCurrentDirectoryW", 1n);
+module_fn_91(p_t, "GetFullPathNameW", 4n);
+module_fn_91(p_t, "MoveFileExW", 3n);
+module_fn_91(p_t, "GetCurrentProcessId", 0n);
+module_fn_91(p_t, "FindFirstFileW", 2n);
+module_fn_91(p_t, "FindNextFileW", 2n);
+module_fn_91(p_t, "FindClose", 1n);
+module_fn_91(p_t, "GetLastError", 0n);
+module_fn_91(p_t, "GetTickCount64", 0n);
+module_fn_91(p_t, "Sleep", 1n);
+module_fn_91(p_t, "GetTempPathW", 2n);
+module_fn_91(p_t, "RemoveDirectoryW", 1n);
+module_fn_91(p_t, "WaitForSingleObject", 2n);
+module_fn_91(p_t, "GetExitCodeProcess", 2n);
+module_fn_91(p_t, "TerminateProcess", 2n);
+let v1774 = rt_lookup(p_t, "imports");
+let v1775 = v1774;
+let v1776 = g_key("win", v1775);
+rt_put(p_t, v1776, "CreateProcessW");
+let v1777 = rt_number(v1775);
+let v1778 = rt_add(v1777, 1n);
+let v1779 = rt_digits(v1778);
+rt_put(p_t, "imports", v1779);
+module_fn_85(p_t, "startProcess", 3n, "4883ec58488974244048895424484889f931d24531c04531c948c744242001000000488954242848895424304889542438");
+let v1780 = rt_concat("iat", v1775);
+module_fn_60(p_t, "ff15", v1780, true);
+module_fn_57(p_t, "4883c458c3");
+module_fn_91(p_t, "VirtualFree", 3n);
+let v1781 = rt_hasKey(p_t, "fetchHost");
+if (v1781) {
+module_fn_91(p_t, "GetSystemTimeAsFileTime", 1n);
+module_fn_91(p_t, "GetEnvironmentVariableW", 3n);
+module_fn_85(p_t, "requestEntry", 0n, "488d0501000000c3575641574889cf4c8b7f28");
+module_fn_60(p_t, "e8", "g_requestWorker", true);
+module_fn_57(p_t, "415f5e5fc3");
+module_fn_92(p_t, "CRYPT32.dll");
+module_fn_91(p_t, "CertOpenSystemStoreW", 2n);
+module_fn_91(p_t, "CertEnumCertificatesInStore", 2n);
+module_fn_91(p_t, "CertFreeCertificateContext", 1n);
+module_fn_91(p_t, "CertCloseStore", 2n);
 }
 }
-function module_fn_88(p_s) {
-let v1481 = rt_dictionary();
-let v1482 = v1481;
-let v1483 = 0n;
+function module_fn_94(p_s) {
+let v1785 = rt_dictionary();
+let v1786 = v1785;
+let v1787 = 0n;
 while (true) {
-let v1484 = rt_bytes(p_s);
-if (!((v1483<v1484))) break;
-let v1486 = rt_byteAt(p_s, v1483);
-let v1487 = module_fn_47(v1486);
-rt_pushText(v1482, v1487);
-let v1488 = rt_add(v1483, 1n);
-v1483 = v1488;
+let v1788 = rt_bytes(p_s);
+if (!((v1787<v1788))) break;
+let v1790 = rt_byteAt(p_s, v1787);
+let v1791 = module_fn_53(v1790);
+rt_pushText(v1786, v1791);
+let v1792 = rt_add(v1787, 1n);
+v1787 = v1792;
 }
-let v1489 = rt_finish(v1482);
-return v1489;
+let v1793 = rt_finish(v1786);
+return v1793;
 }
-function module_fn_89(p_s, p_n) {
-let v1492 = rt_bytes(p_s);
-let v1493 = rt_mul(p_n, 2n);
-if ((v1492>v1493)) {
+function module_fn_95(p_s, p_n) {
+let v1796 = rt_bytes(p_s);
+let v1797 = rt_mul(p_n, 2n);
+if ((v1796>v1797)) {
 rt_fail("invalid freestanding image layout");
 }
-let v1495 = rt_bytes(p_s);
-let v1496 = rt_div(v1495, 2n);
-let v1497 = rt_sub(p_n, v1496);
-let v1498 = module_fn_48(0n, v1497);
-let v1499 = rt_concat(p_s, v1498);
-return v1499;
+let v1799 = rt_bytes(p_s);
+let v1800 = rt_div(v1799, 2n);
+let v1801 = rt_sub(p_n, v1800);
+let v1802 = module_fn_54(0n, v1801);
+let v1803 = rt_concat(p_s, v1802);
+return v1803;
 }
-function module_fn_90(p_n) {
-let v1502 = rt_add(p_n, 4095n);
-let v1503 = rt_div(v1502, 4096n);
-let v1504 = rt_mul(v1503, 4096n);
-return v1504;
+function module_fn_96(p_n) {
+let v1806 = rt_add(p_n, 4095n);
+let v1807 = rt_div(v1806, 4096n);
+let v1808 = rt_mul(v1807, 4096n);
+return v1808;
 }
-function module_fn_91(p_n) {
-let v1507 = rt_add(p_n, 511n);
-let v1508 = rt_div(v1507, 512n);
-let v1509 = rt_mul(v1508, 512n);
-return v1509;
+function module_fn_97(p_n) {
+let v1811 = rt_add(p_n, 511n);
+let v1812 = rt_div(v1811, 512n);
+let v1813 = rt_mul(v1812, 512n);
+return v1813;
 }
-function module_fn_92(p_name, p_size, p_rva, p_file, p_flags) {
-let v1512 = module_fn_88(p_name);
-let v1513 = module_fn_89(v1512, 8n);
-let v1514 = module_fn_76(p_size);
-let v1515 = module_fn_76(p_rva);
-let v1516 = g_cat(v1513, v1514, v1515);
-let v1517 = v1516;
-let v1518 = module_fn_91(p_size);
-let v1519 = module_fn_76(v1518);
-let v1520 = module_fn_76(p_file);
-let v1521 = g_cat(v1517, v1519, v1520);
-let v1522 = module_fn_89(v1521, 36n);
-let v1523 = rt_concat(v1522, p_flags);
-return v1523;
+function module_fn_98(p_name, p_size, p_rva, p_file, p_flags) {
+let v1816 = module_fn_94(p_name);
+let v1817 = module_fn_95(v1816, 8n);
+let v1818 = module_fn_82(p_size);
+let v1819 = module_fn_82(p_rva);
+let v1820 = g_cat(v1817, v1818, v1819);
+let v1821 = v1820;
+let v1822 = module_fn_97(p_size);
+let v1823 = module_fn_82(v1822);
+let v1824 = module_fn_82(p_file);
+let v1825 = g_cat(v1821, v1823, v1824);
+let v1826 = module_fn_95(v1825, 36n);
+let v1827 = rt_concat(v1826, p_flags);
+return v1827;
 }
-function module_fn_93(p_t, p_out) {
-let v1526 = module_fn_77(p_t);
-let v1527 = v1526;
-let v1528 = module_fn_90(v1527);
-let v1529 = rt_add(4096n, v1528);
-let v1530 = v1529;
-let v1531 = rt_lookup(p_t, "imports");
-let v1532 = rt_number(v1531);
-let v1533 = v1532;
-let v1534 = rt_lookup(p_t, "libraries");
-let v1535 = rt_number(v1534);
-let v1536 = v1535;
-let v1537 = rt_add(v1536, 1n);
-let v1538 = rt_mul(v1537, 20n);
-let v1539 = rt_add(v1538, 7n);
-let v1540 = rt_div(v1539, 8n);
-let v1541 = rt_mul(v1540, 8n);
-let v1542 = v1541;
-let v1543 = rt_add(v1530, v1542);
-let v1544 = v1543;
-let v1545 = rt_add(v1533, v1536);
-let v1546 = rt_mul(v1545, 8n);
-let v1547 = rt_add(v1544, v1546);
-let v1548 = v1547;
-let v1549 = rt_dictionary();
-let v1550 = v1549;
-let v1551 = rt_add(v1533, v1536);
-let v1552 = rt_mul(v1551, 8n);
-let v1553 = rt_add(v1548, v1552);
-let v1554 = v1553;
-let v1555 = rt_dictionary();
-let v1556 = v1555;
-let v1557 = rt_dictionary();
-let v1558 = v1557;
-let v1559 = 0n;
-let v1560 = 0n;
+function module_fn_99(p_t, p_out) {
+let v1830 = module_fn_83(p_t);
+let v1831 = v1830;
+let v1832 = module_fn_96(v1831);
+let v1833 = rt_add(4096n, v1832);
+let v1834 = v1833;
+let v1835 = rt_lookup(p_t, "imports");
+let v1836 = rt_number(v1835);
+let v1837 = v1836;
+let v1838 = rt_lookup(p_t, "libraries");
+let v1839 = rt_number(v1838);
+let v1840 = v1839;
+let v1841 = rt_add(v1840, 1n);
+let v1842 = rt_mul(v1841, 20n);
+let v1843 = rt_add(v1842, 7n);
+let v1844 = rt_div(v1843, 8n);
+let v1845 = rt_mul(v1844, 8n);
+let v1846 = v1845;
+let v1847 = rt_add(v1834, v1846);
+let v1848 = v1847;
+let v1849 = rt_add(v1837, v1840);
+let v1850 = rt_mul(v1849, 8n);
+let v1851 = rt_add(v1848, v1850);
+let v1852 = v1851;
+let v1853 = rt_dictionary();
+let v1854 = v1853;
+let v1855 = rt_add(v1837, v1840);
+let v1856 = rt_mul(v1855, 8n);
+let v1857 = rt_add(v1852, v1856);
+let v1858 = v1857;
+let v1859 = rt_dictionary();
+let v1860 = v1859;
+let v1861 = rt_dictionary();
+let v1862 = v1861;
+let v1863 = 0n;
+let v1864 = 0n;
 while (true) {
-if (!((v1559<v1533))) break;
-let v1562 = rt_digits(v1559);
-let v1563 = v1562;
-let v1564 = g_key("dll", v1563);
-let v1565 = rt_lookup(p_t, v1564);
-let v1566 = v1565;
-if (!rt_eq(v1566, "")) {
-if ((v1559>0n)) {
-let v1569 = module_fn_48(0n, 8n);
-rt_pushText(v1556, v1569);
-let v1570 = rt_add(v1560, 8n);
-v1560 = v1570;
+if (!((v1863<v1837))) break;
+let v1866 = rt_digits(v1863);
+let v1867 = v1866;
+let v1868 = g_key("dll", v1867);
+let v1869 = rt_lookup(p_t, v1868);
+let v1870 = v1869;
+if (!rt_eq(v1870, "")) {
+if ((v1863>0n)) {
+let v1873 = module_fn_54(0n, 8n);
+rt_pushText(v1860, v1873);
+let v1874 = rt_add(v1864, 8n);
+v1864 = v1874;
 }
-let v1571 = rt_add(v1544, v1560);
-let v1572 = module_fn_76(v1571);
-let v1573 = module_fn_89(v1572, 12n);
-let v1574 = module_fn_76(v1554);
-let v1575 = rt_add(v1548, v1560);
-let v1576 = module_fn_76(v1575);
-let v1577 = g_cat(v1573, v1574, v1576);
-rt_pushText(v1558, v1577);
-let v1578 = rt_bytes(v1566);
-let v1579 = rt_add(v1578, 2n);
-let v1580 = rt_div(v1579, 2n);
-let v1581 = rt_mul(v1580, 2n);
-let v1582 = v1581;
-let v1583 = module_fn_88(v1566);
-let v1584 = module_fn_89(v1583, v1582);
-rt_pushText(v1550, v1584);
-let v1585 = rt_add(v1554, v1582);
-v1554 = v1585;
+let v1875 = rt_add(v1848, v1864);
+let v1876 = module_fn_82(v1875);
+let v1877 = module_fn_95(v1876, 12n);
+let v1878 = module_fn_82(v1858);
+let v1879 = rt_add(v1852, v1864);
+let v1880 = module_fn_82(v1879);
+let v1881 = g_cat(v1877, v1878, v1880);
+rt_pushText(v1862, v1881);
+let v1882 = rt_bytes(v1870);
+let v1883 = rt_add(v1882, 2n);
+let v1884 = rt_div(v1883, 2n);
+let v1885 = rt_mul(v1884, 2n);
+let v1886 = v1885;
+let v1887 = module_fn_94(v1870);
+let v1888 = module_fn_95(v1887, v1886);
+rt_pushText(v1854, v1888);
+let v1889 = rt_add(v1858, v1886);
+v1858 = v1889;
 }
-let v1586 = rt_concat("iat", v1563);
-let v1587 = rt_add(v1548, v1560);
-let v1588 = rt_sub(v1587, 4096n);
-let v1589 = rt_digits(v1588);
-module_fn_52(p_t, v1586, v1589);
-let v1590 = module_fn_48(v1554, 8n);
-rt_pushText(v1556, v1590);
-let v1591 = g_key("win", v1563);
-let v1592 = rt_lookup(p_t, v1591);
-let v1593 = v1592;
-let v1594 = rt_bytes(v1593);
-let v1595 = rt_add(v1594, 4n);
-let v1596 = rt_div(v1595, 2n);
-let v1597 = rt_mul(v1596, 2n);
-let v1598 = v1597;
-let v1599 = module_fn_88(v1593);
-let v1600 = rt_concat("0000", v1599);
-let v1601 = module_fn_89(v1600, v1598);
-rt_pushText(v1550, v1601);
-let v1602 = rt_add(v1554, v1598);
-v1554 = v1602;
-let v1603 = rt_add(v1560, 8n);
-v1560 = v1603;
-let v1604 = rt_add(v1559, 1n);
-v1559 = v1604;
+let v1890 = rt_concat("iat", v1867);
+let v1891 = rt_add(v1852, v1864);
+let v1892 = rt_sub(v1891, 4096n);
+let v1893 = rt_digits(v1892);
+module_fn_58(p_t, v1890, v1893);
+let v1894 = module_fn_54(v1858, 8n);
+rt_pushText(v1860, v1894);
+let v1895 = g_key("win", v1867);
+let v1896 = rt_lookup(p_t, v1895);
+let v1897 = v1896;
+let v1898 = rt_bytes(v1897);
+let v1899 = rt_add(v1898, 4n);
+let v1900 = rt_div(v1899, 2n);
+let v1901 = rt_mul(v1900, 2n);
+let v1902 = v1901;
+let v1903 = module_fn_94(v1897);
+let v1904 = rt_concat("0000", v1903);
+let v1905 = module_fn_95(v1904, v1902);
+rt_pushText(v1854, v1905);
+let v1906 = rt_add(v1858, v1902);
+v1858 = v1906;
+let v1907 = rt_add(v1864, 8n);
+v1864 = v1907;
+let v1908 = rt_add(v1863, 1n);
+v1863 = v1908;
 }
-let v1605 = module_fn_48(0n, 8n);
-rt_pushText(v1556, v1605);
-let v1606 = rt_sub(v1554, v1530);
-let v1607 = rt_add(v1606, 3n);
-let v1608 = rt_div(v1607, 4n);
-let v1609 = rt_mul(v1608, 4n);
-let v1610 = v1609;
-let v1611 = rt_add(v1610, 12n);
-let v1612 = v1611;
-let v1613 = rt_finish(v1558);
-let v1614 = module_fn_89(v1613, v1542);
-let v1615 = v1614;
-let v1616 = rt_finish(v1556);
-let v1617 = v1616;
-let v1618 = rt_finish(v1550);
-let v1619 = rt_concat(v1617, v1618);
-let v1620 = g_cat(v1615, v1617, v1619);
-let v1621 = module_fn_89(v1620, v1610);
-let v1622 = v1621;
-let v1623 = rt_concat(v1622, "001000000c00000000000000");
-let v1624 = module_fn_91(v1612);
-let v1625 = module_fn_89(v1623, v1624);
-let v1626 = v1625;
-let v1627 = rt_dictionary();
-let v1628 = v1627;
-let v1629 = module_fn_89("4d5a", 60n);
-let v1630 = module_fn_76(128n);
-let v1631 = module_fn_89(v1630, 68n);
-let v1632 = rt_concat(v1629, v1631);
-rt_pushText(v1628, v1632);
-rt_pushText(v1628, "5045000064860200000000000000000000000000f0002200");
-let v1633 = module_fn_91(v1527);
-let v1634 = module_fn_76(v1633);
-let v1635 = module_fn_91(v1612);
-let v1636 = module_fn_76(v1635);
-let v1637 = g_cat("0b020100", v1634, v1636);
-rt_pushText(v1628, v1637);
-rt_pushText(v1628, "00000000001000000010000000000040010000000010000000020000");
-rt_pushText(v1628, "06000000000000000600000000000000");
-let v1638 = module_fn_90(v1612);
-let v1639 = rt_add(v1530, v1638);
-let v1640 = module_fn_76(v1639);
-rt_pushText(v1628, v1640);
-rt_pushText(v1628, "000200000000000003006001");
-rt_pushText(v1628, "0000000100000000000000010000000000001000000000000010000000000000");
-rt_pushText(v1628, "00000000100000000000000000000000");
-let v1641 = module_fn_76(v1530);
-let v1642 = rt_add(v1536, 1n);
-let v1643 = rt_mul(v1642, 20n);
-let v1644 = module_fn_76(v1643);
-let v1645 = rt_concat(v1641, v1644);
-rt_pushText(v1628, v1645);
-let v1646 = module_fn_48(0n, 24n);
-rt_pushText(v1628, v1646);
-let v1647 = rt_add(v1530, v1610);
-let v1648 = module_fn_76(v1647);
-let v1649 = module_fn_76(12n);
-let v1650 = rt_concat(v1648, v1649);
-rt_pushText(v1628, v1650);
-let v1651 = module_fn_48(0n, 48n);
-rt_pushText(v1628, v1651);
-let v1652 = module_fn_76(v1548);
-let v1653 = rt_add(v1533, v1536);
-let v1654 = rt_mul(v1653, 8n);
-let v1655 = module_fn_76(v1654);
-let v1656 = rt_concat(v1652, v1655);
-rt_pushText(v1628, v1656);
-let v1657 = module_fn_48(0n, 24n);
-rt_pushText(v1628, v1657);
-let v1658 = module_fn_92(".text", v1527, 4096n, 512n, "20000060");
-rt_pushText(v1628, v1658);
-let v1659 = module_fn_91(v1527);
-let v1660 = rt_add(512n, v1659);
-let v1661 = module_fn_92(".idata", v1612, v1530, v1660, "400000c0");
-rt_pushText(v1628, v1661);
-let v1662 = rt_finish(v1628);
-let v1663 = v1662;
-let v1664 = rt_bytes(v1663);
-if ((v1664!=944n)) {
+let v1909 = module_fn_54(0n, 8n);
+rt_pushText(v1860, v1909);
+let v1910 = rt_sub(v1858, v1834);
+let v1911 = rt_add(v1910, 3n);
+let v1912 = rt_div(v1911, 4n);
+let v1913 = rt_mul(v1912, 4n);
+let v1914 = v1913;
+let v1915 = rt_add(v1914, 12n);
+let v1916 = v1915;
+let v1917 = rt_finish(v1862);
+let v1918 = module_fn_95(v1917, v1846);
+let v1919 = v1918;
+let v1920 = rt_finish(v1860);
+let v1921 = v1920;
+let v1922 = rt_finish(v1854);
+let v1923 = rt_concat(v1921, v1922);
+let v1924 = g_cat(v1919, v1921, v1923);
+let v1925 = module_fn_95(v1924, v1914);
+let v1926 = v1925;
+let v1927 = rt_concat(v1926, "001000000c00000000000000");
+let v1928 = module_fn_97(v1916);
+let v1929 = module_fn_95(v1927, v1928);
+let v1930 = v1929;
+let v1931 = rt_dictionary();
+let v1932 = v1931;
+let v1933 = module_fn_95("4d5a", 60n);
+let v1934 = module_fn_82(128n);
+let v1935 = module_fn_95(v1934, 68n);
+let v1936 = rt_concat(v1933, v1935);
+rt_pushText(v1932, v1936);
+rt_pushText(v1932, "5045000064860200000000000000000000000000f0002200");
+let v1937 = module_fn_97(v1831);
+let v1938 = module_fn_82(v1937);
+let v1939 = module_fn_97(v1916);
+let v1940 = module_fn_82(v1939);
+let v1941 = g_cat("0b020100", v1938, v1940);
+rt_pushText(v1932, v1941);
+rt_pushText(v1932, "00000000001000000010000000000040010000000010000000020000");
+rt_pushText(v1932, "06000000000000000600000000000000");
+let v1942 = module_fn_96(v1916);
+let v1943 = rt_add(v1834, v1942);
+let v1944 = module_fn_82(v1943);
+rt_pushText(v1932, v1944);
+rt_pushText(v1932, "000200000000000003006001");
+rt_pushText(v1932, "0000000100000000000001000000000000001000000000000010000000000000");
+rt_pushText(v1932, "00000000100000000000000000000000");
+let v1945 = module_fn_82(v1834);
+let v1946 = rt_add(v1840, 1n);
+let v1947 = rt_mul(v1946, 20n);
+let v1948 = module_fn_82(v1947);
+let v1949 = rt_concat(v1945, v1948);
+rt_pushText(v1932, v1949);
+let v1950 = module_fn_54(0n, 24n);
+rt_pushText(v1932, v1950);
+let v1951 = rt_add(v1834, v1914);
+let v1952 = module_fn_82(v1951);
+let v1953 = module_fn_82(12n);
+let v1954 = rt_concat(v1952, v1953);
+rt_pushText(v1932, v1954);
+let v1955 = module_fn_54(0n, 48n);
+rt_pushText(v1932, v1955);
+let v1956 = module_fn_82(v1852);
+let v1957 = rt_add(v1837, v1840);
+let v1958 = rt_mul(v1957, 8n);
+let v1959 = module_fn_82(v1958);
+let v1960 = rt_concat(v1956, v1959);
+rt_pushText(v1932, v1960);
+let v1961 = module_fn_54(0n, 24n);
+rt_pushText(v1932, v1961);
+let v1962 = module_fn_98(".text", v1831, 4096n, 512n, "20000060");
+rt_pushText(v1932, v1962);
+let v1963 = module_fn_97(v1831);
+let v1964 = rt_add(512n, v1963);
+let v1965 = module_fn_98(".idata", v1916, v1834, v1964, "400000c0");
+rt_pushText(v1932, v1965);
+let v1966 = rt_finish(v1932);
+let v1967 = v1966;
+let v1968 = rt_bytes(v1967);
+if ((v1968!=944n)) {
 rt_fail("incorrect PE header size");
 }
-let v1666 = module_fn_89(v1663, 512n);
-rt_pushText(p_out, v1666);
-let v1667 = module_fn_91(v1527);
-let v1668 = rt_sub(v1667, v1527);
-let v1669 = module_fn_48(0n, v1668);
-let v1670 = rt_concat(v1669, v1626);
-return v1670;
+let v1970 = module_fn_95(v1967, 512n);
+rt_pushText(p_out, v1970);
+let v1971 = module_fn_97(v1831);
+let v1972 = rt_sub(v1971, v1831);
+let v1973 = module_fn_54(0n, v1972);
+let v1974 = rt_concat(v1973, v1930);
+return v1974;
 }
-function module_fn_94(p_t, p_out) {
-let v1673 = module_fn_77(p_t);
-let v1674 = rt_add(v1673, 176n);
-let v1675 = module_fn_48(v1674, 8n);
-let v1676 = v1675;
+function module_fn_100(p_t, p_out) {
+let v1977 = module_fn_83(p_t);
+let v1978 = rt_add(v1977, 176n);
+let v1979 = module_fn_54(v1978, 8n);
+let v1980 = v1979;
 rt_pushText(p_out, "7f454c4602010100000000000000000003003e0001000000");
 rt_pushText(p_out, "b0000000000000004000000000000000000000000000000000000000");
 rt_pushText(p_out, "4000380002000000000000000100000005000000");
-let v1677 = module_fn_48(0n, 24n);
-rt_pushText(p_out, v1677);
-let v1678 = rt_concat(v1676, v1676);
-rt_pushText(p_out, v1678);
+let v1981 = module_fn_54(0n, 24n);
+rt_pushText(p_out, v1981);
+let v1982 = rt_concat(v1980, v1980);
+rt_pushText(p_out, v1982);
 rt_pushText(p_out, "001000000000000051e5746406000000");
-let v1679 = module_fn_48(0n, 40n);
-rt_pushText(p_out, v1679);
+let v1983 = module_fn_54(0n, 40n);
+rt_pushText(p_out, v1983);
 rt_pushText(p_out, "1000000000000000");
 }
-function module_fn_95(p_t, p_name, p_args) {
-let v1682 = rt_hasKey(p_t, "imports");
-if (v1682) {
-module_fn_85(p_t, p_name, p_args);
+function module_fn_101(p_t, p_name, p_args) {
+let v1986 = rt_hasKey(p_t, "imports");
+if (v1986) {
+module_fn_91(p_t, p_name, p_args);
 return;
 }
-let v1684 = rt_lookup(p_t, "symbols");
-let v1685 = v1684;
-let v1686 = g_key("api", v1685);
-rt_put(p_t, v1686, p_name);
-let v1687 = rt_number(v1685);
-let v1688 = rt_add(v1687, 1n);
-let v1689 = rt_digits(v1688);
-rt_put(p_t, "symbols", v1689);
-module_fn_79(p_t, p_name, p_args, "31c0");
-let v1690 = rt_concat("got", v1685);
-module_fn_54(p_t, "ff25", v1690, true);
+let v1988 = rt_lookup(p_t, "symbols");
+let v1989 = v1988;
+let v1990 = g_key("api", v1989);
+rt_put(p_t, v1990, p_name);
+let v1991 = rt_number(v1989);
+let v1992 = rt_add(v1991, 1n);
+let v1993 = rt_digits(v1992);
+rt_put(p_t, "symbols", v1993);
+module_fn_85(p_t, p_name, p_args, "31c0");
+let v1994 = rt_concat("got", v1989);
+module_fn_60(p_t, "ff25", v1994, true);
 }
-function module_fn_96(p_t, p_win64) {
+function module_fn_102(p_t, p_win64) {
 if (p_win64) {
-module_fn_86(p_t, "winsqlite3.dll");
+module_fn_92(p_t, "winsqlite3.dll");
 }
 else {
 rt_put(p_t, "library", "libsqlite3.so.0");
 rt_put(p_t, "symbols", "0");
 }
-module_fn_95(p_t, "sqlite3_open", 2n);
-module_fn_95(p_t, "sqlite3_close", 1n);
-module_fn_95(p_t, "sqlite3_busy_timeout", 2n);
-module_fn_95(p_t, "sqlite3_errmsg", 1n);
-module_fn_95(p_t, "sqlite3_prepare_v2", 5n);
-module_fn_95(p_t, "sqlite3_bind_parameter_count", 1n);
-module_fn_95(p_t, "sqlite3_bind_parameter_name", 2n);
-module_fn_95(p_t, "sqlite3_bind_null", 2n);
-module_fn_95(p_t, "sqlite3_bind_text", 5n);
-module_fn_95(p_t, "sqlite3_bind_int64", 3n);
-module_fn_95(p_t, "sqlite3_step", 1n);
-module_fn_95(p_t, "sqlite3_column_count", 1n);
-module_fn_95(p_t, "sqlite3_column_name", 2n);
-module_fn_95(p_t, "sqlite3_column_type", 2n);
-module_fn_95(p_t, "sqlite3_column_bytes", 2n);
-module_fn_95(p_t, "sqlite3_column_text", 2n);
-module_fn_95(p_t, "sqlite3_finalize", 1n);
-module_fn_95(p_t, "sqlite3_total_changes", 1n);
+module_fn_101(p_t, "sqlite3_open", 2n);
+module_fn_101(p_t, "sqlite3_close", 1n);
+module_fn_101(p_t, "sqlite3_busy_timeout", 2n);
+module_fn_101(p_t, "sqlite3_errmsg", 1n);
+module_fn_101(p_t, "sqlite3_prepare_v2", 5n);
+module_fn_101(p_t, "sqlite3_bind_parameter_count", 1n);
+module_fn_101(p_t, "sqlite3_bind_parameter_name", 2n);
+module_fn_101(p_t, "sqlite3_bind_null", 2n);
+module_fn_101(p_t, "sqlite3_bind_text", 5n);
+module_fn_101(p_t, "sqlite3_bind_int64", 3n);
+module_fn_101(p_t, "sqlite3_step", 1n);
+module_fn_101(p_t, "sqlite3_column_count", 1n);
+module_fn_101(p_t, "sqlite3_column_name", 2n);
+module_fn_101(p_t, "sqlite3_column_type", 2n);
+module_fn_101(p_t, "sqlite3_column_bytes", 2n);
+module_fn_101(p_t, "sqlite3_column_text", 2n);
+module_fn_101(p_t, "sqlite3_finalize", 1n);
+module_fn_101(p_t, "sqlite3_total_changes", 1n);
 }
-function module_fn_97(p_n) {
-let v1697 = module_fn_48(p_n, 8n);
-return v1697;
+function module_fn_103(p_n) {
+let v2001 = module_fn_54(p_n, 8n);
+return v2001;
 }
-function module_fn_98(p_kind, p_flags, p_start, p_size, p_align) {
-let v1700 = module_fn_97(p_start);
-let v1701 = v1700;
-let v1702 = module_fn_97(p_size);
-let v1703 = v1702;
-let v1704 = module_fn_76(p_kind);
-let v1705 = module_fn_76(p_flags);
-let v1706 = g_cat(v1701, v1701, v1701);
-let v1707 = g_cat(v1704, v1705, v1706);
-let v1708 = module_fn_97(p_align);
-let v1709 = g_cat(v1703, v1703, v1708);
-let v1710 = rt_concat(v1707, v1709);
-return v1710;
+function module_fn_104(p_kind, p_flags, p_start, p_size, p_align) {
+let v2004 = module_fn_103(p_start);
+let v2005 = v2004;
+let v2006 = module_fn_103(p_size);
+let v2007 = v2006;
+let v2008 = module_fn_82(p_kind);
+let v2009 = module_fn_82(p_flags);
+let v2010 = g_cat(v2005, v2005, v2005);
+let v2011 = g_cat(v2008, v2009, v2010);
+let v2012 = module_fn_103(p_align);
+let v2013 = g_cat(v2007, v2007, v2012);
+let v2014 = rt_concat(v2011, v2013);
+return v2014;
 }
-function module_fn_99(p_k, p_v) {
-let v1713 = module_fn_97(p_k);
-let v1714 = module_fn_97(p_v);
-let v1715 = rt_concat(v1713, v1714);
-return v1715;
+function module_fn_105(p_k, p_v) {
+let v2017 = module_fn_103(p_k);
+let v2018 = module_fn_103(p_v);
+let v2019 = rt_concat(v2017, v2018);
+return v2019;
 }
-function module_fn_100(p_t, p_out) {
-let v1718 = rt_lookup(p_t, "symbols");
-let v1719 = rt_number(v1718);
-let v1720 = v1719;
-let v1721 = module_fn_77(p_t);
-let v1722 = rt_add(512n, v1721);
-let v1723 = v1722;
-let v1724 = module_fn_90(v1723);
-let v1725 = v1724;
-let v1726 = rt_mul(12n, 16n);
-let v1727 = v1726;
-let v1728 = rt_add(v1725, v1727);
-let v1729 = v1728;
-let v1730 = rt_mul(v1720, 8n);
-let v1731 = rt_add(v1729, v1730);
-let v1732 = v1731;
-let v1733 = rt_mul(v1720, 24n);
-let v1734 = rt_add(v1732, v1733);
-let v1735 = v1734;
-let v1736 = rt_add(v1720, 1n);
-let v1737 = rt_mul(v1736, 24n);
-let v1738 = rt_add(v1735, v1737);
-let v1739 = v1738;
-let v1740 = rt_add(v1720, 4n);
-let v1741 = rt_mul(v1740, 4n);
-let v1742 = rt_add(v1739, v1741);
-let v1743 = v1742;
-let v1744 = rt_dictionary();
-let v1745 = v1744;
-let v1746 = rt_dictionary();
-let v1747 = v1746;
-let v1748 = rt_dictionary();
-let v1749 = v1748;
-let v1750 = rt_dictionary();
-let v1751 = v1750;
-let v1752 = module_fn_76(1n);
-let v1753 = rt_add(v1720, 1n);
-let v1754 = module_fn_76(v1753);
-let v1755 = module_fn_76(1n);
-let v1756 = g_cat(v1752, v1754, v1755);
-rt_pushText(v1751, v1756);
-let v1757 = module_fn_76(0n);
-rt_pushText(v1751, v1757);
-let v1758 = module_fn_48(0n, 24n);
-rt_pushText(v1747, v1758);
-let v1759 = rt_lookup(p_t, "library");
-let v1760 = v1759;
-let v1761 = module_fn_88(v1760);
-let v1762 = g_cat("00", v1761, "00");
-rt_pushText(v1745, v1762);
-let v1763 = rt_bytes(v1760);
-let v1764 = rt_add(v1763, 2n);
-let v1765 = v1764;
-let v1766 = 0n;
+function module_fn_106(p_t, p_out) {
+let v2022 = rt_lookup(p_t, "symbols");
+let v2023 = rt_number(v2022);
+let v2024 = v2023;
+let v2025 = module_fn_83(p_t);
+let v2026 = rt_add(512n, v2025);
+let v2027 = v2026;
+let v2028 = module_fn_96(v2027);
+let v2029 = v2028;
+let v2030 = rt_mul(12n, 16n);
+let v2031 = v2030;
+let v2032 = rt_add(v2029, v2031);
+let v2033 = v2032;
+let v2034 = rt_mul(v2024, 8n);
+let v2035 = rt_add(v2033, v2034);
+let v2036 = v2035;
+let v2037 = rt_mul(v2024, 24n);
+let v2038 = rt_add(v2036, v2037);
+let v2039 = v2038;
+let v2040 = rt_add(v2024, 1n);
+let v2041 = rt_mul(v2040, 24n);
+let v2042 = rt_add(v2039, v2041);
+let v2043 = v2042;
+let v2044 = rt_add(v2024, 4n);
+let v2045 = rt_mul(v2044, 4n);
+let v2046 = rt_add(v2043, v2045);
+let v2047 = v2046;
+let v2048 = rt_dictionary();
+let v2049 = v2048;
+let v2050 = rt_dictionary();
+let v2051 = v2050;
+let v2052 = rt_dictionary();
+let v2053 = v2052;
+let v2054 = rt_dictionary();
+let v2055 = v2054;
+let v2056 = module_fn_82(1n);
+let v2057 = rt_add(v2024, 1n);
+let v2058 = module_fn_82(v2057);
+let v2059 = module_fn_82(1n);
+let v2060 = g_cat(v2056, v2058, v2059);
+rt_pushText(v2055, v2060);
+let v2061 = module_fn_82(0n);
+rt_pushText(v2055, v2061);
+let v2062 = module_fn_54(0n, 24n);
+rt_pushText(v2051, v2062);
+let v2063 = rt_lookup(p_t, "library");
+let v2064 = v2063;
+let v2065 = module_fn_94(v2064);
+let v2066 = g_cat("00", v2065, "00");
+rt_pushText(v2049, v2066);
+let v2067 = rt_bytes(v2064);
+let v2068 = rt_add(v2067, 2n);
+let v2069 = v2068;
+let v2070 = 0n;
 while (true) {
-if (!((v1766<v1720))) break;
-let v1768 = rt_digits(v1766);
-let v1769 = v1768;
-let v1770 = g_key("api", v1769);
-let v1771 = rt_lookup(p_t, v1770);
-let v1772 = v1771;
-let v1773 = rt_mul(v1766, 8n);
-let v1774 = rt_add(v1729, v1773);
-let v1775 = v1774;
-let v1776 = rt_concat("got", v1769);
-let v1777 = rt_sub(v1775, 512n);
-let v1778 = rt_digits(v1777);
-module_fn_52(p_t, v1776, v1778);
-let v1779 = module_fn_97(v1775);
-let v1780 = module_fn_76(6n);
-let v1781 = rt_add(v1766, 1n);
-let v1782 = module_fn_76(v1781);
-let v1783 = rt_concat(v1780, v1782);
-let v1784 = module_fn_97(0n);
-let v1785 = g_cat(v1779, v1783, v1784);
-rt_pushText(v1749, v1785);
-let v1786 = module_fn_76(v1765);
-let v1787 = module_fn_48(0n, 16n);
-let v1788 = g_cat(v1786, "12000000", v1787);
-rt_pushText(v1747, v1788);
-let v1789 = module_fn_88(v1772);
-let v1790 = rt_concat(v1789, "00");
-rt_pushText(v1745, v1790);
-let v1791 = rt_bytes(v1772);
-let v1792 = rt_add(v1791, 1n);
-let v1793 = rt_add(v1765, v1792);
-v1765 = v1793;
-let v1794 = rt_add(v1766, 1n);
-if ((v1794<v1720)) {
-let v1796 = rt_add(v1766, 2n);
-let v1797 = module_fn_76(v1796);
-rt_pushText(v1751, v1797);
+if (!((v2070<v2024))) break;
+let v2072 = rt_digits(v2070);
+let v2073 = v2072;
+let v2074 = g_key("api", v2073);
+let v2075 = rt_lookup(p_t, v2074);
+let v2076 = v2075;
+let v2077 = rt_mul(v2070, 8n);
+let v2078 = rt_add(v2033, v2077);
+let v2079 = v2078;
+let v2080 = rt_concat("got", v2073);
+let v2081 = rt_sub(v2079, 512n);
+let v2082 = rt_digits(v2081);
+module_fn_58(p_t, v2080, v2082);
+let v2083 = module_fn_103(v2079);
+let v2084 = module_fn_82(6n);
+let v2085 = rt_add(v2070, 1n);
+let v2086 = module_fn_82(v2085);
+let v2087 = rt_concat(v2084, v2086);
+let v2088 = module_fn_103(0n);
+let v2089 = g_cat(v2083, v2087, v2088);
+rt_pushText(v2053, v2089);
+let v2090 = module_fn_82(v2069);
+let v2091 = module_fn_54(0n, 16n);
+let v2092 = g_cat(v2090, "12000000", v2091);
+rt_pushText(v2051, v2092);
+let v2093 = module_fn_94(v2076);
+let v2094 = rt_concat(v2093, "00");
+rt_pushText(v2049, v2094);
+let v2095 = rt_bytes(v2076);
+let v2096 = rt_add(v2095, 1n);
+let v2097 = rt_add(v2069, v2096);
+v2069 = v2097;
+let v2098 = rt_add(v2070, 1n);
+if ((v2098<v2024)) {
+let v2100 = rt_add(v2070, 2n);
+let v2101 = module_fn_82(v2100);
+rt_pushText(v2055, v2101);
 }
 else {
-let v1799 = module_fn_76(0n);
-rt_pushText(v1751, v1799);
+let v2103 = module_fn_82(0n);
+rt_pushText(v2055, v2103);
 }
-let v1800 = rt_add(v1766, 1n);
-v1766 = v1800;
+let v2104 = rt_add(v2070, 1n);
+v2070 = v2104;
 }
-let v1801 = rt_add(v1743, v1765);
-let v1802 = rt_sub(v1801, v1725);
-let v1803 = v1802;
-let v1804 = rt_dictionary();
-let v1805 = v1804;
-rt_pushText(v1805, "7f454c4602010100000000000000000003003e0001000000");
-let v1806 = module_fn_99(512n, 64n);
-let v1807 = module_fn_48(0n, 12n);
-let v1808 = rt_concat(v1806, v1807);
-rt_pushText(v1805, v1808);
-rt_pushText(v1805, "400038000700000000000000");
-let v1809 = module_fn_98(6n, 4n, 64n, 392n, 8n);
-rt_pushText(v1805, v1809);
-let v1810 = module_fn_98(3n, 4n, 456n, 56n, 1n);
-rt_pushText(v1805, v1810);
-let v1811 = module_fn_98(1n, 5n, 0n, v1723, 4096n);
-rt_pushText(v1805, v1811);
-let v1812 = module_fn_98(1n, 6n, v1725, v1803, 4096n);
-rt_pushText(v1805, v1812);
-let v1813 = module_fn_98(2n, 6n, v1725, v1727, 8n);
-rt_pushText(v1805, v1813);
-let v1814 = module_fn_98(1685382481n, 6n, 0n, 0n, 16n);
-rt_pushText(v1805, v1814);
-let v1815 = module_fn_98(1685382482n, 4n, v1725, v1803, 1n);
-rt_pushText(v1805, v1815);
-let v1816 = "/lib64/ld-linux-x86-64.so.2";
-let v1817 = rt_hasKey(p_t, "clientHelper");
-let v1818 = (!v1817);
-if (v1818) {
-let v1819 = rt_machineTarget();
-v1818 = rt_eq(v1819, "--linux-x64"); }
-let v1820 = v1818;
-if (v1820) {
-let v1821 = rt_hostKind("/lib/ld-musl-x86_64.so.1");
-v1820 = !rt_eq(v1821, ""); }
-let v1822 = v1820;
-if (v1822) {
-let v1823 = rt_hostKind("/lib64/ld-linux-x86-64.so.2");
-v1822 = rt_eq(v1823, ""); }
-if (v1822) {
-v1816 = "/lib/ld-musl-x86_64.so.1";
+let v2105 = rt_add(v2047, v2069);
+let v2106 = rt_sub(v2105, v2029);
+let v2107 = v2106;
+let v2108 = rt_dictionary();
+let v2109 = v2108;
+rt_pushText(v2109, "7f454c4602010100000000000000000003003e0001000000");
+let v2110 = module_fn_105(512n, 64n);
+let v2111 = module_fn_54(0n, 12n);
+let v2112 = rt_concat(v2110, v2111);
+rt_pushText(v2109, v2112);
+rt_pushText(v2109, "400038000700000000000000");
+let v2113 = module_fn_104(6n, 4n, 64n, 392n, 8n);
+rt_pushText(v2109, v2113);
+let v2114 = module_fn_104(3n, 4n, 456n, 56n, 1n);
+rt_pushText(v2109, v2114);
+let v2115 = module_fn_104(1n, 5n, 0n, v2027, 4096n);
+rt_pushText(v2109, v2115);
+let v2116 = module_fn_104(1n, 6n, v2029, v2107, 4096n);
+rt_pushText(v2109, v2116);
+let v2117 = module_fn_104(2n, 6n, v2029, v2031, 8n);
+rt_pushText(v2109, v2117);
+let v2118 = module_fn_104(1685382481n, 6n, 0n, 0n, 16n);
+rt_pushText(v2109, v2118);
+let v2119 = module_fn_104(1685382482n, 4n, v2029, v2107, 1n);
+rt_pushText(v2109, v2119);
+let v2120 = "/lib64/ld-linux-x86-64.so.2";
+let v2121 = rt_hasKey(p_t, "clientHelper");
+let v2122 = (!v2121);
+if (v2122) {
+let v2123 = rt_machineTarget();
+v2122 = rt_eq(v2123, "--linux-x64"); }
+let v2124 = v2122;
+if (v2124) {
+let v2125 = rt_hostKind("/lib/ld-musl-x86_64.so.1");
+v2124 = !rt_eq(v2125, ""); }
+let v2126 = v2124;
+if (v2126) {
+let v2127 = rt_hostKind("/lib64/ld-linux-x86-64.so.2");
+v2126 = rt_eq(v2127, ""); }
+if (v2126) {
+v2120 = "/lib/ld-musl-x86_64.so.1";
 }
-let v1825 = module_fn_88(v1816);
-let v1826 = module_fn_89(v1825, 56n);
-rt_pushText(v1805, v1826);
-let v1827 = rt_finish(v1805);
-let v1828 = rt_bytes(v1827);
-if ((v1828!=1024n)) {
+let v2129 = module_fn_94(v2120);
+let v2130 = module_fn_95(v2129, 56n);
+rt_pushText(v2109, v2130);
+let v2131 = rt_finish(v2109);
+let v2132 = rt_bytes(v2131);
+if ((v2132!=1024n)) {
 rt_fail("incorrect ELF header size");
 }
-let v1830 = rt_finish(v1805);
-rt_pushText(p_out, v1830);
-let v1831 = rt_dictionary();
-let v1832 = v1831;
-let v1833 = rt_sub(v1725, v1723);
-let v1834 = v1833;
+let v2134 = rt_finish(v2109);
+rt_pushText(p_out, v2134);
+let v2135 = rt_dictionary();
+let v2136 = v2135;
+let v2137 = rt_sub(v2029, v2027);
+let v2138 = v2137;
 while (true) {
-if (!((v1834>=64n))) break;
-let v1836 = module_fn_48(0n, 64n);
-rt_pushText(v1832, v1836);
-let v1837 = rt_sub(v1834, 64n);
-v1834 = v1837;
+if (!((v2138>=64n))) break;
+let v2140 = module_fn_54(0n, 64n);
+rt_pushText(v2136, v2140);
+let v2141 = rt_sub(v2138, 64n);
+v2138 = v2141;
 }
-let v1838 = module_fn_48(0n, v1834);
-rt_pushText(v1832, v1838);
-let v1839 = module_fn_99(1n, 1n);
-rt_pushText(v1832, v1839);
-let v1840 = module_fn_99(4n, v1739);
-let v1841 = module_fn_99(5n, v1743);
-let v1842 = rt_concat(v1840, v1841);
-rt_pushText(v1832, v1842);
-let v1843 = module_fn_99(6n, v1735);
-let v1844 = module_fn_99(10n, v1765);
-let v1845 = module_fn_99(11n, 24n);
-let v1846 = g_cat(v1843, v1844, v1845);
-rt_pushText(v1832, v1846);
-let v1847 = module_fn_99(7n, v1732);
-let v1848 = rt_mul(v1720, 24n);
-let v1849 = module_fn_99(8n, v1848);
-let v1850 = module_fn_99(9n, 24n);
-let v1851 = g_cat(v1847, v1849, v1850);
-rt_pushText(v1832, v1851);
-let v1852 = module_fn_99(24n, 0n);
-let v1853 = module_fn_99(1879048187n, 1n);
-let v1854 = module_fn_99(0n, 0n);
-let v1855 = g_cat(v1852, v1853, v1854);
-rt_pushText(v1832, v1855);
-let v1856 = rt_mul(v1720, 8n);
-let v1857 = module_fn_48(0n, v1856);
-rt_pushText(v1832, v1857);
-let v1858 = rt_finish(v1749);
-rt_pushText(v1832, v1858);
-let v1859 = rt_finish(v1747);
-rt_pushText(v1832, v1859);
-let v1860 = rt_finish(v1751);
-rt_pushText(v1832, v1860);
-let v1861 = rt_finish(v1745);
-rt_pushText(v1832, v1861);
-let v1862 = rt_finish(v1832);
-return v1862;
+let v2142 = module_fn_54(0n, v2138);
+rt_pushText(v2136, v2142);
+let v2143 = module_fn_105(1n, 1n);
+rt_pushText(v2136, v2143);
+let v2144 = module_fn_105(4n, v2043);
+let v2145 = module_fn_105(5n, v2047);
+let v2146 = rt_concat(v2144, v2145);
+rt_pushText(v2136, v2146);
+let v2147 = module_fn_105(6n, v2039);
+let v2148 = module_fn_105(10n, v2069);
+let v2149 = module_fn_105(11n, 24n);
+let v2150 = g_cat(v2147, v2148, v2149);
+rt_pushText(v2136, v2150);
+let v2151 = module_fn_105(7n, v2036);
+let v2152 = rt_mul(v2024, 24n);
+let v2153 = module_fn_105(8n, v2152);
+let v2154 = module_fn_105(9n, 24n);
+let v2155 = g_cat(v2151, v2153, v2154);
+rt_pushText(v2136, v2155);
+let v2156 = module_fn_105(24n, 0n);
+let v2157 = module_fn_105(1879048187n, 1n);
+let v2158 = module_fn_105(0n, 0n);
+let v2159 = g_cat(v2156, v2157, v2158);
+rt_pushText(v2136, v2159);
+let v2160 = rt_mul(v2024, 8n);
+let v2161 = module_fn_54(0n, v2160);
+rt_pushText(v2136, v2161);
+let v2162 = rt_finish(v2053);
+rt_pushText(v2136, v2162);
+let v2163 = rt_finish(v2051);
+rt_pushText(v2136, v2163);
+let v2164 = rt_finish(v2055);
+rt_pushText(v2136, v2164);
+let v2165 = rt_finish(v2049);
+rt_pushText(v2136, v2165);
+let v2166 = rt_finish(v2136);
+return v2166;
 }
-function module_fn_101(p_t, p_win64) {
+function module_fn_107(p_t, p_win64) {
 if (p_win64) {
-module_fn_86(p_t, "WS2_32.dll");
-module_fn_85(p_t, "WSAStartup", 2n);
-let v1866 = rt_hasKey(p_t, "fetchHost");
-if (v1866) {
-module_fn_85(p_t, "getaddrinfo", 4n);
-module_fn_85(p_t, "freeaddrinfo", 1n);
+module_fn_92(p_t, "WS2_32.dll");
+module_fn_91(p_t, "WSAStartup", 2n);
+let v2170 = rt_hasKey(p_t, "fetchHost");
+if (v2170) {
+module_fn_91(p_t, "getaddrinfo", 4n);
+module_fn_91(p_t, "freeaddrinfo", 1n);
 }
-module_fn_85(p_t, "socket", 3n);
-module_fn_85(p_t, "setsockopt", 5n);
-module_fn_85(p_t, "bind", 3n);
-module_fn_85(p_t, "listen", 2n);
-module_fn_85(p_t, "accept", 3n);
-module_fn_85(p_t, "connect", 3n);
-module_fn_85(p_t, "getsockname", 3n);
-module_fn_85(p_t, "closesocket", 1n);
-module_fn_85(p_t, "recv", 4n);
-module_fn_85(p_t, "send", 4n);
-module_fn_85(p_t, "WSAPoll", 3n);
-module_fn_85(p_t, "ioctlsocket", 3n);
-module_fn_85(p_t, "getsockopt", 5n);
-module_fn_85(p_t, "WSAGetLastError", 0n);
-}
-else {
-module_fn_83(p_t, "sysListen", 2n, 50n);
-module_fn_83(p_t, "sysConnect", 3n, 42n);
-module_fn_83(p_t, "sysName", 3n, 51n);
-module_fn_83(p_t, "sysSend", 6n, 44n);
-module_fn_83(p_t, "sysPoll", 3n, 7n);
-module_fn_83(p_t, "sysFlags", 3n, 72n);
-module_fn_83(p_t, "sysOption", 5n, 55n);
-}
-}
-function module_fn_102(p_t, p_out, p_paths) {
-let v1871 = module_fn_237(p_paths, " ");
-let v1872 = v1871;
-let v1873 = 0n;
-while (true) {
-let v1874 = module_fn_234(v1872);
-if (!((v1873<v1874))) break;
-let v1876 = module_fn_236(v1872, v1873);
-let v1877 = v1876;
-let v1878 = g_kit(p_t, v1877);
-let v1879 = v1878;
-let v1880 = rt_dictionary();
-let v1881 = v1880;
-let v1882 = 0n;
-while (true) {
-let v1883 = rt_bytes(v1879);
-if (!((v1882<v1883))) break;
-let v1885 = rt_byteAt(v1879, v1882);
-let v1886 = rt_digits(v1885);
-let v1887 = g_key("hex", v1886);
-let v1888 = rt_lookup(p_t, v1887);
-rt_pushText(v1881, v1888);
-let v1889 = rt_add(v1882, 1n);
-v1882 = v1889;
-}
-let v1890 = module_fn_77(p_t);
-let v1891 = rt_digits(v1890);
-let v1892 = rt_concat("asset", v1891);
-let v1893 = v1892;
-module_fn_79(p_t, v1893, 0n, "");
-module_fn_54(p_t, "488d05", v1893, true);
-module_fn_51(p_t, "c3");
-module_fn_53(p_t, v1893);
-let v1894 = rt_finish(v1881);
-let v1895 = rt_concat(v1894, "00");
-module_fn_51(p_t, v1895);
-let v1896 = g_cat("if rt_eq(file,ptr(\"", v1877, "\")) { return ");
-rt_pushText(p_out, v1896);
-let v1897 = rt_concat(v1893, "(); }\n");
-rt_pushText(p_out, v1897);
-let v1898 = rt_add(v1873, 1n);
-v1873 = v1898;
-}
-}
-function module_fn_103(p_t, p_app) {
-let v1901 = rt_dictionary();
-let v1902 = v1901;
-rt_pushText(v1902, "fn bundled(file: Int) -> Int {\n");
-let v1903 = rt_hasKey(p_app, "kitResource");
-if (v1903) {
-let v1905 = "full";
-let v1906 = rt_hasKey(p_app, "standalone");
-if (v1906) {
-v1905 = "standalone";
-}
-let v1908 = g_cat("if rt_eq(file,ptr(\"gran/profile\")) { return ptr(\"", v1905, "\"); }\n");
-rt_pushText(v1902, v1908);
-let v1909 = 0n;
-while (true) {
-if (!((v1909<256n))) break;
-let v1911 = rt_digits(v1909);
-let v1912 = g_key("hex", v1911);
-let v1913 = module_fn_47(v1909);
-rt_put(p_t, v1912, v1913);
-let v1914 = rt_add(v1909, 1n);
-v1909 = v1914;
-}
-module_fn_102(p_t, v1902, "selfhost/bare/linux_async.gran selfhost/bare/windows_async.gran selfhost/bare/offline.gran");
-module_fn_102(p_t, v1902, "selfhost/bare/hashes.gran selfhost/bare/aes.gran selfhost/bare/limbs.gran selfhost/bare/curves.gran selfhost/bare/rsa.gran selfhost/bare/x509.gran selfhost/bare/tls_client.gran selfhost/bare/tls_sign.gran");
-module_fn_102(p_t, v1902, "selfhost/bare/tls.gran selfhost/bare/tls_server.gran selfhost/bare/plain.gran selfhost/std/https.gran");
-module_fn_102(p_t, v1902, "selfhost/bare/linux_fetch.gran selfhost/bare/linux_transport.gran selfhost/bare/wire_http.gran");
-module_fn_102(p_t, v1902, "selfhost/bare/database.gran selfhost/bare/connections.gran selfhost/bare/channels.gran selfhost/bare/redis.gran");
-module_fn_102(p_t, v1902, "selfhost/compiler.gran selfhost/project.gran selfhost/elf.gran selfhost/machine.gran");
-module_fn_102(p_t, v1902, "selfhost/image.gran selfhost/freestanding.gran selfhost/bare/core.gran selfhost/bare/http.gran");
-module_fn_102(p_t, v1902, "selfhost/bare/linux.gran selfhost/bare/linux_socket.gran selfhost/bare/numeric.gran selfhost/bare/streams.gran");
-module_fn_102(p_t, v1902, "selfhost/bare/tasks.gran selfhost/bare/windows.gran selfhost/bare/windows_fetch.gran selfhost/bare/windows_socket.gran");
-module_fn_102(p_t, v1902, "selfhost/std/sql.gran selfhost/std/kv.gran selfhost/std/algorithms.gran selfhost/std/async_io.gran selfhost/std/async_redis.gran selfhost/std/channel.gran selfhost/std/console.gran");
-module_fn_102(p_t, v1902, "selfhost/std/csv.gran selfhost/std/desktop.gran selfhost/std/files.gran selfhost/std/graphs.gran");
-module_fn_102(p_t, v1902, "selfhost/std/http.gran selfhost/std/http_stream.gran selfhost/std/json.gran selfhost/std/lists.gran");
-module_fn_102(p_t, v1902, "selfhost/std/network.gran selfhost/std/numbers.gran selfhost/std/parallel.gran selfhost/std/redis.gran");
-module_fn_102(p_t, v1902, "selfhost/std/server.gran selfhost/std/sqlite.gran selfhost/std/streams.gran selfhost/std/strings.gran");
-module_fn_102(p_t, v1902, "selfhost/std/structures.gran selfhost/std/ws.gran granlang/core.js granlang/browser.js");
-module_fn_102(p_t, v1902, "selfhost/values.js selfhost/wire.js");
-}
-rt_pushText(v1902, "return 0;\n}\n");
-let v1915 = rt_finish(v1902);
-return v1915;
-}
-function module_fn_104(p_t) {
-module_fn_79(p_t, "wordAnd", 2n, "4889f84821f0c3");
-module_fn_79(p_t, "wordOr", 2n, "4889f84809f0c3");
-module_fn_79(p_t, "wordAdd", 2n, "488d0437c3");
-module_fn_79(p_t, "wordSub", 2n, "4889f84829f0c3");
-module_fn_79(p_t, "wordMul", 2n, "4889f8480fafc6c3");
-module_fn_79(p_t, "shiftR", 2n, "4889f84889f148d3e8c3");
-module_fn_79(p_t, "shiftL", 2n, "4889f84889f148d3e0c3");
-module_fn_79(p_t, "ror32", 2n, "89f889f1d3c8c3");
-module_fn_79(p_t, "ror64", 2n, "4889f889f148d3c8c3");
-module_fn_79(p_t, "swap64", 1n, "4889f8480fc8c3");
-module_fn_79(p_t, "swap32", 1n, "89f80fc8c3");
-module_fn_79(p_t, "get32", 1n, "8b07c3");
-module_fn_79(p_t, "put32", 2n, "8937c3");
-}
-function module_fn_105(p_t) {
-module_fn_79(p_t, "macWord", 4n, "4889f048f7e24801c84883d2004803074883d2004889074889d0c3");
-module_fn_79(p_t, "adcWord", 4n, "480fbae1004811d64889370f92c00fb6c0c3");
-module_fn_79(p_t, "sbbWord", 4n, "480fbae1004819d64889370f92c00fb6c0c3");
-module_fn_79(p_t, "cpuFlags", 0n, "53b8010000000fa289c85bc3");
-module_fn_79(p_t, "aesAssist", 1n, "f30f6f07660f3adfc000660f70c0ff660f7ec0c3");
-module_fn_79(p_t, "aesRound", 2n, "f30f6f07f30f6f0e660f38dcc1f30f7f07c3");
-module_fn_79(p_t, "aesLast", 2n, "f30f6f07f30f6f0e660f38ddc1f30f7f07c3");
-module_fn_79(p_t, "carryless", 3n, "66480f6ec666480f6eca660f3a44c100f30f7f07c3");
-}
-function module_fn_106(p_t, p_start, p_client) {
-module_fn_105(p_t);
-let v1922 = rt_hasKey(p_t, "imports");
-if (v1922) {
-module_fn_86(p_t, "bcrypt.dll");
-module_fn_85(p_t, "BCryptGenRandom", 4n);
+module_fn_91(p_t, "socket", 3n);
+module_fn_91(p_t, "setsockopt", 5n);
+module_fn_91(p_t, "bind", 3n);
+module_fn_91(p_t, "listen", 2n);
+module_fn_91(p_t, "accept", 3n);
+module_fn_91(p_t, "connect", 3n);
+module_fn_91(p_t, "getsockname", 3n);
+module_fn_91(p_t, "closesocket", 1n);
+module_fn_91(p_t, "recv", 4n);
+module_fn_91(p_t, "send", 4n);
+module_fn_91(p_t, "WSAPoll", 3n);
+module_fn_91(p_t, "ioctlsocket", 3n);
+module_fn_91(p_t, "getsockopt", 5n);
+module_fn_91(p_t, "WSAGetLastError", 0n);
 }
 else {
-module_fn_83(p_t, "sysRandom", 3n, 318n);
+module_fn_89(p_t, "sysListen", 2n, 50n);
+module_fn_89(p_t, "sysConnect", 3n, 42n);
+module_fn_89(p_t, "sysName", 3n, 51n);
+module_fn_89(p_t, "sysSend", 6n, 44n);
+module_fn_89(p_t, "sysPoll", 3n, 7n);
+module_fn_89(p_t, "sysFlags", 3n, 72n);
+module_fn_89(p_t, "sysOption", 5n, 55n);
 }
-let v1925 = "tls aes limbs curves rsa";
-let v1926 = p_client;
-if (v1926) {
-let v1927 = rt_hasKey(p_t, "imports");
-v1926 = v1927; }
-if (v1926) {
-let v1929 = rt_concat(v1925, " x509 tls_client");
-v1925 = v1929;
-let v1930 = rt_hasKey(p_t, "withListener");
-if (v1930) {
-let v1932 = rt_concat(v1925, " tls_sign");
-v1925 = v1932;
+}
+function module_fn_108(p_t, p_out, p_paths) {
+let v2175 = module_fn_246(p_paths, " ");
+let v2176 = v2175;
+let v2177 = 0n;
+while (true) {
+let v2178 = module_fn_243(v2176);
+if (!((v2177<v2178))) break;
+let v2180 = module_fn_245(v2176, v2177);
+let v2181 = v2180;
+let v2182 = g_kit(p_t, v2181);
+let v2183 = v2182;
+let v2184 = rt_dictionary();
+let v2185 = v2184;
+let v2186 = 0n;
+while (true) {
+let v2187 = rt_bytes(v2183);
+if (!((v2186<v2187))) break;
+let v2189 = rt_byteAt(v2183, v2186);
+let v2190 = rt_digits(v2189);
+let v2191 = g_key("hex", v2190);
+let v2192 = rt_lookup(p_t, v2191);
+rt_pushText(v2185, v2192);
+let v2193 = rt_add(v2186, 1n);
+v2186 = v2193;
+}
+let v2194 = module_fn_83(p_t);
+let v2195 = rt_digits(v2194);
+let v2196 = rt_concat("asset", v2195);
+let v2197 = v2196;
+module_fn_85(p_t, v2197, 0n, "");
+module_fn_60(p_t, "488d05", v2197, true);
+module_fn_57(p_t, "c3");
+module_fn_59(p_t, v2197);
+let v2198 = rt_finish(v2185);
+let v2199 = rt_concat(v2198, "00");
+module_fn_57(p_t, v2199);
+let v2200 = g_cat("if rt_eq(file,ptr(\"", v2181, "\")) { return ");
+rt_pushText(p_out, v2200);
+let v2201 = rt_concat(v2197, "(); }\n");
+rt_pushText(p_out, v2201);
+let v2202 = rt_add(v2177, 1n);
+v2177 = v2202;
+}
+}
+function module_fn_109(p_t, p_app) {
+let v2205 = rt_dictionary();
+let v2206 = v2205;
+rt_pushText(v2206, "fn bundled(file: Int) -> Int {\n");
+let v2207 = rt_hasKey(p_app, "kitResource");
+if (v2207) {
+let v2209 = "full";
+let v2210 = rt_hasKey(p_app, "standalone");
+if (v2210) {
+v2209 = "standalone";
+}
+let v2212 = g_cat("if rt_eq(file,ptr(\"gran/profile\")) { return ptr(\"", v2209, "\"); }\n");
+rt_pushText(v2206, v2212);
+let v2213 = 0n;
+while (true) {
+if (!((v2213<256n))) break;
+let v2215 = rt_digits(v2213);
+let v2216 = g_key("hex", v2215);
+let v2217 = module_fn_53(v2213);
+rt_put(p_t, v2216, v2217);
+let v2218 = rt_add(v2213, 1n);
+v2213 = v2218;
+}
+module_fn_108(p_t, v2206, "selfhost/bare/linux_async.gran selfhost/bare/windows_async.gran selfhost/bare/offline.gran");
+module_fn_108(p_t, v2206, "selfhost/bare/hashes.gran selfhost/bare/aes.gran selfhost/bare/limbs.gran selfhost/bare/curves.gran selfhost/bare/rsa.gran selfhost/bare/x509.gran selfhost/bare/tls_client.gran selfhost/bare/tls_sign.gran");
+module_fn_108(p_t, v2206, "selfhost/bare/tls.gran selfhost/bare/tls_server.gran selfhost/bare/plain.gran selfhost/std/https.gran");
+module_fn_108(p_t, v2206, "selfhost/bare/linux_fetch.gran selfhost/bare/linux_transport.gran selfhost/bare/wire_http.gran");
+module_fn_108(p_t, v2206, "selfhost/bare/database.gran selfhost/bare/connections.gran selfhost/bare/channels.gran selfhost/bare/redis.gran");
+module_fn_108(p_t, v2206, "selfhost/compiler.gran selfhost/project.gran selfhost/elf.gran selfhost/machine.gran");
+module_fn_108(p_t, v2206, "selfhost/image.gran selfhost/freestanding.gran selfhost/bare/core.gran selfhost/bare/http.gran");
+module_fn_108(p_t, v2206, "selfhost/bare/linux.gran selfhost/bare/linux_socket.gran selfhost/bare/numeric.gran selfhost/bare/streams.gran");
+module_fn_108(p_t, v2206, "selfhost/bare/tasks.gran selfhost/bare/windows.gran selfhost/bare/windows_fetch.gran selfhost/bare/windows_socket.gran");
+module_fn_108(p_t, v2206, "selfhost/std/sql.gran selfhost/std/kv.gran selfhost/std/algorithms.gran selfhost/std/async_io.gran selfhost/std/async_redis.gran selfhost/std/channel.gran selfhost/std/console.gran");
+module_fn_108(p_t, v2206, "selfhost/std/csv.gran selfhost/std/desktop.gran selfhost/std/files.gran selfhost/std/graphs.gran");
+module_fn_108(p_t, v2206, "selfhost/std/http.gran selfhost/std/http_stream.gran selfhost/std/json.gran selfhost/std/lists.gran");
+module_fn_108(p_t, v2206, "selfhost/std/network.gran selfhost/std/numbers.gran selfhost/std/parallel.gran selfhost/std/redis.gran");
+module_fn_108(p_t, v2206, "selfhost/std/server.gran selfhost/std/sqlite.gran selfhost/std/streams.gran selfhost/std/strings.gran");
+module_fn_108(p_t, v2206, "selfhost/std/structures.gran selfhost/std/ws.gran granlang/core.js granlang/browser.js");
+module_fn_108(p_t, v2206, "selfhost/values.js selfhost/wire.js");
+}
+rt_pushText(v2206, "return 0;\n}\n");
+let v2219 = rt_finish(v2206);
+return v2219;
+}
+function module_fn_110(p_t) {
+module_fn_85(p_t, "wordAnd", 2n, "4889f84821f0c3");
+module_fn_85(p_t, "wordOr", 2n, "4889f84809f0c3");
+module_fn_85(p_t, "wordAdd", 2n, "488d0437c3");
+module_fn_85(p_t, "wordSub", 2n, "4889f84829f0c3");
+module_fn_85(p_t, "wordMul", 2n, "4889f8480fafc6c3");
+module_fn_85(p_t, "shiftR", 2n, "4889f84889f148d3e8c3");
+module_fn_85(p_t, "shiftL", 2n, "4889f84889f148d3e0c3");
+module_fn_85(p_t, "ror32", 2n, "89f889f1d3c8c3");
+module_fn_85(p_t, "ror64", 2n, "4889f889f148d3c8c3");
+module_fn_85(p_t, "swap64", 1n, "4889f8480fc8c3");
+module_fn_85(p_t, "swap32", 1n, "89f80fc8c3");
+module_fn_85(p_t, "get32", 1n, "8b07c3");
+module_fn_85(p_t, "put32", 2n, "8937c3");
+}
+function module_fn_111(p_t) {
+module_fn_85(p_t, "macWord", 4n, "4889f048f7e24801c84883d2004803074883d2004889074889d0c3");
+module_fn_85(p_t, "adcWord", 4n, "480fbae1004811d64889370f92c00fb6c0c3");
+module_fn_85(p_t, "sbbWord", 4n, "480fbae1004819d64889370f92c00fb6c0c3");
+module_fn_85(p_t, "cpuFlags", 0n, "53b8010000000fa289c85bc3");
+module_fn_85(p_t, "aesAssist", 1n, "f30f6f07660f3adfc000660f70c0ff660f7ec0c3");
+module_fn_85(p_t, "aesRound", 2n, "f30f6f07f30f6f0e660f38dcc1f30f7f07c3");
+module_fn_85(p_t, "aesLast", 2n, "f30f6f07f30f6f0e660f38ddc1f30f7f07c3");
+module_fn_85(p_t, "carryless", 3n, "66480f6ec666480f6eca660f3a44c100f30f7f07c3");
+}
+function module_fn_112(p_t, p_start, p_client) {
+module_fn_111(p_t);
+let v2226 = rt_hasKey(p_t, "imports");
+if (v2226) {
+module_fn_92(p_t, "bcrypt.dll");
+module_fn_91(p_t, "BCryptGenRandom", 4n);
+}
+else {
+module_fn_89(p_t, "sysRandom", 3n, 318n);
+}
+let v2229 = "tls aes limbs curves rsa";
+let v2230 = p_client;
+if (v2230) {
+let v2231 = rt_hasKey(p_t, "imports");
+v2230 = v2231; }
+if (v2230) {
+let v2233 = rt_concat(v2229, " x509 tls_client");
+v2229 = v2233;
+let v2234 = rt_hasKey(p_t, "withListener");
+if (v2234) {
+let v2236 = rt_concat(v2229, " tls_sign");
+v2229 = v2236;
 }
 }
 else {
@@ -3645,1058 +4209,1061 @@ if (p_client) {
 rt_put(p_t, "clientHelper", "yes");
 rt_put(p_t, "library", "libc.so.6");
 rt_put(p_t, "symbols", "0");
-module_fn_83(p_t, "sysConnect", 3n, 42n);
-module_fn_83(p_t, "sysPoll", 3n, 7n);
-module_fn_83(p_t, "sysFlags", 3n, 72n);
-module_fn_83(p_t, "sysOption", 5n, 55n);
-module_fn_95(p_t, "getaddrinfo", 4n);
-module_fn_95(p_t, "freeaddrinfo", 1n);
-let v1934 = rt_concat(v1925, " x509 tls_client");
-v1925 = v1934;
+module_fn_89(p_t, "sysConnect", 3n, 42n);
+module_fn_89(p_t, "sysPoll", 3n, 7n);
+module_fn_89(p_t, "sysFlags", 3n, 72n);
+module_fn_89(p_t, "sysOption", 5n, 55n);
+module_fn_101(p_t, "getaddrinfo", 4n);
+module_fn_101(p_t, "freeaddrinfo", 1n);
+let v2238 = rt_concat(v2229, " x509 tls_client");
+v2229 = v2238;
 }
 else {
-let v1936 = rt_concat(v1925, " tls_sign");
-v1925 = v1936;
+let v2240 = rt_concat(v2229, " tls_sign");
+v2229 = v2240;
 }
 }
-let v1937 = "fn tlsRandom() -> Int { let p=text(32); if sysRandom(p,32,0)!=32 { return 0; } return p; }";
-let v1938 = rt_hasKey(p_t, "imports");
-if (v1938) {
-v1937 = "fn tlsRandom() -> Int { let p=text(32); if BCryptGenRandom(0,p,32,2)!=0 { return 0; } return p; }";
+let v2241 = "fn tlsRandom() -> Int { let p=text(32); if sysRandom(p,32,0)!=32 { return 0; } return p; }";
+let v2242 = rt_hasKey(p_t, "imports");
+if (v2242) {
+v2241 = "fn tlsRandom() -> Int { let p=text(32); if BCryptGenRandom(0,p,32,2)!=0 { return 0; } return p; }";
 }
-g_lex(p_t, "entropy", v1937);
-let v1940 = g_scan(p_t, "entropy", "", p_start, false);
-let v1941 = v1940;
-let v1942 = module_fn_237(v1925, " ");
-let v1943 = v1942;
-let v1944 = 0n;
+g_lex(p_t, "entropy", v2241);
+let v2244 = g_scan(p_t, "entropy", "", p_start, false);
+let v2245 = v2244;
+let v2246 = module_fn_246(v2229, " ");
+let v2247 = v2246;
+let v2248 = 0n;
 while (true) {
-let v1945 = module_fn_234(v1943);
-if (!((v1944<v1945))) break;
-let v1947 = module_fn_236(v1943, v1944);
-let v1948 = g_cat("selfhost/bare/", v1947, ".gran");
-let v1949 = v1948;
-let v1950 = g_kit(p_t, v1949);
-g_lex(p_t, v1949, v1950);
-let v1951 = g_scan(p_t, v1949, "", v1941, false);
-v1941 = v1951;
-let v1952 = rt_add(v1944, 1n);
-v1944 = v1952;
+let v2249 = module_fn_243(v2247);
+if (!((v2248<v2249))) break;
+let v2251 = module_fn_245(v2247, v2248);
+let v2252 = g_cat("selfhost/bare/", v2251, ".gran");
+let v2253 = v2252;
+let v2254 = g_kit(p_t, v2253);
+g_lex(p_t, v2253, v2254);
+let v2255 = g_scan(p_t, v2253, "", v2245, false);
+v2245 = v2255;
+let v2256 = rt_add(v2248, 1n);
+v2248 = v2256;
 }
-return v1941;
+return v2245;
 }
-function module_fn_107(p_t) {
-let v1955 = rt_dictionary();
-let v1956 = v1955;
-let v1957 = rt_lookup(p_t, "sourceRoot");
-rt_put(v1956, "sourceRoot", v1957);
-rt_put(v1956, "freestanding", "yes");
-rt_put(v1956, "transport", "yes");
-module_fn_55(v1956);
-let v1958 = module_fn_108(v1956);
-let v1959 = v1958;
-let v1960 = rt_bytes(v1959);
-let v1961 = rt_div(v1960, 2n);
-let v1962 = module_fn_76(v1961);
-let v1963 = g_cat("b8", v1962, "c3");
-module_fn_79(p_t, "transportSize", 0n, v1963);
-module_fn_79(p_t, "transportAddress", 0n, "488d0501000000c3");
-module_fn_51(p_t, v1959);
+function module_fn_113(p_t) {
+let v2259 = rt_dictionary();
+let v2260 = v2259;
+let v2261 = rt_lookup(p_t, "sourceRoot");
+rt_put(v2260, "sourceRoot", v2261);
+rt_put(v2260, "freestanding", "yes");
+rt_put(v2260, "transport", "yes");
+module_fn_61(v2260);
+let v2262 = module_fn_114(v2260);
+let v2263 = v2262;
+let v2264 = rt_bytes(v2263);
+let v2265 = rt_div(v2264, 2n);
+let v2266 = module_fn_82(v2265);
+let v2267 = g_cat("b8", v2266, "c3");
+module_fn_85(p_t, "transportSize", 0n, v2267);
+module_fn_85(p_t, "transportAddress", 0n, "488d0501000000c3");
+module_fn_57(p_t, v2263);
 }
-function module_fn_108(p_app) {
-let v1966 = rt_dictionary();
-let v1967 = v1966;
-let v1968 = rt_lookup(p_app, "imageOS");
-let v1969 = rt_eq(v1968, "--windows-x64");
-rt_put(v1967, "raw", "yes");
-let v1970 = rt_lookup(p_app, "sourceRoot");
-rt_put(v1967, "sourceRoot", v1970);
-rt_put(v1967, "machine", "yes");
-rt_put(v1967, "image", "yes");
-rt_put(v1967, "counter", "0");
-let v1971 = module_fn_77(p_app);
-let v1972 = rt_digits(v1971);
-rt_put(v1967, "pc64", v1972);
-rt_put(v1967, "fixups", "0");
-module_fn_53(v1967, "bareEntry");
-module_fn_51(v1967, "4989e44883e4f031ed");
-module_fn_54(v1967, "e8", "g_reserve", true);
-module_fn_51(v1967, "4989c74c89e7");
-module_fn_54(v1967, "e8", "g_setup", true);
-let v1973 = rt_hasKey(p_app, "transport");
-if (v1973) {
-module_fn_54(v1967, "e8", "g_transferMain", true);
+function module_fn_114(p_app) {
+let v2270 = rt_dictionary();
+let v2271 = v2270;
+let v2272 = rt_lookup(p_app, "imageOS");
+let v2273 = rt_eq(v2272, "--windows-x64");
+rt_put(v2271, "raw", "yes");
+if (v2273) {
+rt_put(v2271, "imageOS", "--windows-x64");
+}
+let v2275 = rt_lookup(p_app, "sourceRoot");
+rt_put(v2271, "sourceRoot", v2275);
+rt_put(v2271, "machine", "yes");
+rt_put(v2271, "image", "yes");
+rt_put(v2271, "counter", "0");
+let v2276 = module_fn_83(p_app);
+let v2277 = rt_digits(v2276);
+rt_put(v2271, "pc64", v2277);
+rt_put(v2271, "fixups", "0");
+module_fn_59(v2271, "bareEntry");
+module_fn_57(v2271, "4989e44883e4f031ed");
+module_fn_60(v2271, "e8", "g_reserve", true);
+module_fn_57(v2271, "4989c74c89e7");
+module_fn_60(v2271, "e8", "g_setup", true);
+let v2278 = rt_hasKey(p_app, "transport");
+if (v2278) {
+module_fn_60(v2271, "e8", "g_transferMain", true);
 }
 else {
-let v1976 = rt_lookup(p_app, "address:g_main");
-module_fn_52(v1967, "appMain", v1976);
-module_fn_54(v1967, "e8", "appMain", true);
+let v2281 = rt_lookup(p_app, "address:g_main");
+module_fn_58(v2271, "appMain", v2281);
+module_fn_60(v2271, "e8", "appMain", true);
 }
-module_fn_54(v1967, "e8", "g_dispatch", true);
-let v1977 = rt_hasKey(p_app, "serverHost");
-let v1978 = v1977;
-if (!v1978) {
-let v1979 = rt_hasKey(p_app, "httpHost");
-v1978 = v1979; }
-let v1980 = v1978;
-if (!v1980) {
-let v1981 = rt_hasKey(p_app, "networkHost");
-v1980 = v1981; }
-let v1982 = v1980;
-if (!v1982) {
-let v1983 = rt_hasKey(p_app, "downloadHost");
-v1982 = v1983; }
-let v1984 = v1982;
-if (!v1984) {
-let v1985 = rt_hasKey(p_app, "redisHost");
-v1984 = v1985; }
-if (v1984) {
-module_fn_54(v1967, "e8", "g_shutdownConnections", true);
+module_fn_60(v2271, "e8", "g_dispatch", true);
+let v2282 = rt_hasKey(p_app, "serverHost");
+let v2283 = v2282;
+if (!v2283) {
+let v2284 = rt_hasKey(p_app, "httpHost");
+v2283 = v2284; }
+let v2285 = v2283;
+if (!v2285) {
+let v2286 = rt_hasKey(p_app, "networkHost");
+v2285 = v2286; }
+let v2287 = v2285;
+if (!v2287) {
+let v2288 = rt_hasKey(p_app, "downloadHost");
+v2287 = v2288; }
+let v2289 = v2287;
+if (!v2289) {
+let v2290 = rt_hasKey(p_app, "redisHost");
+v2289 = v2290; }
+if (v2289) {
+module_fn_60(v2271, "e8", "g_shutdownConnections", true);
 }
-module_fn_51(v1967, "31ff");
-module_fn_54(v1967, "e8", "g_stop", true);
-module_fn_51(v1967, "0f0b");
-module_fn_82(v1967);
-module_fn_104(v1967);
-let v1987 = "selfhost/bare/linux.gran";
-let v1988 = rt_hasKey(p_app, "networkHost");
-let v1989 = v1988;
-if (!v1989) {
-let v1990 = rt_hasKey(p_app, "downloadHost");
-v1989 = v1990; }
-let v1991 = v1989;
-if (!v1991) {
-let v1992 = rt_hasKey(p_app, "httpHost");
-v1991 = v1992; }
-let v1993 = v1991;
-let v1994 = rt_hasKey(p_app, "standalone");
-let v1995 = v1994;
-if (v1995) {
-let v1996 = rt_hasKey(p_app, "sqliteHost");
-v1995 = v1996; }
-if (v1995) {
+module_fn_57(v2271, "31ff");
+module_fn_60(v2271, "e8", "g_stop", true);
+module_fn_57(v2271, "0f0b");
+module_fn_88(v2271);
+module_fn_110(v2271);
+let v2292 = "selfhost/bare/linux.gran";
+let v2293 = rt_hasKey(p_app, "networkHost");
+let v2294 = v2293;
+if (!v2294) {
+let v2295 = rt_hasKey(p_app, "downloadHost");
+v2294 = v2295; }
+let v2296 = v2294;
+if (!v2296) {
+let v2297 = rt_hasKey(p_app, "httpHost");
+v2296 = v2297; }
+let v2298 = v2296;
+let v2299 = rt_hasKey(p_app, "standalone");
+let v2300 = v2299;
+if (v2300) {
+let v2301 = rt_hasKey(p_app, "sqliteHost");
+v2300 = v2301; }
+if (v2300) {
 rt_fail("--standalone excludes the system SQLite engine. Use sql or kv for standalone storage or omit --standalone.");
 }
-let v1998 = rt_hasKey(p_app, "standalone");
-let v1999 = (!v1998);
-if (v1999) {
-let v2000 = rt_hasKey(p_app, "fetchHost");
-let v2001 = v2000;
-if (!v2001) {
-v2001 = v1993; }
-v1999 = v2001; }
-if (v1999) {
-rt_put(v1967, "fetchHost", "yes");
+let v2303 = rt_hasKey(p_app, "standalone");
+let v2304 = (!v2303);
+if (v2304) {
+let v2305 = rt_hasKey(p_app, "fetchHost");
+let v2306 = v2305;
+if (!v2306) {
+v2306 = v2298; }
+v2304 = v2306; }
+if (v2304) {
+rt_put(v2271, "fetchHost", "yes");
 }
-let v2003 = v1993;
-if (v2003) {
-let v2004 = rt_hasKey(v1967, "fetchHost");
-v2003 = v2004; }
-if (v2003) {
-rt_put(v1967, "remote", "yes");
+let v2308 = v2298;
+if (v2308) {
+let v2309 = rt_hasKey(v2271, "fetchHost");
+v2308 = v2309; }
+if (v2308) {
+rt_put(v2271, "remote", "yes");
 }
-if (v1969) {
-module_fn_87(v1967);
-v1987 = "selfhost/bare/windows.gran";
-}
-else {
-module_fn_84(v1967);
-}
-let v2008 = "selfhost/bare/core.gran";
-let v2009 = g_kit(v1967, v2008);
-let v2010 = module_fn_103(v1967, p_app);
-let v2011 = g_cat(v2009, "\n", v2010);
-g_lex(v1967, v2008, v2011);
-let v2012 = g_scan(v1967, v2008, "", 0n, false);
-let v2013 = v2012;
-let v2014 = "selfhost/bare/numeric.gran";
-let v2015 = g_kit(v1967, v2014);
-g_lex(v1967, v2014, v2015);
-let v2016 = g_scan(v1967, v2014, "", v2013, false);
-let v2017 = v2016;
-let v2018 = "selfhost/bare/hashes.gran";
-let v2019 = g_kit(v1967, v2018);
-g_lex(v1967, v2018, v2019);
-let v2020 = g_scan(v1967, v2018, "", v2017, false);
-let v2021 = v2020;
-let v2022 = "selfhost/bare/tasks.gran";
-let v2023 = g_kit(v1967, v2022);
-let v2024 = v2023;
-let v2025 = (!v1993);
-if (v2025) {
-let v2026 = rt_hasKey(p_app, "serverHost");
-v2025 = (!v2026); }
-let v2027 = v2025;
-if (v2027) {
-let v2028 = rt_hasKey(p_app, "redisHost");
-v2027 = (!v2028); }
-if (v2027) {
-let v2030 = rt_concat(v2024, "\nfn progressIO() -> Bool { return false; }\n");
-v2024 = v2030;
-}
-g_lex(v1967, v2022, v2024);
-let v2031 = g_scan(v1967, v2022, "", v2021, false);
-let v2032 = v2031;
-let v2033 = g_kit(v1967, v1987);
-g_lex(v1967, v1987, v2033);
-let v2034 = g_scan(v1967, v1987, "", v2032, false);
-let v2035 = v2034;
-let v2036 = rt_hasKey(p_app, "transport");
-let v2037 = v2036;
-if (!v2037) {
-let v2038 = v1969;
-if (v2038) {
-let v2039 = rt_hasKey(v1967, "fetchHost");
-v2038 = v2039; }
-v2037 = v2038; }
-let v2040 = v2037;
-if (!v2040) {
-v2040 = v1993; }
-let v2041 = v2040;
-if (!v2041) {
-let v2042 = rt_hasKey(p_app, "serverHost");
-v2041 = v2042; }
-let v2043 = v2041;
-if (!v2043) {
-let v2044 = rt_hasKey(p_app, "redisHost");
-v2043 = v2044; }
-if (v2043) {
-let v2046 = "selfhost/bare/wire_http.gran";
-let v2047 = g_kit(v1967, v2046);
-g_lex(v1967, v2046, v2047);
-let v2048 = g_scan(v1967, v2046, "", v2035, false);
-v2035 = v2048;
-}
-let v2049 = rt_hasKey(p_app, "transport");
-if (v2049) {
-let v2051 = module_fn_106(v1967, v2035, true);
-v2035 = v2051;
-let v2052 = "selfhost/bare/linux_transport.gran";
-let v2053 = g_kit(v1967, v2052);
-g_lex(v1967, v2052, v2053);
-let v2054 = g_scan(v1967, v2052, "", v2035, false);
-v2035 = v2054;
+if (v2273) {
+module_fn_93(v2271);
+v2292 = "selfhost/bare/windows.gran";
 }
 else {
-let v2055 = rt_hasKey(v1967, "fetchHost");
-if (v2055) {
-let v2057 = "selfhost/bare/windows_fetch.gran";
-if ((!v1969)) {
-module_fn_107(v1967);
-v2057 = "selfhost/bare/linux_fetch.gran";
+module_fn_90(v2271);
+}
+let v2313 = "selfhost/bare/core.gran";
+let v2314 = g_kit(v2271, v2313);
+let v2315 = module_fn_109(v2271, p_app);
+let v2316 = g_cat(v2314, "\n", v2315);
+g_lex(v2271, v2313, v2316);
+let v2317 = g_scan(v2271, v2313, "", 0n, false);
+let v2318 = v2317;
+let v2319 = "selfhost/bare/numeric.gran";
+let v2320 = g_kit(v2271, v2319);
+g_lex(v2271, v2319, v2320);
+let v2321 = g_scan(v2271, v2319, "", v2318, false);
+let v2322 = v2321;
+let v2323 = "selfhost/bare/hashes.gran";
+let v2324 = g_kit(v2271, v2323);
+g_lex(v2271, v2323, v2324);
+let v2325 = g_scan(v2271, v2323, "", v2322, false);
+let v2326 = v2325;
+let v2327 = "selfhost/bare/tasks.gran";
+let v2328 = g_kit(v2271, v2327);
+let v2329 = v2328;
+let v2330 = (!v2298);
+if (v2330) {
+let v2331 = rt_hasKey(p_app, "serverHost");
+v2330 = (!v2331); }
+let v2332 = v2330;
+if (v2332) {
+let v2333 = rt_hasKey(p_app, "redisHost");
+v2332 = (!v2333); }
+if (v2332) {
+let v2335 = rt_concat(v2329, "\nfn progressIO() -> Bool { return false; }\n");
+v2329 = v2335;
+}
+g_lex(v2271, v2327, v2329);
+let v2336 = g_scan(v2271, v2327, "", v2326, false);
+let v2337 = v2336;
+let v2338 = g_kit(v2271, v2292);
+g_lex(v2271, v2292, v2338);
+let v2339 = g_scan(v2271, v2292, "", v2337, false);
+let v2340 = v2339;
+let v2341 = rt_hasKey(p_app, "transport");
+let v2342 = v2341;
+if (!v2342) {
+let v2343 = v2273;
+if (v2343) {
+let v2344 = rt_hasKey(v2271, "fetchHost");
+v2343 = v2344; }
+v2342 = v2343; }
+let v2345 = v2342;
+if (!v2345) {
+v2345 = v2298; }
+let v2346 = v2345;
+if (!v2346) {
+let v2347 = rt_hasKey(p_app, "serverHost");
+v2346 = v2347; }
+let v2348 = v2346;
+if (!v2348) {
+let v2349 = rt_hasKey(p_app, "redisHost");
+v2348 = v2349; }
+if (v2348) {
+let v2351 = "selfhost/bare/wire_http.gran";
+let v2352 = g_kit(v2271, v2351);
+g_lex(v2271, v2351, v2352);
+let v2353 = g_scan(v2271, v2351, "", v2340, false);
+v2340 = v2353;
+}
+let v2354 = rt_hasKey(p_app, "transport");
+if (v2354) {
+let v2356 = module_fn_112(v2271, v2340, true);
+v2340 = v2356;
+let v2357 = "selfhost/bare/linux_transport.gran";
+let v2358 = g_kit(v2271, v2357);
+g_lex(v2271, v2357, v2358);
+let v2359 = g_scan(v2271, v2357, "", v2340, false);
+v2340 = v2359;
 }
 else {
-let v2060 = rt_hasKey(p_app, "tlsHost");
-if (v2060) {
-rt_put(v1967, "withListener", "yes");
+let v2360 = rt_hasKey(v2271, "fetchHost");
+if (v2360) {
+let v2362 = "selfhost/bare/windows_fetch.gran";
+if ((!v2273)) {
+module_fn_113(v2271);
+v2362 = "selfhost/bare/linux_fetch.gran";
 }
-let v2062 = module_fn_106(v1967, v2035, true);
-v2035 = v2062;
-module_fn_101(v1967, true);
-let v2063 = "selfhost/bare/windows_socket.gran";
-let v2064 = g_kit(v1967, v2063);
-g_lex(v1967, v2063, v2064);
-let v2065 = g_scan(v1967, v2063, "", v2035, false);
-v2035 = v2065;
+else {
+let v2365 = rt_hasKey(p_app, "tlsHost");
+if (v2365) {
+rt_put(v2271, "withListener", "yes");
 }
-let v2066 = g_kit(v1967, v2057);
-g_lex(v1967, v2057, v2066);
-let v2067 = g_scan(v1967, v2057, "", v2035, false);
-v2035 = v2067;
+let v2367 = module_fn_112(v2271, v2340, true);
+v2340 = v2367;
+module_fn_107(v2271, true);
+let v2368 = "selfhost/bare/windows_socket.gran";
+let v2369 = g_kit(v2271, v2368);
+g_lex(v2271, v2368, v2369);
+let v2370 = g_scan(v2271, v2368, "", v2340, false);
+v2340 = v2370;
 }
-}
-let v2068 = rt_hasKey(p_app, "standalone");
-let v2069 = v2068;
-if (v2069) {
-let v2070 = rt_hasKey(p_app, "fetchHost");
-v2069 = v2070; }
-if (v2069) {
-let v2072 = "fn rt_hostFetch(url: Int) -> Int { let r=rt_dictionary(); rt_put(r,ptr(\"error\"),ptr(\"online fetch disabled by --standalone\")); return r; }";
-g_lex(v1967, "standalone", v2072);
-let v2073 = g_scan(v1967, "standalone", "", v2035, false);
-v2035 = v2073;
-}
-let v2074 = rt_hasKey(p_app, "sqliteHost");
-if (v2074) {
-module_fn_96(v1967, v1969);
-let v2076 = "selfhost/bare/database.gran";
-let v2077 = g_kit(v1967, v2076);
-g_lex(v1967, v2076, v2077);
-let v2078 = g_scan(v1967, v2076, "", v2035, false);
-v2035 = v2078;
-}
-let v2079 = rt_hasKey(p_app, "streamsHost");
-if (v2079) {
-let v2081 = "selfhost/bare/streams.gran";
-let v2082 = g_kit(v1967, v2081);
-g_lex(v1967, v2081, v2082);
-let v2083 = g_scan(v1967, v2081, "", v2035, false);
-v2035 = v2083;
-}
-let v2084 = rt_hasKey(p_app, "serverHost");
-let v2085 = v2084;
-if (!v2085) {
-let v2086 = rt_hasKey(p_app, "httpHost");
-v2085 = v2086; }
-let v2087 = v2085;
-if (!v2087) {
-let v2088 = rt_hasKey(p_app, "networkHost");
-v2087 = v2088; }
-let v2089 = v2087;
-if (!v2089) {
-let v2090 = rt_hasKey(p_app, "downloadHost");
-v2089 = v2090; }
-let v2091 = v2089;
-if (!v2091) {
-let v2092 = rt_hasKey(p_app, "redisHost");
-v2091 = v2092; }
-if (v2091) {
-let v2094 = (!v1969);
-if (!v2094) {
-let v2095 = rt_hasKey(v1967, "fetchHost");
-v2094 = (!v2095); }
-if (v2094) {
-module_fn_101(v1967, v1969);
-}
-let v2097 = "selfhost/bare/http.gran";
-let v2098 = g_kit(v1967, v2097);
-g_lex(v1967, v2097, v2098);
-let v2099 = g_scan(v1967, v2097, "", v2035, false);
-v2035 = v2099;
-let v2100 = "selfhost/bare/plain.gran";
-let v2101 = rt_hasKey(p_app, "tlsHost");
-if (v2101) {
-let v2103 = (!v1969);
-if (!v2103) {
-let v2104 = rt_hasKey(v1967, "fetchHost");
-v2103 = (!v2104); }
-if (v2103) {
-let v2106 = module_fn_106(v1967, v2035, false);
-v2035 = v2106;
-}
-v2100 = "selfhost/bare/tls_server.gran";
-}
-let v2107 = g_kit(v1967, v2100);
-g_lex(v1967, v2100, v2107);
-let v2108 = g_scan(v1967, v2100, "", v2035, false);
-v2035 = v2108;
-let v2109 = "selfhost/bare/connections.gran";
-let v2110 = g_kit(v1967, v2109);
-g_lex(v1967, v2109, v2110);
-let v2111 = g_scan(v1967, v2109, "", v2035, false);
-v2035 = v2111;
-let v2112 = "selfhost/bare/offline.gran";
-let v2113 = rt_hasKey(v1967, "remote");
-if (v2113) {
-v2112 = "selfhost/bare/linux_async.gran";
-if (v1969) {
-v2112 = "selfhost/bare/windows_async.gran";
+let v2371 = g_kit(v2271, v2362);
+g_lex(v2271, v2362, v2371);
+let v2372 = g_scan(v2271, v2362, "", v2340, false);
+v2340 = v2372;
 }
 }
-let v2116 = g_kit(v1967, v2112);
-g_lex(v1967, v2112, v2116);
-let v2117 = g_scan(v1967, v2112, "", v2035, false);
-v2035 = v2117;
-let v2118 = "selfhost/bare/channels.gran";
-let v2119 = g_kit(v1967, v2118);
-g_lex(v1967, v2118, v2119);
-let v2120 = g_scan(v1967, v2118, "", v2035, false);
-v2035 = v2120;
-let v2121 = rt_hasKey(p_app, "redisHost");
-if (v2121) {
-let v2123 = "selfhost/bare/redis.gran";
-let v2124 = g_kit(v1967, v2123);
-g_lex(v1967, v2123, v2124);
-let v2125 = g_scan(v1967, v2123, "", v2035, false);
-v2035 = v2125;
+let v2373 = rt_hasKey(p_app, "standalone");
+let v2374 = v2373;
+if (v2374) {
+let v2375 = rt_hasKey(p_app, "fetchHost");
+v2374 = v2375; }
+if (v2374) {
+let v2377 = "fn rt_hostFetch(url: Int) -> Int { let r=rt_dictionary(); rt_put(r,ptr(\"error\"),ptr(\"online fetch disabled by --standalone\")); return r; }";
+g_lex(v2271, "standalone", v2377);
+let v2378 = g_scan(v2271, "standalone", "", v2340, false);
+v2340 = v2378;
 }
-let v2126 = "selfhost/bare/linux_socket.gran";
-if (v1969) {
-v2126 = "selfhost/bare/windows_socket.gran";
+let v2379 = rt_hasKey(p_app, "sqliteHost");
+if (v2379) {
+module_fn_102(v2271, v2273);
+let v2381 = "selfhost/bare/database.gran";
+let v2382 = g_kit(v2271, v2381);
+g_lex(v2271, v2381, v2382);
+let v2383 = g_scan(v2271, v2381, "", v2340, false);
+v2340 = v2383;
 }
-let v2128 = (!v1969);
-if (!v2128) {
-let v2129 = rt_hasKey(v1967, "fetchHost");
-v2128 = (!v2129); }
-if (v2128) {
-let v2131 = g_kit(v1967, v2126);
-g_lex(v1967, v2126, v2131);
-let v2132 = g_scan(v1967, v2126, "", v2035, false);
-v2035 = v2132;
+let v2384 = rt_hasKey(p_app, "streamsHost");
+if (v2384) {
+let v2386 = "selfhost/bare/streams.gran";
+let v2387 = g_kit(v2271, v2386);
+g_lex(v2271, v2386, v2387);
+let v2388 = g_scan(v2271, v2386, "", v2340, false);
+v2340 = v2388;
+}
+let v2389 = rt_hasKey(p_app, "serverHost");
+let v2390 = v2389;
+if (!v2390) {
+let v2391 = rt_hasKey(p_app, "httpHost");
+v2390 = v2391; }
+let v2392 = v2390;
+if (!v2392) {
+let v2393 = rt_hasKey(p_app, "networkHost");
+v2392 = v2393; }
+let v2394 = v2392;
+if (!v2394) {
+let v2395 = rt_hasKey(p_app, "downloadHost");
+v2394 = v2395; }
+let v2396 = v2394;
+if (!v2396) {
+let v2397 = rt_hasKey(p_app, "redisHost");
+v2396 = v2397; }
+if (v2396) {
+let v2399 = (!v2273);
+if (!v2399) {
+let v2400 = rt_hasKey(v2271, "fetchHost");
+v2399 = (!v2400); }
+if (v2399) {
+module_fn_107(v2271, v2273);
+}
+let v2402 = "selfhost/bare/http.gran";
+let v2403 = g_kit(v2271, v2402);
+g_lex(v2271, v2402, v2403);
+let v2404 = g_scan(v2271, v2402, "", v2340, false);
+v2340 = v2404;
+let v2405 = "selfhost/bare/plain.gran";
+let v2406 = rt_hasKey(p_app, "tlsHost");
+if (v2406) {
+let v2408 = (!v2273);
+if (!v2408) {
+let v2409 = rt_hasKey(v2271, "fetchHost");
+v2408 = (!v2409); }
+if (v2408) {
+let v2411 = module_fn_112(v2271, v2340, false);
+v2340 = v2411;
+}
+v2405 = "selfhost/bare/tls_server.gran";
+}
+let v2412 = g_kit(v2271, v2405);
+g_lex(v2271, v2405, v2412);
+let v2413 = g_scan(v2271, v2405, "", v2340, false);
+v2340 = v2413;
+let v2414 = "selfhost/bare/connections.gran";
+let v2415 = g_kit(v2271, v2414);
+g_lex(v2271, v2414, v2415);
+let v2416 = g_scan(v2271, v2414, "", v2340, false);
+v2340 = v2416;
+let v2417 = "selfhost/bare/offline.gran";
+let v2418 = rt_hasKey(v2271, "remote");
+if (v2418) {
+v2417 = "selfhost/bare/linux_async.gran";
+if (v2273) {
+v2417 = "selfhost/bare/windows_async.gran";
 }
 }
-let v2133 = rt_digits(v2035);
-rt_put(v1967, "count", v2133);
-let v2134 = 0n;
+let v2421 = g_kit(v2271, v2417);
+g_lex(v2271, v2417, v2421);
+let v2422 = g_scan(v2271, v2417, "", v2340, false);
+v2340 = v2422;
+let v2423 = "selfhost/bare/channels.gran";
+let v2424 = g_kit(v2271, v2423);
+g_lex(v2271, v2423, v2424);
+let v2425 = g_scan(v2271, v2423, "", v2340, false);
+v2340 = v2425;
+let v2426 = rt_hasKey(p_app, "redisHost");
+if (v2426) {
+let v2428 = "selfhost/bare/redis.gran";
+let v2429 = g_kit(v2271, v2428);
+g_lex(v2271, v2428, v2429);
+let v2430 = g_scan(v2271, v2428, "", v2340, false);
+v2340 = v2430;
+}
+let v2431 = "selfhost/bare/linux_socket.gran";
+if (v2273) {
+v2431 = "selfhost/bare/windows_socket.gran";
+}
+let v2433 = (!v2273);
+if (!v2433) {
+let v2434 = rt_hasKey(v2271, "fetchHost");
+v2433 = (!v2434); }
+if (v2433) {
+let v2436 = g_kit(v2271, v2431);
+g_lex(v2271, v2431, v2436);
+let v2437 = g_scan(v2271, v2431, "", v2340, false);
+v2340 = v2437;
+}
+}
+let v2438 = rt_digits(v2340);
+rt_put(v2271, "count", v2438);
+let v2439 = 0n;
 while (true) {
-if (!((v2134<v2035))) break;
-let v2136 = rt_digits(v2134);
-let v2137 = g_key("function", v2136);
-let v2138 = rt_lookup(v1967, v2137);
-let v2139 = v2138;
-let v2140 = rt_bytes(v2139);
-let v2141 = (v2140>3n);
-if (v2141) {
-let v2142 = rt_cut(v2139, 0n, 3n);
-v2141 = rt_eq(v2142, "rt_"); }
-if (v2141) {
-let v2144 = rt_bytes(v2139);
-let v2145 = rt_cut(v2139, 3n, v2144);
-let v2146 = rt_concat("gran_", v2145);
-module_fn_53(v1967, v2146);
+if (!((v2439<v2340))) break;
+let v2441 = rt_digits(v2439);
+let v2442 = g_key("function", v2441);
+let v2443 = rt_lookup(v2271, v2442);
+let v2444 = v2443;
+let v2445 = rt_bytes(v2444);
+let v2446 = (v2445>3n);
+if (v2446) {
+let v2447 = rt_cut(v2444, 0n, 3n);
+v2446 = rt_eq(v2447, "rt_"); }
+if (v2446) {
+let v2449 = rt_bytes(v2444);
+let v2450 = rt_cut(v2444, 3n, v2449);
+let v2451 = rt_concat("gran_", v2450);
+module_fn_59(v2271, v2451);
 }
-g_body(v1967, v2139);
-let v2147 = rt_add(v2134, 1n);
-v2134 = v2147;
+g_body(v2271, v2444);
+let v2452 = rt_add(v2439, 1n);
+v2439 = v2452;
 }
-let v2148 = rt_dictionary();
-let v2149 = v2148;
-let v2150 = "";
-if (v1969) {
-let v2152 = module_fn_93(v1967, v2149);
-v2150 = v2152;
-}
-else {
-let v2153 = rt_hasKey(v1967, "library");
-if (v2153) {
-let v2155 = module_fn_100(v1967, v2149);
-v2150 = v2155;
+let v2453 = rt_dictionary();
+let v2454 = v2453;
+let v2455 = "";
+if (v2273) {
+let v2457 = module_fn_99(v2271, v2454);
+v2455 = v2457;
 }
 else {
-module_fn_94(v1967, v2149);
+let v2458 = rt_hasKey(v2271, "library");
+if (v2458) {
+let v2460 = module_fn_106(v2271, v2454);
+v2455 = v2460;
+}
+else {
+module_fn_100(v2271, v2454);
 }
 }
-module_fn_58(p_app, v1967, v2149);
-module_fn_58(v1967, v1967, v2149);
-rt_pushText(v2149, v2150);
-let v2157 = rt_finish(v2149);
-return v2157;
+module_fn_64(p_app, v2271, v2454);
+module_fn_64(v2271, v2271, v2454);
+rt_pushText(v2454, v2455);
+let v2462 = rt_finish(v2454);
+return v2462;
 }
 function g_standaloneDriver() {
-let v2160 = rt_runtimeFree();
-if (v2160) {
-let v2162 = rt_resource("gran/profile");
-return rt_eq(v2162, "standalone");
+let v2465 = rt_runtimeFree();
+if (v2465) {
+let v2467 = rt_resource("gran/profile");
+return rt_eq(v2467, "standalone");
 }
 return false;
 }
 function g_kit(p_t, p_path) {
-let v2165 = rt_lookup(p_t, "sourceRoot");
-let v2166 = v2165;
-if (rt_eq(v2166, "")) {
-let v2168 = rt_resource(p_path);
-return v2168;
+let v2470 = rt_lookup(p_t, "sourceRoot");
+let v2471 = v2470;
+if (rt_eq(v2471, "")) {
+let v2473 = rt_resource(p_path);
+return v2473;
 }
-let v2169 = g_cat(v2166, "/", p_path);
-let v2170 = rt_readText(v2169);
-let v2171 = v2170;
-let v2172 = rt_dictionary();
-let v2173 = v2172;
-let v2174 = 0n;
-let v2175 = 0n;
+let v2474 = g_cat(v2471, "/", p_path);
+let v2475 = rt_readText(v2474);
+let v2476 = v2475;
+let v2477 = rt_dictionary();
+let v2478 = v2477;
+let v2479 = 0n;
+let v2480 = 0n;
 while (true) {
-let v2176 = rt_bytes(v2171);
-if (!((v2175<v2176))) break;
-let v2178 = rt_byteAt(v2171, v2175);
-let v2179 = (v2178==13n);
-if (v2179) {
-let v2180 = rt_add(v2175, 1n);
-let v2181 = rt_byteAt(v2171, v2180);
-v2179 = (v2181==10n); }
-if (v2179) {
-let v2183 = rt_cut(v2171, v2174, v2175);
-rt_pushText(v2173, v2183);
-let v2184 = rt_add(v2175, 1n);
-v2174 = v2184;
+let v2481 = rt_bytes(v2476);
+if (!((v2480<v2481))) break;
+let v2483 = rt_byteAt(v2476, v2480);
+let v2484 = (v2483==13n);
+if (v2484) {
+let v2485 = rt_add(v2480, 1n);
+let v2486 = rt_byteAt(v2476, v2485);
+v2484 = (v2486==10n); }
+if (v2484) {
+let v2488 = rt_cut(v2476, v2479, v2480);
+rt_pushText(v2478, v2488);
+let v2489 = rt_add(v2480, 1n);
+v2479 = v2489;
 }
-let v2185 = rt_add(v2175, 1n);
-v2175 = v2185;
+let v2490 = rt_add(v2480, 1n);
+v2480 = v2490;
 }
-if ((v2174==0n)) {
-return v2171;
+if ((v2479==0n)) {
+return v2476;
 }
-let v2187 = rt_cut(v2171, v2174, v2175);
-rt_pushText(v2173, v2187);
-let v2188 = rt_finish(v2173);
-return v2188;
+let v2492 = rt_cut(v2476, v2479, v2480);
+rt_pushText(v2478, v2492);
+let v2493 = rt_finish(v2478);
+return v2493;
 }
 function g_x64(p_t) {
-let v2191 = rt_lookup(p_t, "machine");
-let v2192 = rt_eq(v2191, "yes");
-if (v2192) {
-let v2193 = g_parsingTemplate(p_t);
-v2192 = (!v2193); }
-return v2192;
+let v2496 = rt_lookup(p_t, "machine");
+let v2497 = rt_eq(v2496, "yes");
+if (v2497) {
+let v2498 = g_parsingTemplate(p_t);
+v2497 = (!v2498); }
+return v2497;
 }
 function g_cat(p_a, p_b, p_c) {
-let v2196 = rt_concat(p_a, p_b);
-let v2197 = rt_concat(v2196, p_c);
-return v2197;
+let v2501 = rt_concat(p_a, p_b);
+let v2502 = rt_concat(v2501, p_c);
+return v2502;
 }
 function g_key(p_a, p_b) {
-let v2200 = g_cat(p_a, ":", p_b);
-return v2200;
+let v2505 = g_cat(p_a, ":", p_b);
+return v2505;
 }
 function g_digit(p_b) {
-let v2203 = (p_b>=48n);
-if (v2203) {
-v2203 = (p_b<=57n); }
-return v2203;
+let v2508 = (p_b>=48n);
+if (v2508) {
+v2508 = (p_b<=57n); }
+return v2508;
 }
 function g_letter(p_b) {
-let v2206 = (p_b==95n);
-if (!v2206) {
-let v2207 = (p_b>=65n);
-if (v2207) {
-v2207 = (p_b<=90n); }
-v2206 = v2207; }
-let v2208 = v2206;
-if (!v2208) {
-let v2209 = (p_b>=97n);
-if (v2209) {
-v2209 = (p_b<=122n); }
-v2208 = v2209; }
-return v2208;
+let v2511 = (p_b==95n);
+if (!v2511) {
+let v2512 = (p_b>=65n);
+if (v2512) {
+v2512 = (p_b<=90n); }
+v2511 = v2512; }
+let v2513 = v2511;
+if (!v2513) {
+let v2514 = (p_b>=97n);
+if (v2514) {
+v2514 = (p_b<=122n); }
+v2513 = v2514; }
+return v2513;
 }
 function g_withinLimit(p_s, p_limit) {
-let v2212 = rt_bytes(p_s);
-let v2213 = (v2212>1n);
-if (v2213) {
-let v2214 = rt_byteAt(p_s, 0n);
-v2213 = (v2214==48n); }
-if (v2213) {
+let v2517 = rt_bytes(p_s);
+let v2518 = (v2517>1n);
+if (v2518) {
+let v2519 = rt_byteAt(p_s, 0n);
+v2518 = (v2519==48n); }
+if (v2518) {
 return false;
 }
-let v2216 = rt_bytes(p_s);
-let v2217 = rt_bytes(p_limit);
-if ((v2216!=v2217)) {
-let v2219 = rt_bytes(p_s);
-let v2220 = rt_bytes(p_limit);
-return (v2219<v2220);
+let v2521 = rt_bytes(p_s);
+let v2522 = rt_bytes(p_limit);
+if ((v2521!=v2522)) {
+let v2524 = rt_bytes(p_s);
+let v2525 = rt_bytes(p_limit);
+return (v2524<v2525);
 }
-let v2221 = 0n;
+let v2526 = 0n;
 while (true) {
-let v2222 = rt_bytes(p_s);
-if (!((v2221<v2222))) break;
-let v2224 = rt_byteAt(p_s, v2221);
-let v2225 = rt_byteAt(p_limit, v2221);
-if ((v2224!=v2225)) {
-let v2227 = rt_byteAt(p_s, v2221);
-let v2228 = rt_byteAt(p_limit, v2221);
-return (v2227<v2228);
+let v2527 = rt_bytes(p_s);
+if (!((v2526<v2527))) break;
+let v2529 = rt_byteAt(p_s, v2526);
+let v2530 = rt_byteAt(p_limit, v2526);
+if ((v2529!=v2530)) {
+let v2532 = rt_byteAt(p_s, v2526);
+let v2533 = rt_byteAt(p_limit, v2526);
+return (v2532<v2533);
 }
-let v2229 = rt_add(v2221, 1n);
-v2221 = v2229;
+let v2534 = rt_add(v2526, 1n);
+v2526 = v2534;
 }
 return true;
 }
 function g_location(p_file, p_line, p_col) {
-let v2232 = rt_digits(p_line);
-let v2233 = g_key(p_file, v2232);
-let v2234 = rt_digits(p_col);
-let v2235 = g_key(v2233, v2234);
-return v2235;
+let v2537 = rt_digits(p_line);
+let v2538 = g_key(p_file, v2537);
+let v2539 = rt_digits(p_col);
+let v2540 = g_key(v2538, v2539);
+return v2540;
 }
 function g_lex(p_t, p_file, p_source) {
-let v2238 = 0n;
-let v2239 = rt_lookup(p_t, "nextToken");
-if (!rt_eq(v2239, "")) {
-let v2241 = rt_lookup(p_t, "nextToken");
-let v2242 = rt_number(v2241);
-v2238 = v2242;
+let v2543 = 0n;
+let v2544 = rt_lookup(p_t, "nextToken");
+if (!rt_eq(v2544, "")) {
+let v2546 = rt_lookup(p_t, "nextToken");
+let v2547 = rt_number(v2546);
+v2543 = v2547;
 }
-let v2243 = v2238;
-let v2244 = 1n;
-let v2245 = 0n;
-let v2246 = 0n;
-let v2247 = rt_bytes(p_source);
-let v2248 = v2247;
+let v2548 = v2543;
+let v2549 = 1n;
+let v2550 = 0n;
+let v2551 = 0n;
+let v2552 = rt_bytes(p_source);
+let v2553 = v2552;
 while (true) {
-if (!((v2246<v2248))) break;
-let v2250 = rt_byteAt(p_source, v2246);
-let v2251 = v2250;
-let v2252 = v2246;
-let v2253 = rt_add(v2246, 1n);
-v2246 = v2253;
-if ((v2251==10n)) {
-let v2255 = rt_add(v2244, 1n);
-v2244 = v2255;
-v2245 = v2246;
+if (!((v2551<v2553))) break;
+let v2555 = rt_byteAt(p_source, v2551);
+let v2556 = v2555;
+let v2557 = v2551;
+let v2558 = rt_add(v2551, 1n);
+v2551 = v2558;
+if ((v2556==10n)) {
+let v2560 = rt_add(v2549, 1n);
+v2549 = v2560;
+v2550 = v2551;
 }
 else {
-let v2256 = (v2251==47n);
-if (v2256) {
-let v2257 = rt_byteAt(p_source, v2246);
-v2256 = (v2257==47n); }
-if (v2256) {
+let v2561 = (v2556==47n);
+if (v2561) {
+let v2562 = rt_byteAt(p_source, v2551);
+v2561 = (v2562==47n); }
+if (v2561) {
 while (true) {
-let v2259 = (v2246<v2248);
-if (v2259) {
-let v2260 = rt_byteAt(p_source, v2246);
-v2259 = (v2260!=10n); }
-if (!(v2259)) break;
-let v2262 = rt_add(v2246, 1n);
-v2246 = v2262;
-}
-}
-else {
-let v2263 = (v2251!=32n);
-if (v2263) {
-v2263 = (v2251!=13n); }
-let v2264 = v2263;
-if (v2264) {
-v2264 = (v2251!=9n); }
-if (v2264) {
-let v2266 = rt_sub(v2252, v2245);
-let v2267 = rt_add(v2266, 1n);
-let v2268 = g_location(p_file, v2244, v2267);
-let v2269 = v2268;
-let v2270 = g_letter(v2251);
-if (v2270) {
-while (true) {
-let v2272 = rt_byteAt(p_source, v2246);
-let v2273 = g_letter(v2272);
-let v2274 = v2273;
-if (!v2274) {
-let v2275 = rt_byteAt(p_source, v2246);
-let v2276 = g_digit(v2275);
-v2274 = v2276; }
-if (!(v2274)) break;
-let v2278 = rt_add(v2246, 1n);
-v2246 = v2278;
+let v2564 = (v2551<v2553);
+if (v2564) {
+let v2565 = rt_byteAt(p_source, v2551);
+v2564 = (v2565!=10n); }
+if (!(v2564)) break;
+let v2567 = rt_add(v2551, 1n);
+v2551 = v2567;
 }
 }
 else {
-let v2279 = g_digit(v2251);
-if (v2279) {
+let v2568 = (v2556!=32n);
+if (v2568) {
+v2568 = (v2556!=13n); }
+let v2569 = v2568;
+if (v2569) {
+v2569 = (v2556!=9n); }
+if (v2569) {
+let v2571 = rt_sub(v2557, v2550);
+let v2572 = rt_add(v2571, 1n);
+let v2573 = g_location(p_file, v2549, v2572);
+let v2574 = v2573;
+let v2575 = g_letter(v2556);
+if (v2575) {
 while (true) {
-let v2281 = rt_byteAt(p_source, v2246);
-let v2282 = g_digit(v2281);
-if (!(v2282)) break;
-let v2284 = rt_add(v2246, 1n);
-v2246 = v2284;
+let v2577 = rt_byteAt(p_source, v2551);
+let v2578 = g_letter(v2577);
+let v2579 = v2578;
+if (!v2579) {
+let v2580 = rt_byteAt(p_source, v2551);
+let v2581 = g_digit(v2580);
+v2579 = v2581; }
+if (!(v2579)) break;
+let v2583 = rt_add(v2551, 1n);
+v2551 = v2583;
 }
-let v2285 = rt_cut(p_source, v2252, v2246);
-let v2286 = v2285;
-let v2287 = rt_byteAt(p_source, v2246);
-let v2288 = v2287;
-let v2289 = (v2288==46n);
-if (!v2289) {
-v2289 = (v2288==101n); }
-let v2290 = v2289;
-if (!v2290) {
-v2290 = (v2288==69n); }
-let v2291 = v2290;
-if (!v2291) {
-v2291 = (v2288==102n); }
-if (v2291) {
-let v2293 = rt_bytes(v2286);
-let v2294 = (v2293>1n);
-if (v2294) {
-v2294 = (v2251==48n); }
-if (v2294) {
-let v2296 = rt_concat(v2269, ": leading zero");
-rt_fail(v2296);
 }
-if ((v2288==46n)) {
-let v2298 = rt_add(v2246, 1n);
-v2246 = v2298;
-let v2299 = rt_byteAt(p_source, v2246);
-let v2300 = g_digit(v2299);
-if ((!v2300)) {
-let v2302 = rt_concat(v2269, ": expected decimal digits");
-rt_fail(v2302);
-}
+else {
+let v2584 = g_digit(v2556);
+if (v2584) {
 while (true) {
-let v2303 = rt_byteAt(p_source, v2246);
-let v2304 = g_digit(v2303);
-if (!(v2304)) break;
-let v2306 = rt_add(v2246, 1n);
-v2246 = v2306;
+let v2586 = rt_byteAt(p_source, v2551);
+let v2587 = g_digit(v2586);
+if (!(v2587)) break;
+let v2589 = rt_add(v2551, 1n);
+v2551 = v2589;
 }
+let v2590 = rt_cut(p_source, v2557, v2551);
+let v2591 = v2590;
+let v2592 = rt_byteAt(p_source, v2551);
+let v2593 = v2592;
+let v2594 = (v2593==46n);
+if (!v2594) {
+v2594 = (v2593==101n); }
+let v2595 = v2594;
+if (!v2595) {
+v2595 = (v2593==69n); }
+let v2596 = v2595;
+if (!v2596) {
+v2596 = (v2593==102n); }
+if (v2596) {
+let v2598 = rt_bytes(v2591);
+let v2599 = (v2598>1n);
+if (v2599) {
+v2599 = (v2556==48n); }
+if (v2599) {
+let v2601 = rt_concat(v2574, ": leading zero");
+rt_fail(v2601);
 }
-let v2307 = rt_byteAt(p_source, v2246);
-let v2308 = (v2307==101n);
-if (!v2308) {
-let v2309 = rt_byteAt(p_source, v2246);
-v2308 = (v2309==69n); }
-if (v2308) {
-let v2311 = rt_add(v2246, 1n);
-v2246 = v2311;
-let v2312 = rt_byteAt(p_source, v2246);
-let v2313 = (v2312==43n);
-if (!v2313) {
-let v2314 = rt_byteAt(p_source, v2246);
-v2313 = (v2314==45n); }
-if (v2313) {
-let v2316 = rt_add(v2246, 1n);
-v2246 = v2316;
-}
-let v2317 = rt_byteAt(p_source, v2246);
-let v2318 = g_digit(v2317);
-if ((!v2318)) {
-let v2320 = rt_concat(v2269, ": expected exponent digits");
-rt_fail(v2320);
+if ((v2593==46n)) {
+let v2603 = rt_add(v2551, 1n);
+v2551 = v2603;
+let v2604 = rt_byteAt(p_source, v2551);
+let v2605 = g_digit(v2604);
+if ((!v2605)) {
+let v2607 = rt_concat(v2574, ": expected decimal digits");
+rt_fail(v2607);
 }
 while (true) {
-let v2321 = rt_byteAt(p_source, v2246);
-let v2322 = g_digit(v2321);
-if (!(v2322)) break;
-let v2324 = rt_add(v2246, 1n);
-v2246 = v2324;
+let v2608 = rt_byteAt(p_source, v2551);
+let v2609 = g_digit(v2608);
+if (!(v2609)) break;
+let v2611 = rt_add(v2551, 1n);
+v2551 = v2611;
 }
 }
-let v2325 = rt_cut(p_source, v2252, v2246);
-let v2326 = v2325;
-if ((v2288==102n)) {
-let v2328 = rt_concat(v2326, ".0");
-v2326 = v2328;
+let v2612 = rt_byteAt(p_source, v2551);
+let v2613 = (v2612==101n);
+if (!v2613) {
+let v2614 = rt_byteAt(p_source, v2551);
+v2613 = (v2614==69n); }
+if (v2613) {
+let v2616 = rt_add(v2551, 1n);
+v2551 = v2616;
+let v2617 = rt_byteAt(p_source, v2551);
+let v2618 = (v2617==43n);
+if (!v2618) {
+let v2619 = rt_byteAt(p_source, v2551);
+v2618 = (v2619==45n); }
+if (v2618) {
+let v2621 = rt_add(v2551, 1n);
+v2551 = v2621;
 }
-let v2329 = "F64";
-let v2330 = rt_byteAt(p_source, v2246);
-if ((v2330==102n)) {
-let v2332 = rt_add(v2246, 3n);
-if ((v2332>v2248)) {
-let v2334 = rt_concat(v2269, ": invalid float width");
-rt_fail(v2334);
+let v2622 = rt_byteAt(p_source, v2551);
+let v2623 = g_digit(v2622);
+if ((!v2623)) {
+let v2625 = rt_concat(v2574, ": expected exponent digits");
+rt_fail(v2625);
 }
-let v2335 = rt_add(v2246, 3n);
-let v2336 = rt_cut(p_source, v2246, v2335);
-let v2337 = v2336;
-if (rt_eq(v2337, "f32")) {
-v2329 = "F32";
-}
-else {
-if (!rt_eq(v2337, "f64")) {
-let v2340 = rt_concat(v2269, ": invalid float width");
-rt_fail(v2340);
-}
-}
-let v2341 = rt_add(v2246, 3n);
-v2246 = v2341;
-}
-let v2342 = rt_finiteLiteral(v2326, rt_eq(v2329, "F32"));
-if ((!v2342)) {
-let v2344 = rt_concat(v2329, " literal");
-let v2345 = g_cat(v2269, ": overflowing ", v2344);
-rt_fail(v2345);
-}
-let v2346 = rt_cut(p_source, v2252, v2246);
-let v2347 = v2346;
-let v2348 = g_key("floatKind", v2347);
-rt_put(p_t, v2348, v2329);
-let v2349 = g_key("floatValue", v2347);
-rt_put(p_t, v2349, v2326);
-}
-else {
-if ((v2288==117n)) {
-let v2351 = rt_add(v2246, 1n);
-v2246 = v2351;
-let v2352 = rt_byteAt(p_source, v2246);
-if ((v2352==56n)) {
-let v2354 = rt_add(v2246, 1n);
-v2246 = v2354;
-let v2355 = g_withinLimit(v2286, "255");
-if ((!v2355)) {
-let v2357 = rt_concat(v2269, ": invalid Byte literal");
-rt_fail(v2357);
-}
-}
-else {
-let v2358 = g_withinLimit(v2286, "18446744073709551615");
-if ((!v2358)) {
-let v2360 = rt_concat(v2269, ": invalid UInt literal");
-rt_fail(v2360);
-}
-}
-}
-else {
-let v2361 = rt_integerLiteral(v2286);
-if ((!v2361)) {
-let v2363 = rt_concat(v2269, ": invalid or out-of-range Int literal");
-rt_fail(v2363);
-}
-}
-}
-}
-else {
-if ((v2251==34n)) {
 while (true) {
-let v2365 = (v2246<v2248);
-if (v2365) {
-let v2366 = rt_byteAt(p_source, v2246);
-v2365 = (v2366!=34n); }
-if (!(v2365)) break;
-let v2368 = rt_byteAt(p_source, v2246);
-let v2369 = v2368;
-if ((v2369<32n)) {
-let v2371 = rt_concat(v2269, ": control character or newline in string");
-rt_fail(v2371);
-}
-if ((v2369==92n)) {
-let v2373 = rt_add(v2246, 1n);
-v2246 = v2373;
-let v2374 = rt_byteAt(p_source, v2246);
-let v2375 = v2374;
-let v2376 = (v2375!=92n);
-if (v2376) {
-v2376 = (v2375!=34n); }
-let v2377 = v2376;
-if (v2377) {
-v2377 = (v2375!=110n); }
-let v2378 = v2377;
-if (v2378) {
-v2378 = (v2375!=114n); }
-let v2379 = v2378;
-if (v2379) {
-v2379 = (v2375!=116n); }
-if (v2379) {
-let v2381 = rt_concat(v2269, ": unsupported escape");
-rt_fail(v2381);
+let v2626 = rt_byteAt(p_source, v2551);
+let v2627 = g_digit(v2626);
+if (!(v2627)) break;
+let v2629 = rt_add(v2551, 1n);
+v2551 = v2629;
 }
 }
-let v2382 = rt_add(v2246, 1n);
-v2246 = v2382;
+let v2630 = rt_cut(p_source, v2557, v2551);
+let v2631 = v2630;
+if ((v2593==102n)) {
+let v2633 = rt_concat(v2631, ".0");
+v2631 = v2633;
 }
-if ((v2246==v2248)) {
-let v2384 = rt_concat(v2269, ": unterminated string");
-rt_fail(v2384);
+let v2634 = "F64";
+let v2635 = rt_byteAt(p_source, v2551);
+if ((v2635==102n)) {
+let v2637 = rt_add(v2551, 3n);
+if ((v2637>v2553)) {
+let v2639 = rt_concat(v2574, ": invalid float width");
+rt_fail(v2639);
 }
-let v2385 = rt_add(v2246, 1n);
-v2246 = v2385;
+let v2640 = rt_add(v2551, 3n);
+let v2641 = rt_cut(p_source, v2551, v2640);
+let v2642 = v2641;
+if (rt_eq(v2642, "f32")) {
+v2634 = "F32";
 }
 else {
-let v2387 = (v2251>127n);
-if (!v2387) {
-v2387 = (v2251==0n); }
-if (v2387) {
-let v2389 = rt_concat(v2269, ": invalid character outside string");
-rt_fail(v2389);
+if (!rt_eq(v2642, "f64")) {
+let v2645 = rt_concat(v2574, ": invalid float width");
+rt_fail(v2645);
 }
-let v2390 = (v2246<v2248);
-if (v2390) {
-let v2391 = rt_byteAt(p_source, v2246);
-v2390 = (v2391<128n); }
-if (v2390) {
-let v2393 = rt_add(v2246, 1n);
-let v2394 = rt_cut(p_source, v2252, v2393);
-let v2395 = v2394;
-let v2396 = rt_eq(v2395, "==");
-if (!v2396) {
-v2396 = rt_eq(v2395, "!="); }
-let v2397 = v2396;
-if (!v2397) {
-v2397 = rt_eq(v2395, "<="); }
-let v2398 = v2397;
-if (!v2398) {
-v2398 = rt_eq(v2395, ">="); }
-let v2399 = v2398;
-if (!v2399) {
-v2399 = rt_eq(v2395, "->"); }
-let v2400 = v2399;
-if (!v2400) {
-v2400 = rt_eq(v2395, "=>"); }
-let v2401 = v2400;
-if (!v2401) {
-v2401 = rt_eq(v2395, "::"); }
-let v2402 = v2401;
-if (!v2402) {
-v2402 = rt_eq(v2395, "+="); }
-let v2403 = v2402;
-if (!v2403) {
-v2403 = rt_eq(v2395, "-="); }
-let v2404 = v2403;
-if (!v2404) {
-v2404 = rt_eq(v2395, "*="); }
-let v2405 = v2404;
-if (!v2405) {
-v2405 = rt_eq(v2395, "&&"); }
-let v2406 = v2405;
-if (!v2406) {
-v2406 = rt_eq(v2395, "||"); }
-if (v2406) {
-let v2408 = rt_add(v2246, 1n);
-v2246 = v2408;
+}
+let v2646 = rt_add(v2551, 3n);
+v2551 = v2646;
+}
+let v2647 = rt_finiteLiteral(v2631, rt_eq(v2634, "F32"));
+if ((!v2647)) {
+let v2649 = rt_concat(v2634, " literal");
+let v2650 = g_cat(v2574, ": overflowing ", v2649);
+rt_fail(v2650);
+}
+let v2651 = rt_cut(p_source, v2557, v2551);
+let v2652 = v2651;
+let v2653 = g_key("floatKind", v2652);
+rt_put(p_t, v2653, v2634);
+let v2654 = g_key("floatValue", v2652);
+rt_put(p_t, v2654, v2631);
+}
+else {
+if ((v2593==117n)) {
+let v2656 = rt_add(v2551, 1n);
+v2551 = v2656;
+let v2657 = rt_byteAt(p_source, v2551);
+if ((v2657==56n)) {
+let v2659 = rt_add(v2551, 1n);
+v2551 = v2659;
+let v2660 = g_withinLimit(v2591, "255");
+if ((!v2660)) {
+let v2662 = rt_concat(v2574, ": invalid Byte literal");
+rt_fail(v2662);
+}
+}
+else {
+let v2663 = g_withinLimit(v2591, "18446744073709551615");
+if ((!v2663)) {
+let v2665 = rt_concat(v2574, ": invalid UInt literal");
+rt_fail(v2665);
+}
+}
+}
+else {
+let v2666 = rt_integerLiteral(v2591);
+if ((!v2666)) {
+let v2668 = rt_concat(v2574, ": invalid or out-of-range Int literal");
+rt_fail(v2668);
 }
 }
 }
 }
+else {
+if ((v2556==34n)) {
+while (true) {
+let v2670 = (v2551<v2553);
+if (v2670) {
+let v2671 = rt_byteAt(p_source, v2551);
+v2670 = (v2671!=34n); }
+if (!(v2670)) break;
+let v2673 = rt_byteAt(p_source, v2551);
+let v2674 = v2673;
+if ((v2674<32n)) {
+let v2676 = rt_concat(v2574, ": control character or newline in string");
+rt_fail(v2676);
 }
-let v2409 = rt_cut(p_source, v2252, v2246);
-let v2410 = v2409;
-let v2411 = rt_eq(v2410, "::");
-if (v2411) {
-v2411 = (v2238>v2243); }
-if (v2411) {
-let v2413 = rt_sub(v2238, 1n);
-let v2414 = rt_digits(v2413);
-let v2415 = rt_lookup(p_t, v2414);
-let v2416 = g_key("uses", v2415);
-rt_put(p_t, v2416, "yes");
-}
-let v2417 = rt_lookup(p_t, "debugFile");
-if (rt_eq(v2417, p_file)) {
-let v2419 = rt_digits(v2238);
-let v2420 = g_key("line", v2419);
-let v2421 = rt_digits(v2244);
-rt_put(p_t, v2420, v2421);
-}
-let v2422 = rt_digits(v2238);
-rt_put(p_t, v2422, v2410);
-let v2423 = rt_digits(v2238);
-let v2424 = rt_concat("@", v2423);
-rt_put(p_t, v2424, v2269);
-let v2425 = rt_add(v2238, 1n);
-v2238 = v2425;
+if ((v2674==92n)) {
+let v2678 = rt_add(v2551, 1n);
+v2551 = v2678;
+let v2679 = rt_byteAt(p_source, v2551);
+let v2680 = v2679;
+let v2681 = (v2680!=92n);
+if (v2681) {
+v2681 = (v2680!=34n); }
+let v2682 = v2681;
+if (v2682) {
+v2682 = (v2680!=110n); }
+let v2683 = v2682;
+if (v2683) {
+v2683 = (v2680!=114n); }
+let v2684 = v2683;
+if (v2684) {
+v2684 = (v2680!=116n); }
+if (v2684) {
+let v2686 = rt_concat(v2574, ": unsupported escape");
+rt_fail(v2686);
 }
 }
+let v2687 = rt_add(v2551, 1n);
+v2551 = v2687;
+}
+if ((v2551==v2553)) {
+let v2689 = rt_concat(v2574, ": unterminated string");
+rt_fail(v2689);
+}
+let v2690 = rt_add(v2551, 1n);
+v2551 = v2690;
+}
+else {
+let v2692 = (v2556>127n);
+if (!v2692) {
+v2692 = (v2556==0n); }
+if (v2692) {
+let v2694 = rt_concat(v2574, ": invalid character outside string");
+rt_fail(v2694);
+}
+let v2695 = (v2551<v2553);
+if (v2695) {
+let v2696 = rt_byteAt(p_source, v2551);
+v2695 = (v2696<128n); }
+if (v2695) {
+let v2698 = rt_add(v2551, 1n);
+let v2699 = rt_cut(p_source, v2557, v2698);
+let v2700 = v2699;
+let v2701 = rt_eq(v2700, "==");
+if (!v2701) {
+v2701 = rt_eq(v2700, "!="); }
+let v2702 = v2701;
+if (!v2702) {
+v2702 = rt_eq(v2700, "<="); }
+let v2703 = v2702;
+if (!v2703) {
+v2703 = rt_eq(v2700, ">="); }
+let v2704 = v2703;
+if (!v2704) {
+v2704 = rt_eq(v2700, "->"); }
+let v2705 = v2704;
+if (!v2705) {
+v2705 = rt_eq(v2700, "=>"); }
+let v2706 = v2705;
+if (!v2706) {
+v2706 = rt_eq(v2700, "::"); }
+let v2707 = v2706;
+if (!v2707) {
+v2707 = rt_eq(v2700, "+="); }
+let v2708 = v2707;
+if (!v2708) {
+v2708 = rt_eq(v2700, "-="); }
+let v2709 = v2708;
+if (!v2709) {
+v2709 = rt_eq(v2700, "*="); }
+let v2710 = v2709;
+if (!v2710) {
+v2710 = rt_eq(v2700, "&&"); }
+let v2711 = v2710;
+if (!v2711) {
+v2711 = rt_eq(v2700, "||"); }
+if (v2711) {
+let v2713 = rt_add(v2551, 1n);
+v2551 = v2713;
 }
 }
-let v2426 = rt_digits(v2238);
-let v2427 = rt_concat("@", v2426);
-let v2428 = rt_sub(v2246, v2245);
-let v2429 = rt_add(v2428, 1n);
-let v2430 = g_location(p_file, v2244, v2429);
-rt_put(p_t, v2427, v2430);
-let v2431 = rt_digits(v2243);
-rt_put(p_t, "pos", v2431);
-let v2432 = rt_add(v2238, 1n);
-let v2433 = rt_digits(v2432);
-rt_put(p_t, "nextToken", v2433);
+}
+}
+}
+let v2714 = rt_cut(p_source, v2557, v2551);
+let v2715 = v2714;
+let v2716 = rt_eq(v2715, "::");
+if (v2716) {
+v2716 = (v2543>v2548); }
+if (v2716) {
+let v2718 = rt_sub(v2543, 1n);
+let v2719 = rt_digits(v2718);
+let v2720 = rt_lookup(p_t, v2719);
+let v2721 = g_key("uses", v2720);
+rt_put(p_t, v2721, "yes");
+}
+let v2722 = rt_lookup(p_t, "debugFile");
+if (rt_eq(v2722, p_file)) {
+let v2724 = rt_digits(v2543);
+let v2725 = g_key("line", v2724);
+let v2726 = rt_digits(v2549);
+rt_put(p_t, v2725, v2726);
+}
+let v2727 = rt_digits(v2543);
+rt_put(p_t, v2727, v2715);
+let v2728 = rt_digits(v2543);
+let v2729 = rt_concat("@", v2728);
+rt_put(p_t, v2729, v2574);
+let v2730 = rt_add(v2543, 1n);
+v2543 = v2730;
+}
+}
+}
+}
+let v2731 = rt_digits(v2543);
+let v2732 = rt_concat("@", v2731);
+let v2733 = rt_sub(v2551, v2550);
+let v2734 = rt_add(v2733, 1n);
+let v2735 = g_location(p_file, v2549, v2734);
+rt_put(p_t, v2732, v2735);
+let v2736 = rt_digits(v2548);
+rt_put(p_t, "pos", v2736);
+let v2737 = rt_add(v2543, 1n);
+let v2738 = rt_digits(v2737);
+rt_put(p_t, "nextToken", v2738);
 }
 function g_peek(p_t) {
-let v2436 = rt_lookup(p_t, "pendingEquals");
-if (!rt_eq(v2436, "")) {
+let v2741 = rt_lookup(p_t, "pendingEquals");
+if (!rt_eq(v2741, "")) {
 return "=";
 }
-let v2438 = rt_lookup(p_t, "pos");
-let v2439 = rt_lookup(p_t, v2438);
-return v2439;
+let v2743 = rt_lookup(p_t, "pos");
+let v2744 = rt_lookup(p_t, v2743);
+return v2744;
 }
 function g_errorAt(p_t, p_token, p_message) {
-let v2442 = rt_concat("@", p_token);
-let v2443 = rt_lookup(p_t, v2442);
-let v2444 = v2443;
-let v2445 = rt_lookup(p_t, p_token);
-let v2446 = v2445;
-if (rt_eq(v2446, "")) {
-v2446 = "end of file";
+let v2747 = rt_concat("@", p_token);
+let v2748 = rt_lookup(p_t, v2747);
+let v2749 = v2748;
+let v2750 = rt_lookup(p_t, p_token);
+let v2751 = v2750;
+if (rt_eq(v2751, "")) {
+v2751 = "end of file";
 }
-let v2448 = g_cat(v2444, ": ", p_message);
-let v2449 = g_cat(v2448, ", found ", v2446);
-rt_fail(v2449);
+let v2753 = g_cat(v2749, ": ", p_message);
+let v2754 = g_cat(v2753, ", found ", v2751);
+rt_fail(v2754);
 }
 function g_error(p_t, p_message) {
-let v2452 = rt_lookup(p_t, "pendingEquals");
-if (!rt_eq(v2452, "")) {
-let v2454 = rt_lookup(p_t, "pendingEquals");
-let v2455 = g_cat(v2454, ": ", p_message);
-rt_fail(v2455);
+let v2757 = rt_lookup(p_t, "pendingEquals");
+if (!rt_eq(v2757, "")) {
+let v2759 = rt_lookup(p_t, "pendingEquals");
+let v2760 = g_cat(v2759, ": ", p_message);
+rt_fail(v2760);
 }
-let v2456 = rt_lookup(p_t, "pos");
-g_errorAt(p_t, v2456, p_message);
+let v2761 = rt_lookup(p_t, "pos");
+g_errorAt(p_t, v2761, p_message);
 }
 function g_take(p_t) {
-let v2459 = rt_lookup(p_t, "pendingEquals");
-if (!rt_eq(v2459, "")) {
+let v2764 = rt_lookup(p_t, "pendingEquals");
+if (!rt_eq(v2764, "")) {
 rt_put(p_t, "pendingEquals", "");
 return "=";
 }
-let v2461 = g_peek(p_t);
-let v2462 = v2461;
-if (rt_eq(v2462, "")) {
+let v2766 = g_peek(p_t);
+let v2767 = v2766;
+if (rt_eq(v2767, "")) {
 g_error(p_t, "unexpected end of file");
 }
-let v2464 = rt_lookup(p_t, "pos");
-let v2465 = rt_number(v2464);
-let v2466 = rt_add(v2465, 1n);
-let v2467 = rt_digits(v2466);
-rt_put(p_t, "pos", v2467);
-return v2462;
+let v2769 = rt_lookup(p_t, "pos");
+let v2770 = rt_number(v2769);
+let v2771 = rt_add(v2770, 1n);
+let v2772 = rt_digits(v2771);
+rt_put(p_t, "pos", v2772);
+return v2767;
 }
 function g_accept(p_t, p_word) {
-let v2470 = g_peek(p_t);
-if (rt_eq(v2470, p_word)) {
-let v2472 = g_take(p_t);
+let v2775 = g_peek(p_t);
+if (rt_eq(v2775, p_word)) {
+let v2777 = g_take(p_t);
 return true;
 }
 return false;
 }
 function g_requireToken(p_t, p_word) {
-let v2475 = g_accept(p_t, p_word);
-if ((!v2475)) {
-let v2477 = rt_concat("expected ", p_word);
-g_error(p_t, v2477);
+let v2780 = g_accept(p_t, p_word);
+if ((!v2780)) {
+let v2782 = rt_concat("expected ", p_word);
+g_error(p_t, v2782);
 }
 }
 function g_identifier(p_t) {
-let v2480 = g_peek(p_t);
-let v2481 = v2480;
-let v2482 = rt_byteAt(v2481, 0n);
-let v2483 = g_letter(v2482);
-let v2484 = (!v2483);
-if (!v2484) {
-v2484 = rt_eq(v2481, "true"); }
-let v2485 = v2484;
-if (!v2485) {
-v2485 = rt_eq(v2481, "false"); }
-let v2486 = v2485;
-if (!v2486) {
-v2486 = rt_eq(v2481, "if"); }
-let v2487 = v2486;
-if (!v2487) {
-v2487 = rt_eq(v2481, "while"); }
-let v2488 = v2487;
-if (!v2488) {
-v2488 = rt_eq(v2481, "else"); }
-let v2489 = v2488;
-if (!v2489) {
-v2489 = rt_eq(v2481, "let"); }
-let v2490 = v2489;
-if (!v2490) {
-v2490 = rt_eq(v2481, "var"); }
-let v2491 = v2490;
-if (!v2491) {
-v2491 = rt_eq(v2481, "return"); }
-let v2492 = v2491;
-if (!v2492) {
-v2492 = rt_eq(v2481, "struct"); }
-let v2493 = v2492;
-if (!v2493) {
-v2493 = rt_eq(v2481, "fn"); }
-let v2494 = v2493;
-if (!v2494) {
-v2494 = rt_eq(v2481, "match"); }
-if (v2494) {
+let v2785 = g_peek(p_t);
+let v2786 = v2785;
+let v2787 = rt_byteAt(v2786, 0n);
+let v2788 = g_letter(v2787);
+let v2789 = (!v2788);
+if (!v2789) {
+v2789 = rt_eq(v2786, "true"); }
+let v2790 = v2789;
+if (!v2790) {
+v2790 = rt_eq(v2786, "false"); }
+let v2791 = v2790;
+if (!v2791) {
+v2791 = rt_eq(v2786, "if"); }
+let v2792 = v2791;
+if (!v2792) {
+v2792 = rt_eq(v2786, "while"); }
+let v2793 = v2792;
+if (!v2793) {
+v2793 = rt_eq(v2786, "else"); }
+let v2794 = v2793;
+if (!v2794) {
+v2794 = rt_eq(v2786, "let"); }
+let v2795 = v2794;
+if (!v2795) {
+v2795 = rt_eq(v2786, "var"); }
+let v2796 = v2795;
+if (!v2796) {
+v2796 = rt_eq(v2786, "return"); }
+let v2797 = v2796;
+if (!v2797) {
+v2797 = rt_eq(v2786, "struct"); }
+let v2798 = v2797;
+if (!v2798) {
+v2798 = rt_eq(v2786, "fn"); }
+let v2799 = v2798;
+if (!v2799) {
+v2799 = rt_eq(v2786, "match"); }
+if (v2799) {
 g_error(p_t, "expected identifier");
 }
-let v2496 = g_take(p_t);
-return v2496;
+let v2801 = g_take(p_t);
+return v2801;
 }
 function g_scalarInt(p_k) {
-let v2499 = rt_eq(p_k, "Int");
-if (!v2499) {
-v2499 = rt_eq(p_k, "UInt"); }
-let v2500 = v2499;
-if (!v2500) {
-v2500 = rt_eq(p_k, "Byte"); }
-return v2500;
+let v2804 = rt_eq(p_k, "Int");
+if (!v2804) {
+v2804 = rt_eq(p_k, "UInt"); }
+let v2805 = v2804;
+if (!v2805) {
+v2805 = rt_eq(p_k, "Byte"); }
+return v2805;
 }
 function g_floating(p_k) {
-let v2503 = rt_eq(p_k, "F32");
-if (!v2503) {
-v2503 = rt_eq(p_k, "F64"); }
-return v2503;
+let v2808 = rt_eq(p_k, "F32");
+if (!v2808) {
+v2808 = rt_eq(p_k, "F64"); }
+return v2808;
 }
 function g_closeType(p_t) {
-let v2506 = g_peek(p_t);
-if (rt_eq(v2506, ">=")) {
-let v2508 = rt_lookup(p_t, "pos");
-let v2509 = rt_concat("@", v2508);
-let v2510 = rt_lookup(p_t, v2509);
-let v2511 = v2510;
-let v2512 = g_take(p_t);
-rt_put(p_t, "pendingEquals", v2511);
+let v2811 = g_peek(p_t);
+if (rt_eq(v2811, ">=")) {
+let v2813 = rt_lookup(p_t, "pos");
+let v2814 = rt_concat("@", v2813);
+let v2815 = rt_lookup(p_t, v2814);
+let v2816 = v2815;
+let v2817 = g_take(p_t);
+rt_put(p_t, "pendingEquals", v2816);
 }
 else {
 g_requireToken(p_t, ">");
@@ -4709,486 +5276,489 @@ return "Ints";
 if (rt_eq(p_item, "Unit")) {
 g_error(p_t, "list element cannot be void");
 }
-let v2518 = rt_concat("Vec_", p_item);
-let v2519 = v2518;
-let v2520 = g_key("element", v2519);
-rt_put(p_t, v2520, p_item);
-return v2519;
+let v2823 = rt_concat("Vec_", p_item);
+let v2824 = v2823;
+let v2825 = g_key("element", v2824);
+rt_put(p_t, v2825, p_item);
+return v2824;
 }
 function g_optionKind(p_t, p_item) {
-let v2523 = rt_concat("Opt_", p_item);
-let v2524 = v2523;
-let v2525 = g_key("optional", v2524);
-let v2526 = rt_lookup(p_t, v2525);
-if (rt_eq(v2526, "")) {
-let v2528 = g_key("optional", v2524);
-rt_put(p_t, v2528, p_item);
-let v2529 = g_native(p_t);
-let v2530 = v2529;
-if (v2530) {
-v2530 = !rt_eq(p_item, "Generic"); }
-if (v2530) {
-let v2532 = g_typename(p_item);
-let v2533 = g_cat("typedef struct { Bool ok; ", v2532, " val; } ");
-let v2534 = v2533;
-let v2535 = g_typename(v2524);
-let v2536 = g_cat(v2534, v2535, ";");
-g_declareType(p_t, v2536);
-let v2537 = g_traceField(p_item, "val");
-let v2538 = g_cat("if (v->ok) { ", v2537, "}");
-g_tracer(p_t, v2524, v2538);
+let v2828 = rt_concat("Opt_", p_item);
+let v2829 = v2828;
+let v2830 = g_key("optional", v2829);
+let v2831 = rt_lookup(p_t, v2830);
+if (rt_eq(v2831, "")) {
+let v2833 = g_key("optional", v2829);
+rt_put(p_t, v2833, p_item);
+let v2834 = g_native(p_t);
+let v2835 = v2834;
+if (v2835) {
+v2835 = !rt_eq(p_item, "Generic"); }
+if (v2835) {
+let v2837 = g_typename(p_item);
+let v2838 = g_cat("typedef struct { Bool ok; ", v2837, " val; } ");
+let v2839 = v2838;
+let v2840 = g_typename(v2829);
+let v2841 = g_cat(v2839, v2840, ";");
+g_declareType(p_t, v2841);
+let v2842 = g_traceField(p_item, "val");
+let v2843 = g_cat("if (v->ok) { ", v2842, "}");
+g_tracer(p_t, v2829, v2843);
 }
 }
-return v2524;
+return v2829;
 }
 function g_kindOf(p_t) {
-let v2541 = g_identifier(p_t);
-let v2542 = v2541;
-let v2543 = rt_lookup(p_t, "typeVar");
-if (rt_eq(v2542, v2543)) {
-let v2545 = rt_lookup(p_t, "concrete");
-return v2545;
+let v2846 = g_identifier(p_t);
+let v2847 = v2846;
+let v2848 = rt_lookup(p_t, "typeVar");
+if (rt_eq(v2847, v2848)) {
+let v2850 = rt_lookup(p_t, "concrete");
+return v2850;
 }
-let v2546 = rt_eq(v2542, "String");
-if (!v2546) {
-v2546 = rt_eq(v2542, "Text"); }
-if (v2546) {
+let v2851 = rt_eq(v2847, "String");
+if (!v2851) {
+v2851 = rt_eq(v2847, "Text"); }
+if (v2851) {
 return "Str";
 }
-if (rt_eq(v2542, "Float")) {
+if (rt_eq(v2847, "Float")) {
 return "F64";
 }
-let v2549 = g_floating(v2542);
-if (v2549) {
-return v2542;
+let v2854 = g_floating(v2847);
+if (v2854) {
+return v2847;
 }
-if (rt_eq(v2542, "Task")) {
+if (rt_eq(v2847, "Task")) {
 g_requireToken(p_t, "<");
-let v2552 = "Unit";
-let v2553 = g_accept(p_t, "Unit");
-if ((!v2553)) {
-let v2555 = g_kindOf(p_t);
-v2552 = v2555;
+let v2857 = "Unit";
+let v2858 = g_accept(p_t, "Unit");
+if ((!v2858)) {
+let v2860 = g_kindOf(p_t);
+v2857 = v2860;
 }
 g_closeType(p_t);
-let v2556 = g_taskKind(p_t, v2552);
-return v2556;
+let v2861 = g_taskKind(p_t, v2857);
+return v2861;
 }
-if (rt_eq(v2542, "Result")) {
+if (rt_eq(v2847, "Result")) {
 g_requireToken(p_t, "<");
-let v2558 = g_kindOf(p_t);
-let v2559 = v2558;
-let v2560 = rt_eq(v2559, "Generic");
-if (!v2560) {
-let v2561 = g_key("payload", v2559);
-let v2562 = rt_lookup(p_t, v2561);
-v2560 = !rt_eq(v2562, ""); }
-if (v2560) {
+let v2863 = g_kindOf(p_t);
+let v2864 = v2863;
+let v2865 = rt_eq(v2864, "Generic");
+if (!v2865) {
+let v2866 = g_key("payload", v2864);
+let v2867 = rt_lookup(p_t, v2866);
+v2865 = !rt_eq(v2867, ""); }
+if (v2865) {
 g_error(p_t, "nested or generic Result");
 }
 g_requireToken(p_t, ",");
-let v2564 = g_kindOf(p_t);
-g_same(p_t, "Str", v2564);
+let v2869 = g_kindOf(p_t);
+g_same(p_t, "Str", v2869);
 g_closeType(p_t);
-let v2565 = rt_concat("Res_", v2559);
-let v2566 = v2565;
-let v2567 = g_key("payload", v2566);
-let v2568 = rt_lookup(p_t, v2567);
-if (rt_eq(v2568, "")) {
-let v2570 = g_key("payload", v2566);
-rt_put(p_t, v2570, v2559);
-let v2571 = g_native(p_t);
-if (v2571) {
-let v2573 = g_typename(v2559);
-let v2574 = g_cat("typedef struct { Bool ok; ", v2573, " val; Str err; } ");
-let v2575 = v2574;
-let v2576 = g_typename(v2566);
-let v2577 = rt_concat(v2576, ";");
-let v2578 = rt_concat(v2575, v2577);
-g_declareType(p_t, v2578);
-let v2579 = g_traceField(v2559, "val");
-let v2580 = v2579;
-let v2581 = g_cat("if (v->ok) { ", v2580, "} else { rt_trace_Str(&v->err); }");
-g_tracer(p_t, v2566, v2581);
+let v2870 = rt_concat("Res_", v2864);
+let v2871 = v2870;
+let v2872 = g_key("payload", v2871);
+let v2873 = rt_lookup(p_t, v2872);
+if (rt_eq(v2873, "")) {
+let v2875 = g_key("payload", v2871);
+rt_put(p_t, v2875, v2864);
+let v2876 = g_native(p_t);
+if (v2876) {
+let v2878 = g_typename(v2864);
+let v2879 = g_cat("typedef struct { Bool ok; ", v2878, " val; Str err; } ");
+let v2880 = v2879;
+let v2881 = g_typename(v2871);
+let v2882 = rt_concat(v2881, ";");
+let v2883 = rt_concat(v2880, v2882);
+g_declareType(p_t, v2883);
+let v2884 = g_traceField(v2864, "val");
+let v2885 = v2884;
+let v2886 = g_cat("if (v->ok) { ", v2885, "} else { rt_trace_Str(&v->err); }");
+g_tracer(p_t, v2871, v2886);
 }
 }
-return v2566;
+return v2871;
 }
-let v2582 = rt_eq(v2542, "List");
-if (!v2582) {
-v2582 = rt_eq(v2542, "Option"); }
-if (v2582) {
+let v2887 = rt_eq(v2847, "List");
+if (!v2887) {
+v2887 = rt_eq(v2847, "Option"); }
+if (v2887) {
 g_requireToken(p_t, "<");
-let v2584 = g_kindOf(p_t);
-let v2585 = v2584;
+let v2889 = g_kindOf(p_t);
+let v2890 = v2889;
 g_closeType(p_t);
-if (rt_eq(v2542, "Option")) {
-let v2587 = g_optionKind(p_t, v2585);
-return v2587;
+if (rt_eq(v2847, "Option")) {
+let v2892 = g_optionKind(p_t, v2890);
+return v2892;
 }
-let v2588 = g_listKind(p_t, v2585);
-return v2588;
+let v2893 = g_listKind(p_t, v2890);
+return v2893;
 }
-let v2589 = g_key("enum", v2542);
-let v2590 = rt_lookup(p_t, v2589);
-let v2591 = !rt_eq(v2590, "");
-if (!v2591) {
-v2591 = rt_eq(v2542, "IntFn"); }
-if (v2591) {
-return v2542;
+let v2894 = g_key("enum", v2847);
+let v2895 = rt_lookup(p_t, v2894);
+let v2896 = !rt_eq(v2895, "");
+if (!v2896) {
+v2896 = rt_eq(v2847, "IntFn"); }
+if (v2896) {
+return v2847;
 }
-let v2593 = g_scalarInt(v2542);
-let v2594 = (!v2593);
-if (v2594) {
-v2594 = !rt_eq(v2542, "Bool"); }
-let v2595 = v2594;
-if (v2595) {
-v2595 = !rt_eq(v2542, "Str"); }
-let v2596 = v2595;
-if (v2596) {
-v2596 = !rt_eq(v2542, "Table"); }
-let v2597 = v2596;
-if (v2597) {
-let v2598 = g_key("struct", v2542);
-let v2599 = rt_lookup(p_t, v2598);
-v2597 = rt_eq(v2599, ""); }
-if (v2597) {
-let v2601 = rt_concat("unknown type ", v2542);
-g_error(p_t, v2601);
+let v2898 = g_scalarInt(v2847);
+let v2899 = (!v2898);
+if (v2899) {
+v2899 = !rt_eq(v2847, "Bool"); }
+let v2900 = v2899;
+if (v2900) {
+v2900 = !rt_eq(v2847, "Str"); }
+let v2901 = v2900;
+if (v2901) {
+v2901 = !rt_eq(v2847, "Table"); }
+let v2902 = v2901;
+if (v2902) {
+let v2903 = g_key("struct", v2847);
+let v2904 = rt_lookup(p_t, v2903);
+v2902 = rt_eq(v2904, ""); }
+if (v2902) {
+let v2906 = rt_concat("unknown type ", v2847);
+g_error(p_t, v2906);
 }
-return v2542;
+return v2847;
 }
 function g_parsingTemplate(p_t) {
-let v2604 = rt_lookup(p_t, "parsingTemplate");
-return rt_eq(v2604, "yes");
+let v2909 = rt_lookup(p_t, "parsingTemplate");
+return rt_eq(v2909, "yes");
 }
 function g_same(p_t, p_expected, p_actual) {
-let v2607 = g_parsingTemplate(p_t);
-let v2608 = v2607;
-if (v2608) {
-let v2609 = rt_eq(p_expected, "Generic");
-if (!v2609) {
-v2609 = rt_eq(p_actual, "Generic"); }
-v2608 = v2609; }
-if (v2608) {
+let v2912 = g_parsingTemplate(p_t);
+let v2913 = v2912;
+if (v2913) {
+let v2914 = rt_eq(p_expected, "Generic");
+if (!v2914) {
+v2914 = rt_eq(p_actual, "Generic"); }
+v2913 = v2914; }
+if (v2913) {
 return;
 }
 if (!rt_eq(p_expected, p_actual)) {
-let v2612 = rt_concat("expected ", p_expected);
-let v2613 = g_cat(v2612, ", got ", p_actual);
-g_error(p_t, v2613);
+let v2917 = rt_concat("expected ", p_expected);
+let v2918 = g_cat(v2917, ", got ", p_actual);
+g_error(p_t, v2918);
 }
 }
 function g_native(p_t) {
-let v2616 = rt_lookup(p_t, "native");
-return rt_eq(v2616, "yes");
+let v2921 = rt_lookup(p_t, "native");
+return rt_eq(v2921, "yes");
 }
 function g_taskKind(p_t, p_k) {
-let v2619 = rt_lookup(p_t, "web");
-if (rt_eq(v2619, "yes")) {
+let v2924 = rt_lookup(p_t, "web");
+if (rt_eq(v2924, "yes")) {
 g_error(p_t, "tasks require a native or Node target");
 }
 rt_put(p_t, "schedulerHost", "yes");
-let v2621 = rt_concat("Task_", p_k);
-let v2622 = v2621;
-let v2623 = g_key("joined", v2622);
-rt_put(p_t, v2623, p_k);
-return v2622;
+let v2926 = rt_concat("Task_", p_k);
+let v2927 = v2926;
+let v2928 = g_key("joined", v2927);
+rt_put(p_t, v2928, p_k);
+return v2927;
 }
 function g_isTask(p_k) {
-let v2626 = rt_bytes(p_k);
-let v2627 = (v2626>=5n);
-if (v2627) {
-let v2628 = rt_cut(p_k, 0n, 5n);
-v2627 = rt_eq(v2628, "Task_"); }
-return v2627;
+let v2931 = rt_bytes(p_k);
+let v2932 = (v2931>=5n);
+if (v2932) {
+let v2933 = rt_cut(p_k, 0n, 5n);
+v2932 = rt_eq(v2933, "Task_"); }
+return v2932;
 }
 function g_inFrame(p_t) {
-let v2631 = g_native(p_t);
-let v2632 = v2631;
-if (v2632) {
-let v2633 = rt_lookup(p_t, "suspends");
-v2632 = rt_eq(v2633, "yes"); }
-return v2632;
+let v2936 = g_native(p_t);
+let v2937 = v2936;
+if (v2937) {
+let v2938 = rt_lookup(p_t, "suspends");
+v2937 = rt_eq(v2938, "yes"); }
+return v2937;
 }
 function g_typename(p_k) {
-let v2636 = g_isTask(p_k);
-if (v2636) {
+let v2941 = g_isTask(p_k);
+if (v2941) {
 return "Future";
 }
 if (rt_eq(p_k, "IntFn")) {
 return p_k;
 }
-let v2639 = rt_bytes(p_k);
-let v2640 = (v2639>=4n);
-if (v2640) {
-let v2641 = rt_cut(p_k, 0n, 4n);
-v2640 = rt_eq(v2641, "Vec_"); }
-if (v2640) {
+let v2944 = rt_bytes(p_k);
+let v2945 = (v2944>=4n);
+if (v2945) {
+let v2946 = rt_cut(p_k, 0n, 4n);
+v2945 = rt_eq(v2946, "Vec_"); }
+if (v2945) {
 return "Vector";
 }
 if (rt_eq(p_k, "Unit")) {
 return "void";
 }
-let v2644 = g_scalarInt(p_k);
-let v2645 = v2644;
-if (!v2645) {
-let v2646 = g_floating(p_k);
-v2645 = v2646; }
-let v2647 = v2645;
-if (!v2647) {
-v2647 = rt_eq(p_k, "Ints"); }
-let v2648 = v2647;
-if (!v2648) {
-v2648 = rt_eq(p_k, "Bool"); }
-let v2649 = v2648;
-if (!v2649) {
-v2649 = rt_eq(p_k, "Str"); }
-let v2650 = v2649;
-if (!v2650) {
-v2650 = rt_eq(p_k, "Table"); }
-if (v2650) {
+let v2949 = g_scalarInt(p_k);
+let v2950 = v2949;
+if (!v2950) {
+let v2951 = g_floating(p_k);
+v2950 = v2951; }
+let v2952 = v2950;
+if (!v2952) {
+v2952 = rt_eq(p_k, "Ints"); }
+let v2953 = v2952;
+if (!v2953) {
+v2953 = rt_eq(p_k, "Bool"); }
+let v2954 = v2953;
+if (!v2954) {
+v2954 = rt_eq(p_k, "Str"); }
+let v2955 = v2954;
+if (!v2955) {
+v2955 = rt_eq(p_k, "Table"); }
+if (v2955) {
 return p_k;
 }
-let v2652 = rt_concat("R_", p_k);
-return v2652;
+let v2957 = rt_concat("R_", p_k);
+return v2957;
 }
 function g_localSlot(p_t, p_k, p_id) {
-let v2655 = g_inFrame(p_t);
-if ((!v2655)) {
+let v2960 = g_inFrame(p_t);
+if ((!v2960)) {
 return p_id;
 }
-let v2657 = g_typename(p_k);
-let v2658 = rt_concat(p_id, "; ");
-let v2659 = g_cat(v2657, " ", v2658);
-let v2660 = v2659;
-let v2661 = rt_lookup(p_t, "slots");
-let v2662 = rt_concat(v2661, v2660);
-rt_put(p_t, "slots", v2662);
-let v2663 = rt_lookup(p_t, "traces");
-let v2664 = g_traceField(p_k, p_id);
-let v2665 = rt_concat(v2663, v2664);
-rt_put(p_t, "traces", v2665);
-let v2666 = rt_concat("f->", p_id);
-return v2666;
+let v2962 = g_typename(p_k);
+let v2963 = rt_concat(p_id, "; ");
+let v2964 = g_cat(v2962, " ", v2963);
+let v2965 = v2964;
+let v2966 = rt_lookup(p_t, "slots");
+let v2967 = rt_concat(v2966, v2965);
+rt_put(p_t, "slots", v2967);
+let v2968 = rt_lookup(p_t, "traces");
+let v2969 = g_traceField(p_k, p_id);
+let v2970 = rt_concat(v2968, v2969);
+rt_put(p_t, "traces", v2970);
+let v2971 = rt_concat("f->", p_id);
+return v2971;
 }
 function g_declaration(p_t, p_k, p_id) {
-let v2669 = g_inFrame(p_t);
-if (v2669) {
+let v2974 = g_inFrame(p_t);
+if (v2974) {
 return p_id;
 }
-let v2671 = g_native(p_t);
-if (v2671) {
-let v2673 = g_typename(p_k);
-let v2674 = g_cat(v2673, " ", p_id);
-return v2674;
+let v2976 = g_native(p_t);
+if (v2976) {
+let v2978 = g_typename(p_k);
+let v2979 = g_cat(v2978, " ", p_id);
+return v2979;
 }
-let v2675 = rt_concat("let ", p_id);
-return v2675;
+let v2980 = rt_concat("let ", p_id);
+return v2980;
 }
 function g_emit(p_t, p_line) {
-let v2678 = g_x64(p_t);
-let v2679 = (!v2678);
-if (v2679) {
-let v2680 = g_parsingTemplate(p_t);
-v2679 = (!v2680); }
-if (v2679) {
-let v2682 = rt_concat(p_line, "\n");
-rt_pushText(p_t, v2682);
+let v2983 = g_x64(p_t);
+let v2984 = (!v2983);
+if (v2984) {
+let v2985 = g_parsingTemplate(p_t);
+v2984 = (!v2985); }
+if (v2984) {
+let v2987 = rt_concat(p_line, "\n");
+rt_pushText(p_t, v2987);
 }
 }
 function g_managed(p_k) {
-let v2685 = !rt_eq(p_k, "Unit");
-if (v2685) {
-let v2686 = g_scalarInt(p_k);
-v2685 = (!v2686); }
-let v2687 = v2685;
-if (v2687) {
-let v2688 = g_floating(p_k);
-v2687 = (!v2688); }
-let v2689 = v2687;
-if (v2689) {
-v2689 = !rt_eq(p_k, "Bool"); }
-return v2689;
+let v2990 = !rt_eq(p_k, "Unit");
+if (v2990) {
+let v2991 = g_scalarInt(p_k);
+v2990 = (!v2991); }
+let v2992 = v2990;
+if (v2992) {
+let v2993 = g_floating(p_k);
+v2992 = (!v2993); }
+let v2994 = v2992;
+if (v2994) {
+v2994 = !rt_eq(p_k, "Bool"); }
+return v2994;
 }
 function g_traceField(p_k, p_field) {
-let v2692 = g_managed(p_k);
-if ((!v2692)) {
+let v2997 = g_managed(p_k);
+if ((!v2997)) {
 return "";
 }
-let v2694 = g_typename(p_k);
-let v2695 = g_cat("rt_trace_", v2694, "(&v->");
-let v2696 = g_cat(v2695, p_field, "); ");
-return v2696;
+let v2999 = g_typename(p_k);
+let v3000 = g_cat("rt_trace_", v2999, "(&v->");
+let v3001 = g_cat(v3000, p_field, "); ");
+return v3001;
 }
 function g_tracer(p_t, p_k, p_fields) {
-let v2699 = g_typename(p_k);
-let v2700 = v2699;
-let v2701 = g_cat("static void rt_trace_", v2700, "(void *p) { ");
-let v2702 = v2701;
-let v2703 = g_cat(v2702, v2700, " *v = p; (void)v; ");
-let v2704 = g_cat(v2703, p_fields, "}");
-g_declareType(p_t, v2704);
+let v3004 = g_typename(p_k);
+let v3005 = v3004;
+let v3006 = g_cat("static void rt_trace_", v3005, "(void *p) { ");
+let v3007 = v3006;
+let v3008 = g_cat(v3007, v3005, " *v = p; (void)v; ");
+let v3009 = g_cat(v3008, p_fields, "}");
+g_declareType(p_t, v3009);
 }
 function g_root(p_t, p_k, p_id) {
-let v2707 = g_native(p_t);
-let v2708 = v2707;
-if (v2708) {
-let v2709 = g_inFrame(p_t);
-v2708 = (!v2709); }
-let v2710 = v2708;
-if (v2710) {
-let v2711 = g_managed(p_k);
-v2710 = v2711; }
-if (v2710) {
-let v2713 = g_cat("rt_root(&", p_id, ", rt_trace_");
-let v2714 = g_typename(p_k);
-let v2715 = g_cat(v2713, v2714, ");");
-g_emit(p_t, v2715);
+let v3012 = g_native(p_t);
+let v3013 = v3012;
+if (v3013) {
+let v3014 = g_inFrame(p_t);
+v3013 = (!v3014); }
+let v3015 = v3013;
+if (v3015) {
+let v3016 = g_managed(p_k);
+v3015 = v3016; }
+if (v3015) {
+let v3018 = g_cat("rt_root(&", p_id, ", rt_trace_");
+let v3019 = g_typename(p_k);
+let v3020 = g_cat(v3018, v3019, ");");
+g_emit(p_t, v3020);
 }
 }
 function g_saveRoots(p_t) {
-let v2718 = g_native(p_t);
-if ((!v2718)) {
+let v3023 = g_native(p_t);
+if ((!v3023)) {
 return "";
 }
-let v2720 = g_inFrame(p_t);
-if (v2720) {
+let v3025 = g_inFrame(p_t);
+if (v3025) {
 g_emit(p_t, "rt_collect();");
 return "";
 }
-let v2722 = g_fresh(p_t);
-let v2723 = v2722;
-let v2724 = g_cat("size_t ", v2723, " = rt_checkpoint();");
-g_emit(p_t, v2724);
-return v2723;
+let v3027 = g_fresh(p_t);
+let v3028 = v3027;
+let v3029 = g_cat("size_t ", v3028, " = rt_checkpoint();");
+g_emit(p_t, v3029);
+return v3028;
 }
 function g_restoreRoots(p_t, p_id) {
-let v2727 = g_native(p_t);
-let v2728 = v2727;
-if (v2728) {
-let v2729 = g_inFrame(p_t);
-v2728 = (!v2729); }
-if (v2728) {
-let v2731 = g_cat("rt_depth = ", p_id, ";");
-g_emit(p_t, v2731);
+let v3032 = g_native(p_t);
+let v3033 = v3032;
+if (v3033) {
+let v3034 = g_inFrame(p_t);
+v3033 = (!v3034); }
+if (v3033) {
+let v3036 = g_cat("rt_depth = ", p_id, ";");
+g_emit(p_t, v3036);
 }
 }
 function g_declareType(p_t, p_definition) {
-let v2734 = rt_lookup(p_t, "types");
-let v2735 = g_cat(v2734, p_definition, "\n");
-rt_put(p_t, "types", v2735);
+let v3039 = rt_lookup(p_t, "types");
+let v3040 = g_cat(v3039, p_definition, "\n");
+rt_put(p_t, "types", v3040);
 }
 function g_registerFn(p_t, p_name, p_result, p_params) {
-let v2738 = g_key("fn", p_name);
-let v2739 = rt_lookup(p_t, v2738);
-if (!rt_eq(v2739, "")) {
-let v2741 = rt_concat("duplicate function ", p_name);
-g_error(p_t, v2741);
+let v3043 = g_key("fn", p_name);
+let v3044 = rt_lookup(p_t, v3043);
+if (!rt_eq(v3044, "")) {
+let v3046 = rt_concat("duplicate function ", p_name);
+g_error(p_t, v3046);
 }
-let v2742 = g_key("fn", p_name);
-rt_put(p_t, v2742, p_result);
-let v2743 = g_key("params", p_name);
-rt_put(p_t, v2743, p_params);
+let v3047 = g_key("fn", p_name);
+rt_put(p_t, v3047, p_result);
+let v3048 = g_key("params", p_name);
+rt_put(p_t, v3048, p_params);
 }
 function g_builtin(p_t, p_name, p_result, p_params) {
 g_registerFn(p_t, p_name, p_result, p_params);
-let v2746 = g_key("builtin", p_name);
-rt_put(p_t, v2746, "yes");
+let v3051 = g_key("builtin", p_name);
+rt_put(p_t, v3051, "yes");
 }
 function g_standard(p_t, p_name, p_n, p_host) {
-let v2749 = g_key("uses", p_name);
-let v2750 = rt_lookup(p_t, v2749);
-let v2751 = rt_eq(v2750, "");
-if (!v2751) {
-let v2752 = g_key("module", p_name);
-let v2753 = rt_lookup(p_t, v2752);
-v2751 = !rt_eq(v2753, ""); }
-let v2754 = v2751;
-if (!v2754) {
-let v2755 = g_key("struct", p_name);
-let v2756 = rt_lookup(p_t, v2755);
-v2754 = !rt_eq(v2756, ""); }
-if (v2754) {
+let v3054 = g_key("uses", p_name);
+let v3055 = rt_lookup(p_t, v3054);
+let v3056 = rt_eq(v3055, "");
+if (!v3056) {
+let v3057 = g_key("module", p_name);
+let v3058 = rt_lookup(p_t, v3057);
+v3056 = !rt_eq(v3058, ""); }
+let v3059 = v3056;
+if (!v3059) {
+let v3060 = g_key("struct", p_name);
+let v3061 = rt_lookup(p_t, v3060);
+v3059 = !rt_eq(v3061, ""); }
+if (v3059) {
 return p_n;
 }
-let v2758 = p_host;
-if (v2758) {
-let v2759 = rt_lookup(p_t, "web");
-v2758 = rt_eq(v2759, "yes"); }
-if (v2758) {
-let v2761 = rt_concat(p_name, " requires a native or Node target");
-g_error(p_t, v2761);
+let v3063 = p_host;
+if (v3063) {
+let v3064 = rt_lookup(p_t, "web");
+v3063 = rt_eq(v3064, "yes"); }
+if (v3063) {
+let v3066 = rt_concat(p_name, " requires a native or Node target");
+g_error(p_t, v3066);
 }
 if (p_host) {
 rt_put(p_t, "io", "yes");
 }
-let v2763 = g_cat("selfhost/std/", p_name, ".gran");
-let v2764 = v2763;
-let v2765 = g_kit(p_t, v2764);
-g_lex(p_t, v2764, v2765);
-let v2766 = g_key("module", p_name);
-rt_put(p_t, v2766, "yes");
-let v2767 = rt_concat(p_name, "::");
-let v2768 = g_scan(p_t, v2764, v2767, p_n, false);
-return v2768;
+if (rt_eq(p_name, "lists")) {
+rt_put(p_t, "standardLists", "yes");
+}
+let v3069 = g_cat("selfhost/std/", p_name, ".gran");
+let v3070 = v3069;
+let v3071 = g_kit(p_t, v3070);
+g_lex(p_t, v3070, v3071);
+let v3072 = g_key("module", p_name);
+rt_put(p_t, v3072, "yes");
+let v3073 = rt_concat(p_name, "::");
+let v3074 = g_scan(p_t, v3070, v3073, p_n, false);
+return v3074;
 }
 function g_standardLibrary(p_t, p_start) {
-let v2771 = g_standard(p_t, "redis", p_start, true);
-let v2772 = v2771;
-let v2773 = g_standard(p_t, "async_redis", v2772, true);
-v2772 = v2773;
-let v2774 = g_standard(p_t, "channel", v2772, true);
-v2772 = v2774;
-let v2775 = g_standard(p_t, "parallel", v2772, true);
-v2772 = v2775;
-let v2776 = g_standard(p_t, "desktop", v2772, true);
-v2772 = v2776;
-let v2777 = g_standard(p_t, "async_io", v2772, true);
-v2772 = v2777;
-let v2778 = g_standard(p_t, "ws", v2772, true);
-v2772 = v2778;
-let v2779 = g_standard(p_t, "http_stream", v2772, true);
-v2772 = v2779;
-let v2780 = rt_hasKey(p_t, "freestanding");
-if (v2780) {
-let v2782 = g_standard(p_t, "https", v2772, true);
-v2772 = v2782;
+let v3077 = g_standard(p_t, "redis", p_start, true);
+let v3078 = v3077;
+let v3079 = g_standard(p_t, "async_redis", v3078, true);
+v3078 = v3079;
+let v3080 = g_standard(p_t, "channel", v3078, true);
+v3078 = v3080;
+let v3081 = g_standard(p_t, "parallel", v3078, true);
+v3078 = v3081;
+let v3082 = g_standard(p_t, "desktop", v3078, true);
+v3078 = v3082;
+let v3083 = g_standard(p_t, "async_io", v3078, true);
+v3078 = v3083;
+let v3084 = g_standard(p_t, "ws", v3078, true);
+v3078 = v3084;
+let v3085 = g_standard(p_t, "http_stream", v3078, true);
+v3078 = v3085;
+let v3086 = rt_hasKey(p_t, "freestanding");
+if (v3086) {
+let v3088 = g_standard(p_t, "https", v3078, true);
+v3078 = v3088;
 }
-let v2783 = g_standard(p_t, "server", v2772, true);
-v2772 = v2783;
-let v2784 = g_standard(p_t, "network", v2772, true);
-v2772 = v2784;
-let v2785 = g_standard(p_t, "sql", v2772, true);
-v2772 = v2785;
-let v2786 = g_standard(p_t, "kv", v2772, true);
-v2772 = v2786;
-let v2787 = g_standard(p_t, "sqlite", v2772, true);
-v2772 = v2787;
-let v2788 = g_standard(p_t, "streams", v2772, true);
-v2772 = v2788;
-let v2789 = g_standard(p_t, "json", v2772, false);
-v2772 = v2789;
-let v2790 = g_standard(p_t, "csv", v2772, false);
-v2772 = v2790;
-let v2791 = g_standard(p_t, "http", v2772, true);
-v2772 = v2791;
-let v2792 = g_standard(p_t, "files", v2772, true);
-v2772 = v2792;
-let v2793 = g_standard(p_t, "console", v2772, true);
-v2772 = v2793;
-let v2794 = g_standard(p_t, "lists", v2772, false);
-v2772 = v2794;
-let v2795 = g_standard(p_t, "numbers", v2772, false);
-v2772 = v2795;
-let v2796 = g_standard(p_t, "algorithms", v2772, false);
-v2772 = v2796;
-let v2797 = g_standard(p_t, "structures", v2772, false);
-v2772 = v2797;
-let v2798 = g_standard(p_t, "graphs", v2772, false);
-v2772 = v2798;
-let v2799 = g_standard(p_t, "strings", v2772, false);
-return v2799;
+let v3089 = g_standard(p_t, "server", v3078, true);
+v3078 = v3089;
+let v3090 = g_standard(p_t, "network", v3078, true);
+v3078 = v3090;
+let v3091 = g_standard(p_t, "sql", v3078, true);
+v3078 = v3091;
+let v3092 = g_standard(p_t, "kv", v3078, true);
+v3078 = v3092;
+let v3093 = g_standard(p_t, "sqlite", v3078, true);
+v3078 = v3093;
+let v3094 = g_standard(p_t, "streams", v3078, true);
+v3078 = v3094;
+let v3095 = g_standard(p_t, "json", v3078, false);
+v3078 = v3095;
+let v3096 = g_standard(p_t, "csv", v3078, false);
+v3078 = v3096;
+let v3097 = g_standard(p_t, "http", v3078, true);
+v3078 = v3097;
+let v3098 = g_standard(p_t, "files", v3078, true);
+v3078 = v3098;
+let v3099 = g_standard(p_t, "console", v3078, true);
+v3078 = v3099;
+let v3100 = g_standard(p_t, "lists", v3078, false);
+v3078 = v3100;
+let v3101 = g_standard(p_t, "numbers", v3078, false);
+v3078 = v3101;
+let v3102 = g_standard(p_t, "algorithms", v3078, false);
+v3078 = v3102;
+let v3103 = g_standard(p_t, "structures", v3078, false);
+v3078 = v3103;
+let v3104 = g_standard(p_t, "graphs", v3078, false);
+v3078 = v3104;
+let v3105 = g_standard(p_t, "strings", v3078, false);
+return v3105;
 }
 function g_library(p_t) {
 g_builtin(p_t, "concat", "Str", "Str:Str:");
@@ -5214,8 +5784,8 @@ g_builtin(p_t, "scalarText", "Str", "Int:");
 g_builtin(p_t, "compareText", "Int", "Str:Str:");
 g_builtin(p_t, "hasKey", "Bool", "Table:Str:");
 g_builtin(p_t, "fail", "Unit", "Str:");
-let v2802 = rt_lookup(p_t, "web");
-if (rt_eq(v2802, "yes")) {
+let v3108 = rt_lookup(p_t, "web");
+if (rt_eq(v3108, "yes")) {
 g_builtin(p_t, "ui::title", "Unit", "Str:");
 g_builtin(p_t, "ui::group", "Unit", "Str:");
 g_builtin(p_t, "ui::heading", "Unit", "Str:");
@@ -5237,8 +5807,8 @@ g_builtin(p_t, "ui::path", "Str", "");
 g_builtin(p_t, "ui::navigate", "Unit", "Str:");
 }
 else {
-let v2805 = rt_hasKey(p_t, "freestanding");
-if (v2805) {
+let v3111 = rt_hasKey(p_t, "freestanding");
+if (v3111) {
 g_builtin(p_t, "hostTLSListen", "Table", "Int:Str:Str:");
 g_builtin(p_t, "hostRedisStart", "Table", "Int:Str:Str:Str:");
 g_builtin(p_t, "hostRedisPoll", "Table", "Int:");
@@ -5292,416 +5862,416 @@ g_builtin(p_t, "executeJS", "Unit", "Str:");
 }
 }
 function g_typeNameAvailable(p_t, p_name) {
-let v2809 = g_key("struct", p_name);
-let v2810 = rt_lookup(p_t, v2809);
-let v2811 = !rt_eq(v2810, "");
-if (!v2811) {
-let v2812 = g_key("enum", p_name);
-let v2813 = rt_lookup(p_t, v2812);
-v2811 = !rt_eq(v2813, ""); }
-let v2814 = v2811;
-if (!v2814) {
-let v2815 = g_key("module", p_name);
-let v2816 = rt_lookup(p_t, v2815);
-v2814 = !rt_eq(v2816, ""); }
-if (v2814) {
+let v3115 = g_key("struct", p_name);
+let v3116 = rt_lookup(p_t, v3115);
+let v3117 = !rt_eq(v3116, "");
+if (!v3117) {
+let v3118 = g_key("enum", p_name);
+let v3119 = rt_lookup(p_t, v3118);
+v3117 = !rt_eq(v3119, ""); }
+let v3120 = v3117;
+if (!v3120) {
+let v3121 = g_key("module", p_name);
+let v3122 = rt_lookup(p_t, v3121);
+v3120 = !rt_eq(v3122, ""); }
+if (v3120) {
 g_error(p_t, "duplicate type name");
 }
-let v2818 = rt_eq(p_name, "Option");
-if (!v2818) {
-v2818 = rt_eq(p_name, "IntFn"); }
-let v2819 = v2818;
-if (!v2819) {
-v2819 = rt_eq(p_name, "Some"); }
-let v2820 = v2819;
-if (!v2820) {
-v2820 = rt_eq(p_name, "None"); }
-let v2821 = v2820;
-if (!v2821) {
-let v2822 = rt_bytes(p_name);
-let v2823 = (v2822>=4n);
-if (v2823) {
-let v2824 = rt_cut(p_name, 0n, 4n);
-let v2825 = rt_eq(v2824, "Vec_");
-if (!v2825) {
-let v2826 = rt_cut(p_name, 0n, 4n);
-v2825 = rt_eq(v2826, "Opt_"); }
-v2823 = v2825; }
-v2821 = v2823; }
-if (v2821) {
+let v3124 = rt_eq(p_name, "Option");
+if (!v3124) {
+v3124 = rt_eq(p_name, "IntFn"); }
+let v3125 = v3124;
+if (!v3125) {
+v3125 = rt_eq(p_name, "Some"); }
+let v3126 = v3125;
+if (!v3126) {
+v3126 = rt_eq(p_name, "None"); }
+let v3127 = v3126;
+if (!v3127) {
+let v3128 = rt_bytes(p_name);
+let v3129 = (v3128>=4n);
+if (v3129) {
+let v3130 = rt_cut(p_name, 0n, 4n);
+let v3131 = rt_eq(v3130, "Vec_");
+if (!v3131) {
+let v3132 = rt_cut(p_name, 0n, 4n);
+v3131 = rt_eq(v3132, "Opt_"); }
+v3129 = v3131; }
+v3127 = v3129; }
+if (v3127) {
 g_error(p_t, "reserved type name");
 }
-let v2828 = rt_eq(p_name, "Task");
-if (!v2828) {
-let v2829 = g_isTask(p_name);
-v2828 = v2829; }
-let v2830 = v2828;
-if (!v2830) {
-v2830 = rt_eq(p_name, "Generic"); }
-let v2831 = v2830;
-if (!v2831) {
-v2831 = rt_eq(p_name, "Result"); }
-let v2832 = v2831;
-if (!v2832) {
-v2832 = rt_eq(p_name, "Ok"); }
-let v2833 = v2832;
-if (!v2833) {
-v2833 = rt_eq(p_name, "Err"); }
-let v2834 = v2833;
-if (!v2834) {
-let v2835 = rt_bytes(p_name);
-let v2836 = (v2835>=4n);
-if (v2836) {
-let v2837 = rt_cut(p_name, 0n, 4n);
-v2836 = rt_eq(v2837, "Res_"); }
-v2834 = v2836; }
-let v2838 = v2834;
-if (!v2838) {
-let v2839 = g_floating(p_name);
-v2838 = v2839; }
-let v2840 = v2838;
-if (!v2840) {
-v2840 = rt_eq(p_name, "Float"); }
-let v2841 = v2840;
-if (!v2841) {
-let v2842 = g_scalarInt(p_name);
-v2841 = v2842; }
-let v2843 = v2841;
-if (!v2843) {
-v2843 = rt_eq(p_name, "Ints"); }
-let v2844 = v2843;
-if (!v2844) {
-v2844 = rt_eq(p_name, "List"); }
-let v2845 = v2844;
-if (!v2845) {
-v2845 = rt_eq(p_name, "Str"); }
-let v2846 = v2845;
-if (!v2846) {
-v2846 = rt_eq(p_name, "Bool"); }
-let v2847 = v2846;
-if (!v2847) {
-v2847 = rt_eq(p_name, "Table"); }
-let v2848 = v2847;
-if (!v2848) {
-v2848 = rt_eq(p_name, "Text"); }
-let v2849 = v2848;
-if (!v2849) {
-v2849 = rt_eq(p_name, "String"); }
-let v2850 = v2849;
-if (!v2850) {
-v2850 = rt_eq(p_name, "Unit"); }
-if (v2850) {
+let v3134 = rt_eq(p_name, "Task");
+if (!v3134) {
+let v3135 = g_isTask(p_name);
+v3134 = v3135; }
+let v3136 = v3134;
+if (!v3136) {
+v3136 = rt_eq(p_name, "Generic"); }
+let v3137 = v3136;
+if (!v3137) {
+v3137 = rt_eq(p_name, "Result"); }
+let v3138 = v3137;
+if (!v3138) {
+v3138 = rt_eq(p_name, "Ok"); }
+let v3139 = v3138;
+if (!v3139) {
+v3139 = rt_eq(p_name, "Err"); }
+let v3140 = v3139;
+if (!v3140) {
+let v3141 = rt_bytes(p_name);
+let v3142 = (v3141>=4n);
+if (v3142) {
+let v3143 = rt_cut(p_name, 0n, 4n);
+v3142 = rt_eq(v3143, "Res_"); }
+v3140 = v3142; }
+let v3144 = v3140;
+if (!v3144) {
+let v3145 = g_floating(p_name);
+v3144 = v3145; }
+let v3146 = v3144;
+if (!v3146) {
+v3146 = rt_eq(p_name, "Float"); }
+let v3147 = v3146;
+if (!v3147) {
+let v3148 = g_scalarInt(p_name);
+v3147 = v3148; }
+let v3149 = v3147;
+if (!v3149) {
+v3149 = rt_eq(p_name, "Ints"); }
+let v3150 = v3149;
+if (!v3150) {
+v3150 = rt_eq(p_name, "List"); }
+let v3151 = v3150;
+if (!v3151) {
+v3151 = rt_eq(p_name, "Str"); }
+let v3152 = v3151;
+if (!v3152) {
+v3152 = rt_eq(p_name, "Bool"); }
+let v3153 = v3152;
+if (!v3153) {
+v3153 = rt_eq(p_name, "Table"); }
+let v3154 = v3153;
+if (!v3154) {
+v3154 = rt_eq(p_name, "Text"); }
+let v3155 = v3154;
+if (!v3155) {
+v3155 = rt_eq(p_name, "String"); }
+let v3156 = v3155;
+if (!v3156) {
+v3156 = rt_eq(p_name, "Unit"); }
+if (v3156) {
 g_error(p_t, "reserved type name");
 }
 }
 function g_enumeration(p_t) {
-let v2854 = g_identifier(p_t);
-let v2855 = v2854;
-g_typeNameAvailable(p_t, v2855);
+let v3160 = g_identifier(p_t);
+let v3161 = v3160;
+g_typeNameAvailable(p_t, v3161);
 g_requireToken(p_t, "{");
-let v2856 = 0n;
-let v2857 = true;
+let v3162 = 0n;
+let v3163 = true;
 while (true) {
-let v2858 = v2857;
-if (v2858) {
-let v2859 = g_peek(p_t);
-v2858 = !rt_eq(v2859, "}"); }
-if (!(v2858)) break;
-let v2861 = g_identifier(p_t);
-let v2862 = g_cat(v2855, "::", v2861);
-let v2863 = g_key("case", v2862);
-let v2864 = v2863;
-let v2865 = rt_hasKey(p_t, v2864);
-if (v2865) {
+let v3164 = v3163;
+if (v3164) {
+let v3165 = g_peek(p_t);
+v3164 = !rt_eq(v3165, "}"); }
+if (!(v3164)) break;
+let v3167 = g_identifier(p_t);
+let v3168 = g_cat(v3161, "::", v3167);
+let v3169 = g_key("case", v3168);
+let v3170 = v3169;
+let v3171 = rt_hasKey(p_t, v3170);
+if (v3171) {
 g_error(p_t, "duplicate enum variant");
 }
-let v2867 = rt_digits(v2856);
-rt_put(p_t, v2864, v2867);
-let v2868 = rt_add(v2856, 1n);
-v2856 = v2868;
-let v2869 = g_accept(p_t, ",");
-v2857 = v2869;
+let v3173 = rt_digits(v3162);
+rt_put(p_t, v3170, v3173);
+let v3174 = rt_add(v3162, 1n);
+v3162 = v3174;
+let v3175 = g_accept(p_t, ",");
+v3163 = v3175;
 }
 g_requireToken(p_t, "}");
-if ((v2856==0n)) {
+if ((v3162==0n)) {
 g_error(p_t, "empty enum");
 }
-let v2871 = g_key("enum", v2855);
-let v2872 = rt_digits(v2856);
-rt_put(p_t, v2871, v2872);
-let v2873 = g_native(p_t);
-if (v2873) {
-let v2875 = g_typename(v2855);
-let v2876 = g_cat("typedef Int ", v2875, ";");
-g_declareType(p_t, v2876);
-g_tracer(p_t, v2855, "");
+let v3177 = g_key("enum", v3161);
+let v3178 = rt_digits(v3162);
+rt_put(p_t, v3177, v3178);
+let v3179 = g_native(p_t);
+if (v3179) {
+let v3181 = g_typename(v3161);
+let v3182 = g_cat("typedef Int ", v3181, ";");
+g_declareType(p_t, v3182);
+g_tracer(p_t, v3161, "");
 }
 }
 function g_record(p_t) {
-let v2879 = g_identifier(p_t);
-let v2880 = v2879;
-g_typeNameAvailable(p_t, v2880);
+let v3185 = g_identifier(p_t);
+let v3186 = v3185;
+g_typeNameAvailable(p_t, v3186);
 g_requireToken(p_t, "{");
-let v2881 = "";
-let v2882 = "";
-let v2883 = "";
-let v2884 = "";
-let v2885 = "";
-let v2886 = true;
-let v2887 = 8n;
-let v2888 = true;
+let v3187 = "";
+let v3188 = "";
+let v3189 = "";
+let v3190 = "";
+let v3191 = "";
+let v3192 = true;
+let v3193 = 8n;
+let v3194 = true;
 while (true) {
-let v2889 = v2888;
-if (v2889) {
-let v2890 = g_peek(p_t);
-v2889 = !rt_eq(v2890, "}"); }
-if (!(v2889)) break;
-let v2892 = g_identifier(p_t);
-let v2893 = v2892;
+let v3195 = v3194;
+if (v3195) {
+let v3196 = g_peek(p_t);
+v3195 = !rt_eq(v3196, "}"); }
+if (!(v3195)) break;
+let v3198 = g_identifier(p_t);
+let v3199 = v3198;
 g_requireToken(p_t, ":");
-let v2894 = g_kindOf(p_t);
-let v2895 = v2894;
-let v2896 = g_key("field", v2880);
-let v2897 = g_key(v2896, v2893);
-let v2898 = v2897;
-let v2899 = rt_lookup(p_t, v2898);
-if (!rt_eq(v2899, "")) {
+let v3200 = g_kindOf(p_t);
+let v3201 = v3200;
+let v3202 = g_key("field", v3186);
+let v3203 = g_key(v3202, v3199);
+let v3204 = v3203;
+let v3205 = rt_lookup(p_t, v3204);
+if (!rt_eq(v3205, "")) {
 g_error(p_t, "duplicate field");
 }
-rt_put(p_t, v2898, v2895);
-let v2901 = g_x64(p_t);
-if (v2901) {
-let v2903 = rt_concat("disp:", v2898);
-let v2904 = rt_digits(v2887);
-rt_put(p_t, v2903, v2904);
-let v2905 = rt_add(v2887, 8n);
-v2887 = v2905;
+rt_put(p_t, v3204, v3201);
+let v3207 = g_x64(p_t);
+if (v3207) {
+let v3209 = rt_concat("disp:", v3204);
+let v3210 = rt_digits(v3193);
+rt_put(p_t, v3209, v3210);
+let v3211 = rt_add(v3193, 8n);
+v3193 = v3211;
 }
-let v2906 = rt_lookup(p_t, "web");
-if (rt_eq(v2906, "yes")) {
-let v2908 = !rt_eq(v2895, "Bool");
-if (v2908) {
-v2908 = !rt_eq(v2895, "Int"); }
-let v2909 = v2908;
-if (v2909) {
-v2909 = !rt_eq(v2895, "Str"); }
-if (v2909) {
-v2886 = false;
+let v3212 = rt_lookup(p_t, "web");
+if (rt_eq(v3212, "yes")) {
+let v3214 = !rt_eq(v3201, "Bool");
+if (v3214) {
+v3214 = !rt_eq(v3201, "Int"); }
+let v3215 = v3214;
+if (v3215) {
+v3215 = !rt_eq(v3201, "Str"); }
+if (v3215) {
+v3192 = false;
 }
-if (!rt_eq(v2885, "")) {
-let v2912 = rt_concat(v2885, ",");
-v2885 = v2912;
+if (!rt_eq(v3191, "")) {
+let v3218 = rt_concat(v3191, ",");
+v3191 = v3218;
 }
-let v2913 = g_cat("[\"", v2893, "\",");
-let v2914 = g_cat("\"", v2895, "\"]");
-let v2915 = g_cat(v2885, v2913, v2914);
-v2885 = v2915;
+let v3219 = g_cat("[\"", v3199, "\",");
+let v3220 = g_cat("\"", v3201, "\"]");
+let v3221 = g_cat(v3191, v3219, v3220);
+v3191 = v3221;
 }
-let v2916 = g_cat(v2881, v2895, ":");
-v2881 = v2916;
-let v2917 = rt_concat("m_", v2893);
-let v2918 = g_declaration(p_t, v2895, v2917);
-let v2919 = g_cat(v2882, v2918, "; ");
-v2882 = v2919;
-let v2920 = g_native(p_t);
-if (v2920) {
-let v2922 = rt_concat("m_", v2893);
-let v2923 = g_traceField(v2895, v2922);
-let v2924 = rt_concat(v2883, v2923);
-v2883 = v2924;
+let v3222 = g_cat(v3187, v3201, ":");
+v3187 = v3222;
+let v3223 = rt_concat("m_", v3199);
+let v3224 = g_declaration(p_t, v3201, v3223);
+let v3225 = g_cat(v3188, v3224, "; ");
+v3188 = v3225;
+let v3226 = g_native(p_t);
+if (v3226) {
+let v3228 = rt_concat("m_", v3199);
+let v3229 = g_traceField(v3201, v3228);
+let v3230 = rt_concat(v3189, v3229);
+v3189 = v3230;
 }
-if (!rt_eq(v2884, "")) {
-let v2926 = rt_concat(v2884, ",");
-v2884 = v2926;
+if (!rt_eq(v3190, "")) {
+let v3232 = rt_concat(v3190, ",");
+v3190 = v3232;
 }
-let v2927 = g_cat(v2884, "m_", v2893);
-v2884 = v2927;
-let v2928 = g_accept(p_t, ",");
-v2888 = v2928;
+let v3233 = g_cat(v3190, "m_", v3199);
+v3190 = v3233;
+let v3234 = g_accept(p_t, ",");
+v3194 = v3234;
 }
 g_requireToken(p_t, "}");
-if (rt_eq(v2881, "")) {
+if (rt_eq(v3187, "")) {
 g_error(p_t, "record requires fields");
 }
-let v2930 = v2886;
-if (v2930) {
-v2930 = !rt_eq(v2885, ""); }
-if (v2930) {
-let v2932 = g_key("wire", v2880);
-let v2933 = g_cat("[", v2885, "]");
-rt_put(p_t, v2932, v2933);
+let v3236 = v3192;
+if (v3236) {
+v3236 = !rt_eq(v3191, ""); }
+if (v3236) {
+let v3238 = g_key("wire", v3186);
+let v3239 = g_cat("[", v3191, "]");
+rt_put(p_t, v3238, v3239);
 }
-g_registerFn(p_t, v2880, v2880, v2881);
-let v2934 = g_key("struct", v2880);
-rt_put(p_t, v2934, "yes");
-let v2935 = g_native(p_t);
-if (v2935) {
-let v2937 = g_cat("typedef struct { ", v2882, "} R_");
-let v2938 = g_cat(v2937, v2880, ";");
-g_declareType(p_t, v2938);
-g_tracer(p_t, v2880, v2883);
+g_registerFn(p_t, v3186, v3186, v3187);
+let v3240 = g_key("struct", v3186);
+rt_put(p_t, v3240, "yes");
+let v3241 = g_native(p_t);
+if (v3241) {
+let v3243 = g_cat("typedef struct { ", v3188, "} R_");
+let v3244 = g_cat(v3243, v3186, ";");
+g_declareType(p_t, v3244);
+g_tracer(p_t, v3186, v3189);
 }
 else {
-let v2940 = g_cat("function g_", v2880, "(");
-let v2941 = g_cat("){return {", v2884, "};}");
-let v2942 = g_cat(v2940, v2884, v2941);
-g_emit(p_t, v2942);
+let v3246 = g_cat("function g_", v3186, "(");
+let v3247 = g_cat("){return {", v3190, "};}");
+let v3248 = g_cat(v3246, v3190, v3247);
+g_emit(p_t, v3248);
 }
 }
 function g_signature(p_t, p_name) {
-let v2945 = g_key("fn", p_name);
-let v2946 = rt_lookup(p_t, v2945);
-if (!rt_eq(v2946, "")) {
-let v2948 = rt_concat("duplicate function ", p_name);
-g_error(p_t, v2948);
+let v3251 = g_key("fn", p_name);
+let v3252 = rt_lookup(p_t, v3251);
+if (!rt_eq(v3252, "")) {
+let v3254 = rt_concat("duplicate function ", p_name);
+g_error(p_t, v3254);
 }
 g_requireToken(p_t, "(");
-let v2949 = "";
-let v2950 = "";
-let v2951 = 0n;
-let v2952 = g_accept(p_t, ")");
-if ((!v2952)) {
-let v2954 = true;
+let v3255 = "";
+let v3256 = "";
+let v3257 = 0n;
+let v3258 = g_accept(p_t, ")");
+if ((!v3258)) {
+let v3260 = true;
 while (true) {
-if (!(v2954)) break;
-let v2956 = g_identifier(p_t);
-let v2957 = v2956;
-let v2958 = g_key("parameter", p_name);
-let v2959 = g_key(v2958, v2957);
-let v2960 = v2959;
-let v2961 = rt_lookup(p_t, v2960);
-if (!rt_eq(v2961, "")) {
+if (!(v3260)) break;
+let v3262 = g_identifier(p_t);
+let v3263 = v3262;
+let v3264 = g_key("parameter", p_name);
+let v3265 = g_key(v3264, v3263);
+let v3266 = v3265;
+let v3267 = rt_lookup(p_t, v3266);
+if (!rt_eq(v3267, "")) {
 g_error(p_t, "duplicate parameter");
 }
 g_requireToken(p_t, ":");
-let v2963 = g_kindOf(p_t);
-let v2964 = v2963;
-rt_put(p_t, v2960, v2964);
-let v2965 = g_key("param", p_name);
-let v2966 = rt_digits(v2951);
-let v2967 = g_key(v2965, v2966);
-rt_put(p_t, v2967, v2957);
-let v2968 = rt_add(v2951, 1n);
-v2951 = v2968;
-let v2969 = g_cat(v2949, v2964, ":");
-v2949 = v2969;
-if (!rt_eq(v2950, "")) {
-let v2971 = rt_concat(v2950, ", ");
-v2950 = v2971;
+let v3269 = g_kindOf(p_t);
+let v3270 = v3269;
+rt_put(p_t, v3266, v3270);
+let v3271 = g_key("param", p_name);
+let v3272 = rt_digits(v3257);
+let v3273 = g_key(v3271, v3272);
+rt_put(p_t, v3273, v3263);
+let v3274 = rt_add(v3257, 1n);
+v3257 = v3274;
+let v3275 = g_cat(v3255, v3270, ":");
+v3255 = v3275;
+if (!rt_eq(v3256, "")) {
+let v3277 = rt_concat(v3256, ", ");
+v3256 = v3277;
 }
-let v2972 = g_native(p_t);
-if (v2972) {
-let v2974 = g_typename(v2964);
-let v2975 = g_cat(v2950, v2974, " ");
-v2950 = v2975;
+let v3278 = g_native(p_t);
+if (v3278) {
+let v3280 = g_typename(v3270);
+let v3281 = g_cat(v3256, v3280, " ");
+v3256 = v3281;
 }
-let v2976 = g_cat(v2950, "p_", v2957);
-v2950 = v2976;
-let v2977 = g_accept(p_t, ",");
-v2954 = v2977;
+let v3282 = g_cat(v3256, "p_", v3263);
+v3256 = v3282;
+let v3283 = g_accept(p_t, ",");
+v3260 = v3283;
 }
 g_requireToken(p_t, ")");
 }
-let v2978 = "Unit";
-let v2979 = g_accept(p_t, "->");
-if (v2979) {
-let v2981 = g_kindOf(p_t);
-v2978 = v2981;
+let v3284 = "Unit";
+let v3285 = g_accept(p_t, "->");
+if (v3285) {
+let v3287 = g_kindOf(p_t);
+v3284 = v3287;
 }
-g_registerFn(p_t, p_name, v2978, v2949);
-let v2982 = g_key("arity", p_name);
-let v2983 = rt_digits(v2951);
-rt_put(p_t, v2982, v2983);
-let v2984 = "function";
-let v2985 = g_native(p_t);
-if (v2985) {
-let v2987 = g_typename(v2978);
-v2984 = v2987;
-let v2988 = g_key("async", p_name);
-let v2989 = rt_lookup(p_t, v2988);
-if (!rt_eq(v2989, "")) {
-v2984 = "Future";
+g_registerFn(p_t, p_name, v3284, v3255);
+let v3288 = g_key("arity", p_name);
+let v3289 = rt_digits(v3257);
+rt_put(p_t, v3288, v3289);
+let v3290 = "function";
+let v3291 = g_native(p_t);
+if (v3291) {
+let v3293 = g_typename(v3284);
+v3290 = v3293;
+let v3294 = g_key("async", p_name);
+let v3295 = rt_lookup(p_t, v3294);
+if (!rt_eq(v3295, "")) {
+v3290 = "Future";
 }
-if (rt_eq(v2950, "")) {
-v2950 = "void";
+if (rt_eq(v3256, "")) {
+v3256 = "void";
 }
 }
-let v2992 = g_key("symbol", p_name);
-let v2993 = rt_lookup(p_t, v2992);
-let v2994 = g_cat(v2984, " ", v2993);
-let v2995 = rt_concat(v2950, ")");
-let v2996 = g_cat(v2994, "(", v2995);
-return v2996;
+let v3298 = g_key("symbol", p_name);
+let v3299 = rt_lookup(p_t, v3298);
+let v3300 = g_cat(v3290, " ", v3299);
+let v3301 = rt_concat(v3256, ")");
+let v3302 = g_cat(v3300, "(", v3301);
+return v3302;
 }
 function g_sibling(p_file, p_name) {
-let v2999 = rt_bytes(p_file);
-let v3000 = v2999;
+let v3305 = rt_bytes(p_file);
+let v3306 = v3305;
 while (true) {
-let v3001 = (v3000>0n);
-if (v3001) {
-let v3002 = rt_sub(v3000, 1n);
-let v3003 = rt_byteAt(p_file, v3002);
-v3001 = (v3003!=47n); }
-let v3004 = v3001;
-if (v3004) {
-let v3005 = rt_sub(v3000, 1n);
-let v3006 = rt_byteAt(p_file, v3005);
-v3004 = (v3006!=92n); }
-if (!(v3004)) break;
-let v3008 = rt_sub(v3000, 1n);
-v3000 = v3008;
+let v3307 = (v3306>0n);
+if (v3307) {
+let v3308 = rt_sub(v3306, 1n);
+let v3309 = rt_byteAt(p_file, v3308);
+v3307 = (v3309!=47n); }
+let v3310 = v3307;
+if (v3310) {
+let v3311 = rt_sub(v3306, 1n);
+let v3312 = rt_byteAt(p_file, v3311);
+v3310 = (v3312!=92n); }
+if (!(v3310)) break;
+let v3314 = rt_sub(v3306, 1n);
+v3306 = v3314;
 }
-let v3009 = rt_cut(p_file, 0n, v3000);
-let v3010 = g_cat(v3009, p_name, ".gran");
-return v3010;
+let v3315 = rt_cut(p_file, 0n, v3306);
+let v3316 = g_cat(v3315, p_name, ".gran");
+return v3316;
 }
 function g_interfaceDecl(p_t) {
-let v3013 = g_identifier(p_t);
-let v3014 = v3013;
-let v3015 = g_key("interface", v3014);
-let v3016 = v3015;
-let v3017 = rt_lookup(p_t, v3016);
-if (!rt_eq(v3017, "")) {
+let v3319 = g_identifier(p_t);
+let v3320 = v3319;
+let v3321 = g_key("interface", v3320);
+let v3322 = v3321;
+let v3323 = rt_lookup(p_t, v3322);
+if (!rt_eq(v3323, "")) {
 g_error(p_t, "duplicate interface");
 }
 g_requireToken(p_t, "{");
-let v3019 = 0n;
+let v3325 = 0n;
 rt_put(p_t, "typeVar", "Self");
 rt_put(p_t, "concrete", "Generic");
 while (true) {
-let v3020 = g_accept(p_t, "}");
-if (!((!v3020))) break;
+let v3326 = g_accept(p_t, "}");
+if (!((!v3326))) break;
 g_requireToken(p_t, "fn");
-let v3022 = g_identifier(p_t);
-let v3023 = v3022;
-let v3024 = g_key(v3016, v3023);
-let v3025 = v3024;
-let v3026 = g_signature(p_t, v3025);
-let v3027 = g_key("param", v3025);
-let v3028 = g_key(v3027, "0");
-let v3029 = rt_lookup(p_t, v3028);
-let v3030 = !rt_eq(v3029, "self");
-if (!v3030) {
-let v3031 = g_key("parameter", v3025);
-let v3032 = g_key(v3031, "self");
-let v3033 = rt_lookup(p_t, v3032);
-v3030 = !rt_eq(v3033, "Generic"); }
-if (v3030) {
+let v3328 = g_identifier(p_t);
+let v3329 = v3328;
+let v3330 = g_key(v3322, v3329);
+let v3331 = v3330;
+let v3332 = g_signature(p_t, v3331);
+let v3333 = g_key("param", v3331);
+let v3334 = g_key(v3333, "0");
+let v3335 = rt_lookup(p_t, v3334);
+let v3336 = !rt_eq(v3335, "self");
+if (!v3336) {
+let v3337 = g_key("parameter", v3331);
+let v3338 = g_key(v3337, "self");
+let v3339 = rt_lookup(p_t, v3338);
+v3336 = !rt_eq(v3339, "Generic"); }
+if (v3336) {
 g_error(p_t, "first interface parameter must be self: Self");
 }
-let v3035 = rt_digits(v3019);
-let v3036 = g_key(v3016, v3035);
-rt_put(p_t, v3036, v3023);
-let v3037 = rt_add(v3019, 1n);
-v3019 = v3037;
+let v3341 = rt_digits(v3325);
+let v3342 = g_key(v3322, v3341);
+rt_put(p_t, v3342, v3329);
+let v3343 = rt_add(v3325, 1n);
+v3325 = v3343;
 g_requireToken(p_t, ";");
 }
 rt_put(p_t, "typeVar", "");
-if ((v3019==0n)) {
+if ((v3325==0n)) {
 g_error(p_t, "empty interface");
 }
-let v3039 = rt_digits(v3019);
-rt_put(p_t, v3016, v3039);
+let v3345 = rt_digits(v3325);
+rt_put(p_t, v3322, v3345);
 }
 function g_concreteSelf(p_k, p_owner) {
 if (rt_eq(p_k, "Generic")) {
@@ -5710,1777 +6280,1907 @@ return p_owner;
 return p_k;
 }
 function g_parameterKind(p_t, p_name, p_i) {
-let v3045 = g_key("param", p_name);
-let v3046 = rt_digits(p_i);
-let v3047 = g_key(v3045, v3046);
-let v3048 = rt_lookup(p_t, v3047);
-let v3049 = v3048;
-let v3050 = g_key("parameter", p_name);
-let v3051 = g_key(v3050, v3049);
-let v3052 = rt_lookup(p_t, v3051);
-return v3052;
+let v3351 = g_key("param", p_name);
+let v3352 = rt_digits(p_i);
+let v3353 = g_key(v3351, v3352);
+let v3354 = rt_lookup(p_t, v3353);
+let v3355 = v3354;
+let v3356 = g_key("parameter", p_name);
+let v3357 = g_key(v3356, v3355);
+let v3358 = rt_lookup(p_t, v3357);
+return v3358;
 }
 function g_implementation(p_t, p_file, p_index) {
-let v3055 = g_identifier(p_t);
-let v3056 = v3055;
-let v3057 = g_key("interface", v3056);
-let v3058 = v3057;
-let v3059 = rt_lookup(p_t, v3058);
-if (rt_eq(v3059, "")) {
+let v3361 = g_identifier(p_t);
+let v3362 = v3361;
+let v3363 = g_key("interface", v3362);
+let v3364 = v3363;
+let v3365 = rt_lookup(p_t, v3364);
+if (rt_eq(v3365, "")) {
 g_error(p_t, "unknown interface");
 }
 g_requireToken(p_t, "for");
-let v3061 = g_identifier(p_t);
-let v3062 = v3061;
-let v3063 = g_key("struct", v3062);
-let v3064 = rt_lookup(p_t, v3063);
-if (rt_eq(v3064, "")) {
+let v3367 = g_identifier(p_t);
+let v3368 = v3367;
+let v3369 = g_key("struct", v3368);
+let v3370 = rt_lookup(p_t, v3369);
+if (rt_eq(v3370, "")) {
 g_error(p_t, "impl requires a record");
 }
-let v3066 = g_key("impl", v3056);
-let v3067 = g_key(v3066, v3062);
-let v3068 = v3067;
-let v3069 = rt_lookup(p_t, v3068);
-if (!rt_eq(v3069, "")) {
+let v3372 = g_key("impl", v3362);
+let v3373 = g_key(v3372, v3368);
+let v3374 = v3373;
+let v3375 = rt_lookup(p_t, v3374);
+if (!rt_eq(v3375, "")) {
 g_error(p_t, "duplicate interface implementation");
 }
-let v3071 = rt_concat(v3062, "::");
-let v3072 = v3071;
+let v3377 = rt_concat(v3368, "::");
+let v3378 = v3377;
 g_requireToken(p_t, "{");
-let v3073 = g_scan(p_t, p_file, v3072, p_index, true);
-let v3074 = v3073;
+let v3379 = g_scan(p_t, p_file, v3378, p_index, true);
+let v3380 = v3379;
 g_requireToken(p_t, "}");
-let v3075 = rt_lookup(p_t, v3058);
-let v3076 = rt_number(v3075);
-let v3077 = v3076;
-let v3078 = rt_sub(v3074, p_index);
-if ((v3078!=v3077)) {
+let v3381 = rt_lookup(p_t, v3364);
+let v3382 = rt_number(v3381);
+let v3383 = v3382;
+let v3384 = rt_sub(v3380, p_index);
+if ((v3384!=v3383)) {
 g_error(p_t, "wrong method count");
 }
-let v3080 = rt_dictionary();
-let v3081 = v3080;
-let v3082 = p_index;
+let v3386 = rt_dictionary();
+let v3387 = v3386;
+let v3388 = p_index;
 while (true) {
-if (!((v3082<v3074))) break;
-let v3084 = rt_digits(v3082);
-let v3085 = g_key("function", v3084);
-let v3086 = rt_lookup(p_t, v3085);
-let v3087 = v3086;
-rt_put(v3081, v3087, "yes");
-let v3088 = rt_add(v3082, 1n);
-v3082 = v3088;
+if (!((v3388<v3380))) break;
+let v3390 = rt_digits(v3388);
+let v3391 = g_key("function", v3390);
+let v3392 = rt_lookup(p_t, v3391);
+let v3393 = v3392;
+rt_put(v3387, v3393, "yes");
+let v3394 = rt_add(v3388, 1n);
+v3388 = v3394;
 }
-let v3089 = 0n;
+let v3395 = 0n;
 while (true) {
-if (!((v3089<v3077))) break;
-let v3091 = rt_digits(v3089);
-let v3092 = g_key(v3058, v3091);
-let v3093 = rt_lookup(p_t, v3092);
-let v3094 = v3093;
-let v3095 = g_key(v3058, v3094);
-let v3096 = v3095;
-let v3097 = rt_concat(v3072, v3094);
-let v3098 = v3097;
-let v3099 = rt_lookup(v3081, v3098);
-if (rt_eq(v3099, "")) {
-let v3101 = rt_concat("missing interface method ", v3098);
-g_error(p_t, v3101);
+if (!((v3395<v3383))) break;
+let v3397 = rt_digits(v3395);
+let v3398 = g_key(v3364, v3397);
+let v3399 = rt_lookup(p_t, v3398);
+let v3400 = v3399;
+let v3401 = g_key(v3364, v3400);
+let v3402 = v3401;
+let v3403 = rt_concat(v3378, v3400);
+let v3404 = v3403;
+let v3405 = rt_lookup(v3387, v3404);
+if (rt_eq(v3405, "")) {
+let v3407 = rt_concat("missing interface method ", v3404);
+g_error(p_t, v3407);
 }
-let v3102 = g_key("generic", v3098);
-let v3103 = rt_lookup(p_t, v3102);
-if (!rt_eq(v3103, "")) {
+let v3408 = g_key("generic", v3404);
+let v3409 = rt_lookup(p_t, v3408);
+if (!rt_eq(v3409, "")) {
 g_error(p_t, "generic interface methods are unsupported");
 }
-let v3105 = g_key("arity", v3096);
-let v3106 = rt_lookup(p_t, v3105);
-let v3107 = v3106;
-let v3108 = g_key("arity", v3098);
-let v3109 = rt_lookup(p_t, v3108);
-if (!rt_eq(v3109, v3107)) {
-let v3111 = rt_concat("wrong parameter count for ", v3098);
-g_error(p_t, v3111);
+let v3411 = g_key("arity", v3402);
+let v3412 = rt_lookup(p_t, v3411);
+let v3413 = v3412;
+let v3414 = g_key("arity", v3404);
+let v3415 = rt_lookup(p_t, v3414);
+if (!rt_eq(v3415, v3413)) {
+let v3417 = rt_concat("wrong parameter count for ", v3404);
+g_error(p_t, v3417);
 }
-let v3112 = 0n;
+let v3418 = 0n;
 while (true) {
-let v3113 = rt_number(v3107);
-if (!((v3112<v3113))) break;
-let v3115 = g_parameterKind(p_t, v3096, v3112);
-let v3116 = g_concreteSelf(v3115, v3062);
-let v3117 = g_parameterKind(p_t, v3098, v3112);
-g_same(p_t, v3116, v3117);
-let v3118 = rt_add(v3112, 1n);
-v3112 = v3118;
+let v3419 = rt_number(v3413);
+if (!((v3418<v3419))) break;
+let v3421 = g_parameterKind(p_t, v3402, v3418);
+let v3422 = g_concreteSelf(v3421, v3368);
+let v3423 = g_parameterKind(p_t, v3404, v3418);
+g_same(p_t, v3422, v3423);
+let v3424 = rt_add(v3418, 1n);
+v3418 = v3424;
 }
-let v3119 = g_key("fn", v3096);
-let v3120 = rt_lookup(p_t, v3119);
-let v3121 = g_concreteSelf(v3120, v3062);
-let v3122 = g_key("fn", v3098);
-let v3123 = rt_lookup(p_t, v3122);
-g_same(p_t, v3121, v3123);
-let v3124 = rt_add(v3089, 1n);
-v3089 = v3124;
+let v3425 = g_key("fn", v3402);
+let v3426 = rt_lookup(p_t, v3425);
+let v3427 = g_concreteSelf(v3426, v3368);
+let v3428 = g_key("fn", v3404);
+let v3429 = rt_lookup(p_t, v3428);
+g_same(p_t, v3427, v3429);
+let v3430 = rt_add(v3395, 1n);
+v3395 = v3430;
 }
-rt_put(p_t, v3068, "yes");
-return v3074;
+rt_put(p_t, v3374, "yes");
+return v3380;
 }
 function g_scan(p_t, p_file, p_space, p_index, p_inlineBody) {
-let v3127 = p_index;
+let v3433 = p_index;
 while (true) {
-let v3128 = g_peek(p_t);
-let v3129 = !rt_eq(v3128, "");
-if (v3129) {
-let v3130 = p_inlineBody;
-if (v3130) {
-let v3131 = g_peek(p_t);
-v3130 = rt_eq(v3131, "}"); }
-v3129 = (!v3130); }
-if (!(v3129)) break;
-let v3133 = rt_eq(p_space, "");
-if (v3133) {
-let v3134 = g_accept(p_t, "interface");
-v3133 = v3134; }
-if (v3133) {
+let v3434 = g_peek(p_t);
+let v3435 = !rt_eq(v3434, "");
+if (v3435) {
+let v3436 = p_inlineBody;
+if (v3436) {
+let v3437 = g_peek(p_t);
+v3436 = rt_eq(v3437, "}"); }
+v3435 = (!v3436); }
+if (!(v3435)) break;
+let v3439 = rt_eq(p_space, "");
+if (v3439) {
+let v3440 = g_accept(p_t, "interface");
+v3439 = v3440; }
+if (v3439) {
 g_interfaceDecl(p_t);
 }
 else {
-let v3136 = rt_eq(p_space, "");
-if (v3136) {
-let v3137 = g_accept(p_t, "impl");
-v3136 = v3137; }
-if (v3136) {
-let v3139 = g_implementation(p_t, p_file, v3127);
-v3127 = v3139;
+let v3442 = rt_eq(p_space, "");
+if (v3442) {
+let v3443 = g_accept(p_t, "impl");
+v3442 = v3443; }
+if (v3442) {
+let v3445 = g_implementation(p_t, p_file, v3433);
+v3433 = v3445;
 }
 else {
-let v3140 = g_accept(p_t, "mod");
-if (v3140) {
+let v3446 = g_accept(p_t, "mod");
+if (v3446) {
 if (!rt_eq(p_space, "")) {
 g_error(p_t, "nested module");
 }
-let v3143 = g_identifier(p_t);
-let v3144 = v3143;
-let v3145 = g_key("module", v3144);
-let v3146 = rt_lookup(p_t, v3145);
-if (!rt_eq(v3146, "")) {
+let v3449 = g_identifier(p_t);
+let v3450 = v3449;
+let v3451 = g_key("module", v3450);
+let v3452 = rt_lookup(p_t, v3451);
+if (!rt_eq(v3452, "")) {
 g_error(p_t, "duplicate module");
 }
-let v3148 = g_key("module", v3144);
-rt_put(p_t, v3148, "yes");
-let v3149 = rt_concat(v3144, "::");
-let v3150 = v3149;
-let v3151 = g_accept(p_t, ";");
-if (v3151) {
-let v3153 = rt_lookup(p_t, "pos");
-let v3154 = v3153;
-let v3155 = g_sibling(p_file, v3144);
-let v3156 = v3155;
-let v3157 = rt_lookup(p_t, "testEntry");
-if (rt_eq(p_file, v3157)) {
-let v3159 = rt_concat(v3144, ".gran");
-v3156 = v3159;
+let v3454 = g_key("module", v3450);
+rt_put(p_t, v3454, "yes");
+let v3455 = rt_concat(v3450, "::");
+let v3456 = v3455;
+let v3457 = g_accept(p_t, ";");
+if (v3457) {
+let v3459 = rt_lookup(p_t, "pos");
+let v3460 = v3459;
+let v3461 = g_sibling(p_file, v3450);
+let v3462 = v3461;
+let v3463 = rt_lookup(p_t, "testEntry");
+if (rt_eq(p_file, v3463)) {
+let v3465 = rt_concat(v3450, ".gran");
+v3462 = v3465;
 }
-let v3160 = g_key("dependency", v3144);
-let v3161 = rt_hasKey(p_t, v3160);
-if (v3161) {
-let v3163 = g_key("dependencyFile", v3144);
-let v3164 = rt_lookup(p_t, v3163);
-v3156 = v3164;
-let v3165 = g_key("dependency", v3144);
-let v3166 = rt_lookup(p_t, v3165);
-g_lex(p_t, v3156, v3166);
+let v3466 = g_key("dependency", v3450);
+let v3467 = rt_hasKey(p_t, v3466);
+if (v3467) {
+let v3469 = g_key("dependencyFile", v3450);
+let v3470 = rt_lookup(p_t, v3469);
+v3462 = v3470;
+let v3471 = g_key("dependency", v3450);
+let v3472 = rt_lookup(p_t, v3471);
+g_lex(p_t, v3462, v3472);
 }
 else {
-if (rt_eq(p_file, v3156)) {
+if (rt_eq(p_file, v3462)) {
 g_error(p_t, "cannot import current file");
 }
-let v3169 = rt_hasKey(p_t, "compilerSources");
-if (v3169) {
-let v3171 = g_kit(p_t, v3156);
-g_lex(p_t, v3156, v3171);
+let v3475 = rt_hasKey(p_t, "compilerSources");
+if (v3475) {
+let v3477 = g_kit(p_t, v3462);
+g_lex(p_t, v3462, v3477);
 }
 else {
-let v3173 = rt_readText(v3156);
-g_lex(p_t, v3156, v3173);
+let v3479 = rt_readText(v3462);
+g_lex(p_t, v3462, v3479);
 }
 }
-let v3174 = g_scan(p_t, v3156, v3150, v3127, false);
-v3127 = v3174;
-rt_put(p_t, "pos", v3154);
+let v3480 = g_scan(p_t, v3462, v3456, v3433, false);
+v3433 = v3480;
+rt_put(p_t, "pos", v3460);
 }
 else {
 g_requireToken(p_t, "{");
-let v3176 = g_scan(p_t, p_file, v3150, v3127, true);
-v3127 = v3176;
+let v3482 = g_scan(p_t, p_file, v3456, v3433, true);
+v3433 = v3482;
 g_requireToken(p_t, "}");
 }
 }
 else {
-let v3177 = rt_eq(p_space, "");
-if (v3177) {
-let v3178 = g_accept(p_t, "enum");
-v3177 = v3178; }
-if (v3177) {
+let v3483 = rt_eq(p_space, "");
+if (v3483) {
+let v3484 = g_accept(p_t, "enum");
+v3483 = v3484; }
+if (v3483) {
 g_enumeration(p_t);
 }
 else {
-let v3180 = g_accept(p_t, "struct");
-if (v3180) {
+let v3486 = g_accept(p_t, "struct");
+if (v3486) {
 if (!rt_eq(p_space, "")) {
 g_error(p_t, "declare records in the entry file");
 }
 g_record(p_t);
 }
 else {
-let v3184 = g_accept(p_t, "async");
-let v3185 = v3184;
+let v3490 = g_accept(p_t, "async");
+let v3491 = v3490;
 g_requireToken(p_t, "fn");
-let v3186 = g_identifier(p_t);
-let v3187 = rt_concat(p_space, v3186);
-let v3188 = v3187;
-if (v3185) {
-let v3190 = rt_lookup(p_t, "web");
-if (rt_eq(v3190, "yes")) {
+let v3492 = g_identifier(p_t);
+let v3493 = rt_concat(p_space, v3492);
+let v3494 = v3493;
+if (v3491) {
+let v3496 = rt_lookup(p_t, "web");
+if (rt_eq(v3496, "yes")) {
 g_error(p_t, "async fn requires a native or Node target");
 }
-let v3192 = g_key("async", v3188);
-rt_put(p_t, v3192, "yes");
+let v3498 = g_key("async", v3494);
+rt_put(p_t, v3498, "yes");
 rt_put(p_t, "schedulerHost", "yes");
 }
-let v3193 = rt_eq(v3188, "Some");
-if (!v3193) {
-v3193 = rt_eq(v3188, "None"); }
-let v3194 = v3193;
-if (!v3194) {
-v3194 = rt_eq(v3188, "print"); }
-let v3195 = v3194;
-if (!v3195) {
-v3195 = rt_eq(v3188, "Ok"); }
-let v3196 = v3195;
-if (!v3196) {
-v3196 = rt_eq(v3188, "Err"); }
-if (v3196) {
+let v3499 = rt_eq(v3494, "Some");
+if (!v3499) {
+v3499 = rt_eq(v3494, "None"); }
+let v3500 = v3499;
+if (!v3500) {
+v3500 = rt_eq(v3494, "print"); }
+let v3501 = v3500;
+if (!v3501) {
+v3501 = rt_eq(v3494, "Ok"); }
+let v3502 = v3501;
+if (!v3502) {
+v3502 = rt_eq(v3494, "Err"); }
+if (v3502) {
 g_error(p_t, "reserved function name");
 }
-let v3198 = rt_digits(v3127);
-let v3199 = rt_concat("module_fn_", v3198);
-let v3200 = v3199;
+let v3504 = rt_digits(v3433);
+let v3505 = rt_concat("module_fn_", v3504);
+let v3506 = v3505;
 if (rt_eq(p_space, "")) {
-let v3202 = rt_concat("g_", v3188);
-v3200 = v3202;
+let v3508 = rt_concat("g_", v3494);
+v3506 = v3508;
 }
-let v3203 = g_key("symbol", v3188);
-rt_put(p_t, v3203, v3200);
-let v3204 = g_key("space", v3188);
-rt_put(p_t, v3204, p_space);
-let v3205 = g_accept(p_t, "<");
-let v3206 = v3205;
-if (v3206) {
-let v3208 = g_identifier(p_t);
-let v3209 = v3208;
-rt_put(p_t, "typeVar", v3209);
+let v3509 = g_key("symbol", v3494);
+rt_put(p_t, v3509, v3506);
+let v3510 = g_key("space", v3494);
+rt_put(p_t, v3510, p_space);
+let v3511 = g_accept(p_t, "<");
+let v3512 = v3511;
+if (v3512) {
+let v3514 = g_identifier(p_t);
+let v3515 = v3514;
+rt_put(p_t, "typeVar", v3515);
 rt_put(p_t, "concrete", "Generic");
-let v3210 = g_key("generic", v3188);
-rt_put(p_t, v3210, v3209);
-let v3211 = g_accept(p_t, ":");
-if (v3211) {
-let v3213 = g_identifier(p_t);
-let v3214 = v3213;
-let v3215 = g_key("interface", v3214);
-let v3216 = rt_lookup(p_t, v3215);
-if (rt_eq(v3216, "")) {
+let v3516 = g_key("generic", v3494);
+rt_put(p_t, v3516, v3515);
+let v3517 = g_accept(p_t, ":");
+if (v3517) {
+let v3519 = g_identifier(p_t);
+let v3520 = v3519;
+let v3521 = g_key("interface", v3520);
+let v3522 = rt_lookup(p_t, v3521);
+if (rt_eq(v3522, "")) {
 g_error(p_t, "unknown interface bound");
 }
-let v3218 = g_key("constraint", v3188);
-rt_put(p_t, v3218, v3214);
+let v3524 = g_key("constraint", v3494);
+rt_put(p_t, v3524, v3520);
 }
 g_requireToken(p_t, ">");
-let v3219 = g_key("template", v3188);
-let v3220 = rt_lookup(p_t, "pos");
-rt_put(p_t, v3219, v3220);
+let v3525 = g_key("template", v3494);
+let v3526 = rt_lookup(p_t, "pos");
+rt_put(p_t, v3525, v3526);
 }
-let v3221 = g_signature(p_t, v3188);
-let v3222 = v3221;
+let v3527 = g_signature(p_t, v3494);
+let v3528 = v3527;
 rt_put(p_t, "typeVar", "");
-if (v3206) {
-let v3224 = g_key("param", v3188);
-let v3225 = g_key(v3224, "0");
-let v3226 = rt_lookup(p_t, v3225);
-let v3227 = v3226;
-let v3228 = g_key("parameter", v3188);
-let v3229 = g_key(v3228, v3227);
-let v3230 = rt_lookup(p_t, v3229);
-if (!rt_eq(v3230, "Generic")) {
+if (v3512) {
+let v3530 = g_key("param", v3494);
+let v3531 = g_key(v3530, "0");
+let v3532 = rt_lookup(p_t, v3531);
+let v3533 = v3532;
+let v3534 = g_key("parameter", v3494);
+let v3535 = g_key(v3534, v3533);
+let v3536 = rt_lookup(p_t, v3535);
+if (!rt_eq(v3536, "Generic")) {
 g_error(p_t, "generic function must take its type parameter first");
 }
 }
-let v3232 = rt_digits(v3127);
-let v3233 = g_key("function", v3232);
-rt_put(p_t, v3233, v3188);
-let v3234 = g_key("header", v3188);
-rt_put(p_t, v3234, v3222);
-let v3235 = g_key("body", v3188);
-let v3236 = rt_lookup(p_t, "pos");
-rt_put(p_t, v3235, v3236);
-let v3237 = g_native(p_t);
-let v3238 = v3237;
-if (v3238) {
-v3238 = (!v3206); }
-if (v3238) {
-let v3240 = rt_lookup(p_t, "prototypes");
-let v3241 = g_cat(v3240, v3222, ";\n");
-rt_put(p_t, "prototypes", v3241);
+let v3538 = rt_digits(v3433);
+let v3539 = g_key("function", v3538);
+rt_put(p_t, v3539, v3494);
+let v3540 = g_key("header", v3494);
+rt_put(p_t, v3540, v3528);
+let v3541 = g_key("body", v3494);
+let v3542 = rt_lookup(p_t, "pos");
+rt_put(p_t, v3541, v3542);
+let v3543 = g_native(p_t);
+let v3544 = v3543;
+if (v3544) {
+v3544 = (!v3512); }
+if (v3544) {
+let v3546 = rt_lookup(p_t, "prototypes");
+let v3547 = g_cat(v3546, v3528, ";\n");
+rt_put(p_t, "prototypes", v3547);
 }
-let v3242 = rt_add(v3127, 1n);
-v3127 = v3242;
+let v3548 = rt_add(v3433, 1n);
+v3433 = v3548;
 g_requireToken(p_t, "{");
-let v3243 = 1n;
+let v3549 = 1n;
 while (true) {
-if (!((v3243>0n))) break;
-let v3245 = g_take(p_t);
-let v3246 = v3245;
-if (rt_eq(v3246, "{")) {
-let v3248 = rt_add(v3243, 1n);
-v3243 = v3248;
+if (!((v3549>0n))) break;
+let v3551 = g_take(p_t);
+let v3552 = v3551;
+if (rt_eq(v3552, "{")) {
+let v3554 = rt_add(v3549, 1n);
+v3549 = v3554;
 }
-if (rt_eq(v3246, "}")) {
-let v3250 = rt_sub(v3243, 1n);
-v3243 = v3250;
-}
-}
+if (rt_eq(v3552, "}")) {
+let v3556 = rt_sub(v3549, 1n);
+v3549 = v3556;
 }
 }
 }
 }
 }
 }
-return v3127;
+}
+}
+return v3433;
 }
 function g_fresh(p_t) {
-let v3253 = rt_lookup(p_t, "counter");
-let v3254 = rt_number(v3253);
-let v3255 = rt_add(v3254, 1n);
-let v3256 = rt_digits(v3255);
-let v3257 = v3256;
-rt_put(p_t, "counter", v3257);
-let v3258 = rt_concat("v", v3257);
-return v3258;
+let v3559 = rt_lookup(p_t, "counter");
+let v3560 = rt_number(v3559);
+let v3561 = rt_add(v3560, 1n);
+let v3562 = rt_digits(v3561);
+let v3563 = v3562;
+rt_put(p_t, "counter", v3563);
+let v3564 = rt_concat("v", v3563);
+return v3564;
 }
 function g_bind(p_t, p_name, p_k, p_code, p_mutable) {
-let v3261 = rt_lookup(p_t, "scope");
-let v3262 = g_key(v3261, p_name);
-let v3263 = v3262;
-let v3264 = rt_lookup(p_t, v3263);
-if (!rt_eq(v3264, "")) {
-let v3266 = rt_concat("duplicate binding ", p_name);
-g_error(p_t, v3266);
+let v3567 = rt_lookup(p_t, "scope");
+let v3568 = g_key(v3567, p_name);
+let v3569 = v3568;
+let v3570 = rt_lookup(p_t, v3569);
+if (!rt_eq(v3570, "")) {
+let v3572 = rt_concat("duplicate binding ", p_name);
+g_error(p_t, v3572);
 }
 if (rt_eq(p_k, "Unit")) {
 g_error(p_t, "cannot bind a void call");
 }
-rt_put(p_t, v3263, p_code);
-let v3268 = rt_lookup(p_t, "debugFile");
-if (!rt_eq(v3268, "")) {
-let v3270 = rt_lookup(p_t, "scope");
-let v3271 = g_key("visible", v3270);
-let v3272 = v3271;
-let v3273 = rt_lookup(p_t, v3272);
-let v3274 = g_cat("[\"", p_name, "\"]:");
-let v3275 = rt_concat(p_code, ",");
-let v3276 = g_cat(v3273, v3274, v3275);
-rt_put(p_t, v3272, v3276);
+rt_put(p_t, v3569, p_code);
+let v3574 = rt_lookup(p_t, "debugFile");
+if (!rt_eq(v3574, "")) {
+let v3576 = rt_lookup(p_t, "scope");
+let v3577 = g_key("visible", v3576);
+let v3578 = v3577;
+let v3579 = rt_lookup(p_t, v3578);
+let v3580 = g_cat("[\"", p_name, "\"]:");
+let v3581 = rt_concat(p_code, ",");
+let v3582 = g_cat(v3579, v3580, v3581);
+rt_put(p_t, v3578, v3582);
 }
-let v3277 = g_key("kind", p_code);
-rt_put(p_t, v3277, p_k);
+let v3583 = g_key("kind", p_code);
+rt_put(p_t, v3583, p_k);
 if (p_mutable) {
-let v3279 = g_key("mut", p_code);
-rt_put(p_t, v3279, "yes");
+let v3585 = g_key("mut", p_code);
+rt_put(p_t, v3585, "yes");
 }
 else {
-let v3281 = g_key("mut", p_code);
-rt_put(p_t, v3281, "");
+let v3587 = g_key("mut", p_code);
+rt_put(p_t, v3587, "");
 }
 }
 function g_findBinding(p_t, p_name) {
-let v3284 = rt_lookup(p_t, "scope");
-let v3285 = v3284;
+let v3590 = rt_lookup(p_t, "scope");
+let v3591 = v3590;
 while (true) {
-if (!(!rt_eq(v3285, ""))) break;
-let v3287 = g_key(v3285, p_name);
-let v3288 = rt_lookup(p_t, v3287);
-let v3289 = v3288;
-if (!rt_eq(v3289, "")) {
-return v3289;
+if (!(!rt_eq(v3591, ""))) break;
+let v3593 = g_key(v3591, p_name);
+let v3594 = rt_lookup(p_t, v3593);
+let v3595 = v3594;
+if (!rt_eq(v3595, "")) {
+return v3595;
 }
-let v3291 = g_key("parent", v3285);
-let v3292 = rt_lookup(p_t, v3291);
-v3285 = v3292;
+let v3597 = g_key("parent", v3591);
+let v3598 = rt_lookup(p_t, v3597);
+v3591 = v3598;
 }
 return "";
 }
 function g_variable(p_t, p_name, p_token) {
-let v3295 = g_findBinding(p_t, p_name);
-let v3296 = v3295;
-if (rt_eq(v3296, "")) {
-let v3298 = rt_concat("unknown variable ", p_name);
-g_errorAt(p_t, p_token, v3298);
+let v3601 = g_findBinding(p_t, p_name);
+let v3602 = v3601;
+if (rt_eq(v3602, "")) {
+let v3604 = rt_concat("unknown variable ", p_name);
+g_errorAt(p_t, p_token, v3604);
 }
-let v3299 = g_key("kind", v3296);
-let v3300 = rt_lookup(p_t, v3299);
-let v3301 = v3300;
-let v3302 = g_x64(p_t);
-let v3303 = v3302;
-if (v3303) {
-v3303 = rt_eq(v3296, "arg"); }
-if (v3303) {
-let v3305 = g_Expr("Int", "-16(%rbp)");
-return v3305;
+let v3605 = g_key("kind", v3602);
+let v3606 = rt_lookup(p_t, v3605);
+let v3607 = v3606;
+let v3608 = g_x64(p_t);
+let v3609 = v3608;
+if (v3609) {
+v3609 = rt_eq(v3602, "arg"); }
+if (v3609) {
+let v3611 = g_Expr("Int", "-16(%rbp)");
+return v3611;
 }
-let v3306 = rt_lookup(p_t, "lambda");
-let v3307 = !rt_eq(v3306, "");
-if (v3307) {
-v3307 = !rt_eq(v3296, "arg"); }
-if (v3307) {
-g_same(p_t, "Int", v3301);
-let v3309 = rt_lookup(p_t, "captureCount");
-let v3310 = v3309;
-let v3311 = g_x64(p_t);
-if (v3311) {
-let v3313 = rt_lookup(p_t, "captures");
-let v3314 = v3313;
-if (!rt_eq(v3314, "")) {
-let v3316 = rt_concat(v3314, ", ");
-v3314 = v3316;
+let v3612 = rt_lookup(p_t, "lambda");
+let v3613 = !rt_eq(v3612, "");
+if (v3613) {
+v3613 = !rt_eq(v3602, "arg"); }
+if (v3613) {
+g_same(p_t, "Int", v3607);
+let v3615 = rt_lookup(p_t, "captureCount");
+let v3616 = v3615;
+let v3617 = g_x64(p_t);
+if (v3617) {
+let v3619 = rt_lookup(p_t, "captures");
+let v3620 = v3619;
+if (!rt_eq(v3620, "")) {
+let v3622 = rt_concat(v3620, ", ");
+v3620 = v3622;
 }
-let v3317 = rt_concat(v3314, v3296);
-rt_put(p_t, "captures", v3317);
-let v3318 = rt_number(v3310);
-let v3319 = rt_add(v3318, 1n);
-let v3320 = rt_digits(v3319);
-rt_put(p_t, "captureCount", v3320);
-let v3321 = module_fn_26(p_t, "Int", v3310);
-let v3322 = v3321;
-let v3323 = rt_concat("-24(%rbp), ", v3322.m_code);
-let v3324 = module_fn_35(p_t, "Int", "gran_index", v3323);
-return v3324;
+let v3623 = rt_concat(v3620, v3602);
+rt_put(p_t, "captures", v3623);
+let v3624 = rt_number(v3616);
+let v3625 = rt_add(v3624, 1n);
+let v3626 = rt_digits(v3625);
+rt_put(p_t, "captureCount", v3626);
+let v3627 = module_fn_29(p_t, "Int", v3616);
+let v3628 = v3627;
+let v3629 = rt_concat("-24(%rbp), ", v3628.m_code);
+let v3630 = module_fn_41(p_t, "Int", "gran_index", v3629);
+return v3630;
 }
-let v3325 = rt_lookup(p_t, "captures");
-let v3326 = g_cat(v3325, ",", v3296);
-rt_put(p_t, "captures", v3326);
-let v3327 = rt_number(v3310);
-let v3328 = rt_add(v3327, 1n);
-let v3329 = rt_digits(v3328);
-rt_put(p_t, "captureCount", v3329);
-let v3330 = g_cat("env[", v3310, "]");
-let v3331 = g_Expr(v3301, v3330);
-return v3331;
+let v3631 = rt_lookup(p_t, "captures");
+let v3632 = g_cat(v3631, ",", v3602);
+rt_put(p_t, "captures", v3632);
+let v3633 = rt_number(v3616);
+let v3634 = rt_add(v3633, 1n);
+let v3635 = rt_digits(v3634);
+rt_put(p_t, "captureCount", v3635);
+let v3636 = g_cat("env[", v3616, "]");
+let v3637 = g_Expr(v3607, v3636);
+return v3637;
 }
-let v3332 = g_Expr(v3301, v3296);
-return v3332;
+let v3638 = g_Expr(v3607, v3602);
+return v3638;
 }
 function g_storeTemp(p_t, p_k, p_code) {
-let v3335 = g_x64(p_t);
-if (v3335) {
+let v3641 = g_x64(p_t);
+if (v3641) {
 g_error(p_t, "unsupported x64 expression");
 }
-let v3337 = rt_lookup(p_t, "lambda");
-if (!rt_eq(v3337, "")) {
-let v3339 = g_Expr(p_k, p_code);
-return v3339;
+let v3643 = rt_lookup(p_t, "lambda");
+if (!rt_eq(v3643, "")) {
+let v3645 = g_Expr(p_k, p_code);
+return v3645;
 }
 if (rt_eq(p_k, "Unit")) {
-let v3341 = rt_concat(p_code, ";");
-g_emit(p_t, v3341);
-let v3342 = g_Expr("Unit", "");
-return v3342;
+let v3647 = rt_concat(p_code, ";");
+g_emit(p_t, v3647);
+let v3648 = g_Expr("Unit", "");
+return v3648;
 }
-let v3343 = g_fresh(p_t);
-let v3344 = g_localSlot(p_t, p_k, v3343);
-let v3345 = v3344;
-let v3346 = g_declaration(p_t, p_k, v3345);
-let v3347 = rt_concat(p_code, ";");
-let v3348 = g_cat(v3346, " = ", v3347);
-g_emit(p_t, v3348);
-g_root(p_t, p_k, v3345);
-let v3349 = g_Expr(p_k, v3345);
-return v3349;
+let v3649 = g_fresh(p_t);
+let v3650 = g_localSlot(p_t, p_k, v3649);
+let v3651 = v3650;
+let v3652 = g_declaration(p_t, p_k, v3651);
+let v3653 = rt_concat(p_code, ";");
+let v3654 = g_cat(v3652, " = ", v3653);
+g_emit(p_t, v3654);
+g_root(p_t, p_k, v3651);
+let v3655 = g_Expr(p_k, v3651);
+return v3655;
 }
 function g_variant(p_t, p_k, p_ok, p_value) {
-let v3352 = g_native(p_t);
-if (v3352) {
-let v3354 = g_typename(p_k);
-let v3355 = g_cat("(", v3354, "){");
-let v3356 = v3355;
+let v3658 = g_native(p_t);
+if (v3658) {
+let v3660 = g_typename(p_k);
+let v3661 = g_cat("(", v3660, "){");
+let v3662 = v3661;
 if (p_ok) {
-let v3358 = rt_concat(v3356, ".ok=true,.val=");
-let v3359 = g_cat(v3358, p_value, "}");
-return v3359;
+let v3664 = rt_concat(v3662, ".ok=true,.val=");
+let v3665 = g_cat(v3664, p_value, "}");
+return v3665;
 }
-let v3360 = rt_concat(v3356, ".ok=false,.err=");
-let v3361 = g_cat(v3360, p_value, "}");
-return v3361;
+let v3666 = rt_concat(v3662, ".ok=false,.err=");
+let v3667 = g_cat(v3666, p_value, "}");
+return v3667;
 }
 if (p_ok) {
-let v3363 = g_cat("({ok:true,val:", p_value, "})");
-return v3363;
+let v3669 = g_cat("({ok:true,val:", p_value, "})");
+return v3669;
 }
-let v3364 = g_cat("({ok:false,err:", p_value, "})");
-return v3364;
+let v3670 = g_cat("({ok:false,err:", p_value, "})");
+return v3670;
 }
 function g_specialize(p_t, p_name, p_k) {
-let v3367 = g_key("generic", p_name);
-let v3368 = rt_lookup(p_t, v3367);
-let v3369 = v3368;
-if (rt_eq(v3369, "")) {
+let v3673 = g_key("generic", p_name);
+let v3674 = rt_lookup(p_t, v3673);
+let v3675 = v3674;
+if (rt_eq(v3675, "")) {
 return p_name;
 }
 if (rt_eq(p_k, "")) {
 g_error(p_t, "missing type argument");
 }
-let v3372 = g_key("constraint", p_name);
-let v3373 = rt_lookup(p_t, v3372);
-let v3374 = v3373;
-let v3375 = !rt_eq(v3374, "");
-if (v3375) {
-let v3376 = g_key("impl", v3374);
-let v3377 = g_key(v3376, p_k);
-let v3378 = rt_lookup(p_t, v3377);
-v3375 = rt_eq(v3378, ""); }
-if (v3375) {
-let v3380 = g_cat(p_k, " does not implement ", v3374);
-g_error(p_t, v3380);
+let v3678 = g_key("constraint", p_name);
+let v3679 = rt_lookup(p_t, v3678);
+let v3680 = v3679;
+let v3681 = !rt_eq(v3680, "");
+if (v3681) {
+let v3682 = g_key("impl", v3680);
+let v3683 = g_key(v3682, p_k);
+let v3684 = rt_lookup(p_t, v3683);
+v3681 = rt_eq(v3684, ""); }
+if (v3681) {
+let v3686 = g_cat(p_k, " does not implement ", v3680);
+g_error(p_t, v3686);
 }
-let v3381 = g_key(p_name, p_k);
-let v3382 = v3381;
-let v3383 = g_key("fn", v3382);
-let v3384 = rt_lookup(p_t, v3383);
-if (!rt_eq(v3384, "")) {
-return v3382;
+let v3687 = g_key(p_name, p_k);
+let v3688 = v3687;
+let v3689 = g_key("fn", v3688);
+let v3690 = rt_lookup(p_t, v3689);
+if (!rt_eq(v3690, "")) {
+return v3688;
 }
-let v3386 = rt_lookup(p_t, "count");
-let v3387 = v3386;
-let v3388 = rt_lookup(p_t, "pos");
-let v3389 = v3388;
-let v3390 = rt_lookup(p_t, "typeVar");
-let v3391 = v3390;
-let v3392 = rt_lookup(p_t, "concrete");
-let v3393 = v3392;
-rt_put(p_t, "typeVar", v3369);
+let v3692 = rt_lookup(p_t, "count");
+let v3693 = v3692;
+let v3694 = rt_lookup(p_t, "pos");
+let v3695 = v3694;
+let v3696 = rt_lookup(p_t, "typeVar");
+let v3697 = v3696;
+let v3698 = rt_lookup(p_t, "concrete");
+let v3699 = v3698;
+rt_put(p_t, "typeVar", v3675);
 rt_put(p_t, "concrete", p_k);
-let v3394 = g_key("template", p_name);
-let v3395 = rt_lookup(p_t, v3394);
-rt_put(p_t, "pos", v3395);
-let v3396 = g_key("symbol", v3382);
-let v3397 = rt_concat("instance_", v3387);
-rt_put(p_t, v3396, v3397);
-let v3398 = g_key("async", v3382);
-let v3399 = g_key("async", p_name);
-let v3400 = rt_lookup(p_t, v3399);
-rt_put(p_t, v3398, v3400);
-let v3401 = g_signature(p_t, v3382);
-let v3402 = v3401;
-let v3403 = g_key("function", v3387);
-rt_put(p_t, v3403, v3382);
-let v3404 = g_key("header", v3382);
-rt_put(p_t, v3404, v3402);
-let v3405 = g_key("body", v3382);
-let v3406 = rt_lookup(p_t, "pos");
-rt_put(p_t, v3405, v3406);
-let v3407 = g_key("space", v3382);
-let v3408 = g_key("space", p_name);
-let v3409 = rt_lookup(p_t, v3408);
-rt_put(p_t, v3407, v3409);
-let v3410 = g_key("substitution", v3382);
-rt_put(p_t, v3410, v3369);
-let v3411 = g_key("actual", v3382);
-rt_put(p_t, v3411, p_k);
-let v3412 = rt_number(v3387);
-let v3413 = rt_add(v3412, 1n);
-let v3414 = rt_digits(v3413);
-rt_put(p_t, "count", v3414);
-let v3415 = g_native(p_t);
-if (v3415) {
-let v3417 = rt_lookup(p_t, "prototypes");
-let v3418 = g_cat(v3417, v3402, ";\n");
-rt_put(p_t, "prototypes", v3418);
+let v3700 = g_key("template", p_name);
+let v3701 = rt_lookup(p_t, v3700);
+rt_put(p_t, "pos", v3701);
+let v3702 = g_key("symbol", v3688);
+let v3703 = rt_concat("instance_", v3693);
+rt_put(p_t, v3702, v3703);
+let v3704 = g_key("async", v3688);
+let v3705 = g_key("async", p_name);
+let v3706 = rt_lookup(p_t, v3705);
+rt_put(p_t, v3704, v3706);
+let v3707 = g_signature(p_t, v3688);
+let v3708 = v3707;
+let v3709 = g_key("function", v3693);
+rt_put(p_t, v3709, v3688);
+let v3710 = g_key("header", v3688);
+rt_put(p_t, v3710, v3708);
+let v3711 = g_key("body", v3688);
+let v3712 = rt_lookup(p_t, "pos");
+rt_put(p_t, v3711, v3712);
+let v3713 = g_key("space", v3688);
+let v3714 = g_key("space", p_name);
+let v3715 = rt_lookup(p_t, v3714);
+rt_put(p_t, v3713, v3715);
+let v3716 = g_key("substitution", v3688);
+rt_put(p_t, v3716, v3675);
+let v3717 = g_key("actual", v3688);
+rt_put(p_t, v3717, p_k);
+let v3718 = rt_number(v3693);
+let v3719 = rt_add(v3718, 1n);
+let v3720 = rt_digits(v3719);
+rt_put(p_t, "count", v3720);
+let v3721 = g_native(p_t);
+if (v3721) {
+let v3723 = rt_lookup(p_t, "prototypes");
+let v3724 = g_cat(v3723, v3708, ";\n");
+rt_put(p_t, "prototypes", v3724);
 }
-rt_put(p_t, "typeVar", v3391);
-rt_put(p_t, "concrete", v3393);
-rt_put(p_t, "pos", v3389);
-return v3382;
+rt_put(p_t, "typeVar", v3697);
+rt_put(p_t, "concrete", v3699);
+rt_put(p_t, "pos", v3695);
+return v3688;
 }
 function g_showTypes(p_types) {
-let v3421 = rt_dictionary();
-let v3422 = v3421;
-let v3423 = 0n;
-let v3424 = 0n;
+let v3727 = rt_dictionary();
+let v3728 = v3727;
+let v3729 = 0n;
+let v3730 = 0n;
 while (true) {
-let v3425 = rt_bytes(p_types);
-if (!((v3424<v3425))) break;
-let v3427 = rt_byteAt(p_types, v3424);
-if ((v3427==58n)) {
-if ((v3423!=0n)) {
-rt_pushText(v3422, ", ");
+let v3731 = rt_bytes(p_types);
+if (!((v3730<v3731))) break;
+let v3733 = rt_byteAt(p_types, v3730);
+if ((v3733==58n)) {
+if ((v3729!=0n)) {
+rt_pushText(v3728, ", ");
 }
-let v3430 = rt_cut(p_types, v3423, v3424);
-rt_pushText(v3422, v3430);
-let v3431 = rt_add(v3424, 1n);
-v3423 = v3431;
+let v3736 = rt_cut(p_types, v3729, v3730);
+rt_pushText(v3728, v3736);
+let v3737 = rt_add(v3730, 1n);
+v3729 = v3737;
 }
-let v3432 = rt_add(v3424, 1n);
-v3424 = v3432;
+let v3738 = rt_add(v3730, 1n);
+v3730 = v3738;
 }
-let v3433 = rt_finish(v3422);
-let v3434 = g_cat("(", v3433, ")");
-return v3434;
+let v3739 = rt_finish(v3728);
+let v3740 = g_cat("(", v3739, ")");
+return v3740;
+}
+function g_arithmeticBody(p_t, p_name, p_param) {
+let v3743 = g_key("body", p_name);
+let v3744 = rt_lookup(p_t, v3743);
+let v3745 = v3744;
+let v3746 = rt_eq(v3745, "");
+if (!v3746) {
+v3746 = rt_eq(p_param, ""); }
+if (v3746) {
+return false;
+}
+let v3748 = rt_number(v3745);
+let v3749 = rt_add(v3748, 1n);
+let v3750 = v3749;
+let v3751 = rt_digits(v3750);
+let v3752 = rt_lookup(p_t, v3751);
+if (!rt_eq(v3752, "return")) {
+return false;
+}
+let v3754 = rt_add(v3750, 1n);
+let v3755 = v3754;
+while (true) {
+let v3756 = rt_add(v3750, 14n);
+if (!((v3755<v3756))) break;
+let v3758 = rt_digits(v3755);
+let v3759 = rt_lookup(p_t, v3758);
+let v3760 = v3759;
+if (rt_eq(v3760, ";")) {
+let v3762 = rt_add(v3755, 1n);
+let v3763 = rt_digits(v3762);
+let v3764 = rt_lookup(p_t, v3763);
+return rt_eq(v3764, "}");
+}
+let v3765 = !rt_eq(v3760, p_param);
+if (v3765) {
+v3765 = !rt_eq(v3760, "+"); }
+let v3766 = v3765;
+if (v3766) {
+v3766 = !rt_eq(v3760, "-"); }
+let v3767 = v3766;
+if (v3767) {
+v3767 = !rt_eq(v3760, "*"); }
+let v3768 = v3767;
+if (v3768) {
+v3768 = !rt_eq(v3760, "/"); }
+let v3769 = v3768;
+if (v3769) {
+v3769 = !rt_eq(v3760, "%"); }
+if (v3769) {
+let v3771 = rt_bytes(v3760);
+if ((v3771==0n)) {
+return false;
+}
+let v3773 = 0n;
+while (true) {
+let v3774 = rt_bytes(v3760);
+if (!((v3773<v3774))) break;
+let v3776 = rt_byteAt(v3760, v3773);
+let v3777 = (v3776<48n);
+if (!v3777) {
+let v3778 = rt_byteAt(v3760, v3773);
+v3777 = (v3778>57n); }
+if (v3777) {
+return false;
+}
+let v3780 = rt_add(v3773, 1n);
+v3773 = v3780;
+}
+}
+let v3781 = rt_add(v3755, 1n);
+v3755 = v3781;
+}
+return false;
+}
+function g_inlineArithmetic(p_t, p_name, p_param, p_value) {
+let v3784 = rt_lookup(p_t, "pos");
+let v3785 = v3784;
+let v3786 = rt_lookup(p_t, "scope");
+let v3787 = v3786;
+let v3788 = g_key("mut", p_value);
+let v3789 = rt_lookup(p_t, v3788);
+let v3790 = v3789;
+let v3791 = g_fresh(p_t);
+rt_put(p_t, "scope", v3791);
+g_bind(p_t, p_param, "Int", p_value, false);
+let v3792 = g_key("body", p_name);
+let v3793 = rt_lookup(p_t, v3792);
+let v3794 = rt_number(v3793);
+let v3795 = rt_add(v3794, 2n);
+let v3796 = rt_digits(v3795);
+rt_put(p_t, "pos", v3796);
+let v3797 = g_expression(p_t, 1n);
+let v3798 = v3797;
+rt_put(p_t, "pos", v3785);
+rt_put(p_t, "scope", v3787);
+let v3799 = g_key("mut", p_value);
+rt_put(p_t, v3799, v3790);
+return v3798;
 }
 function g_call(p_t, p_original, p_receiver, p_token) {
-let v3437 = "";
-let v3438 = "";
-let v3439 = p_receiver.m_kind;
-if (!rt_eq(v3439, "")) {
-let v3441 = rt_concat(v3439, ":");
-v3437 = v3441;
-v3438 = p_receiver.m_code;
+let v3802 = "";
+let v3803 = "";
+let v3804 = p_receiver.m_kind;
+if (!rt_eq(v3804, "")) {
+let v3806 = rt_concat(v3804, ":");
+v3802 = v3806;
+v3803 = p_receiver.m_code;
 }
-let v3442 = "";
-let v3443 = g_accept(p_t, ")");
-if ((!v3443)) {
-let v3445 = true;
+let v3807 = "";
+let v3808 = g_accept(p_t, ")");
+if ((!v3808)) {
+let v3810 = true;
 while (true) {
-if (!(v3445)) break;
-let v3447 = g_expression(p_t, 1n);
-let v3448 = v3447;
-if (!rt_eq(v3439, "")) {
-v3442 = v3448.m_code;
+if (!(v3810)) break;
+let v3812 = g_expression(p_t, 1n);
+let v3813 = v3812;
+if (!rt_eq(v3804, "")) {
+v3807 = v3813.m_code;
 }
-if (rt_eq(v3448.m_kind, "Unit")) {
+if (rt_eq(v3813.m_kind, "Unit")) {
 g_error(p_t, "cannot pass a void call");
 }
-if (rt_eq(v3439, "")) {
-v3439 = v3448.m_kind;
+if (rt_eq(v3804, "")) {
+v3804 = v3813.m_kind;
 }
-if (!rt_eq(v3438, "")) {
-let v3453 = rt_concat(v3438, ", ");
-v3438 = v3453;
+if (!rt_eq(v3803, "")) {
+let v3818 = rt_concat(v3803, ", ");
+v3803 = v3818;
 }
-let v3454 = rt_concat(v3438, v3448.m_code);
-v3438 = v3454;
-let v3455 = g_cat(v3437, v3448.m_kind, ":");
-v3437 = v3455;
-let v3456 = g_accept(p_t, ",");
-v3445 = v3456;
+let v3819 = rt_concat(v3803, v3813.m_code);
+v3803 = v3819;
+let v3820 = g_cat(v3802, v3813.m_kind, ":");
+v3802 = v3820;
+let v3821 = g_accept(p_t, ",");
+v3810 = v3821;
 }
 g_requireToken(p_t, ")");
 }
-let v3457 = g_parsingTemplate(p_t);
-if (v3457) {
-let v3459 = g_Expr("Generic", "");
-return v3459;
+let v3822 = g_parsingTemplate(p_t);
+if (v3822) {
+let v3824 = g_Expr("Generic", "");
+return v3824;
 }
-let v3460 = rt_lookup(p_t, "lambda");
-if (!rt_eq(v3460, "")) {
+let v3825 = rt_lookup(p_t, "lambda");
+if (!rt_eq(v3825, "")) {
 g_error(p_t, "integer closures allow arithmetic only");
 }
-let v3462 = g_findBinding(p_t, p_original);
-let v3463 = v3462;
-let v3464 = !rt_eq(v3463, "");
-if (v3464) {
-let v3465 = g_key("kind", v3463);
-let v3466 = rt_lookup(p_t, v3465);
-v3464 = rt_eq(v3466, "IntFn"); }
-if (v3464) {
-g_same(p_t, "Int:", v3437);
-let v3468 = g_x64(p_t);
-if (v3468) {
-let v3470 = g_cat(v3463, ", ", v3438);
-let v3471 = module_fn_35(p_t, "Int", "gran_apply", v3470);
-return v3471;
+let v3827 = g_findBinding(p_t, p_original);
+let v3828 = v3827;
+let v3829 = !rt_eq(v3828, "");
+if (v3829) {
+let v3830 = g_key("kind", v3828);
+let v3831 = rt_lookup(p_t, v3830);
+v3829 = rt_eq(v3831, "IntFn"); }
+if (v3829) {
+g_same(p_t, "Int:", v3802);
+let v3833 = g_x64(p_t);
+if (v3833) {
+let v3835 = g_cat(v3828, ", ", v3803);
+let v3836 = module_fn_41(p_t, "Int", "gran_apply", v3835);
+return v3836;
 }
-let v3472 = g_cat("rt_apply(", v3463, ", ");
-let v3473 = g_cat(v3472, v3438, ")");
-let v3474 = g_storeTemp(p_t, "Int", v3473);
-return v3474;
+let v3837 = g_cat("rt_apply(", v3828, ", ");
+let v3838 = g_cat(v3837, v3803, ")");
+let v3839 = g_storeTemp(p_t, "Int", v3838);
+return v3839;
 }
 if (rt_eq(p_original, "Some")) {
-let v3476 = rt_eq(v3439, "");
-if (!v3476) {
-let v3477 = rt_concat(v3439, ":");
-v3476 = !rt_eq(v3437, v3477); }
-if (v3476) {
+let v3841 = rt_eq(v3804, "");
+if (!v3841) {
+let v3842 = rt_concat(v3804, ":");
+v3841 = !rt_eq(v3802, v3842); }
+if (v3841) {
 g_error(p_t, "Some expects one value");
 }
-let v3479 = g_optionKind(p_t, v3439);
-let v3480 = v3479;
-let v3481 = g_x64(p_t);
-if (v3481) {
-let v3483 = module_fn_40(p_t, v3480, v3439, v3438, true);
-return v3483;
+let v3844 = g_optionKind(p_t, v3804);
+let v3845 = v3844;
+let v3846 = g_x64(p_t);
+if (v3846) {
+let v3848 = module_fn_46(p_t, v3845, v3804, v3803, true);
+return v3848;
 }
-let v3484 = g_variant(p_t, v3480, true, v3438);
-let v3485 = g_storeTemp(p_t, v3480, v3484);
-return v3485;
+let v3849 = g_variant(p_t, v3845, true, v3803);
+let v3850 = g_storeTemp(p_t, v3845, v3849);
+return v3850;
 }
-let v3486 = rt_lookup(p_t, "web");
-let v3487 = rt_eq(v3486, "yes");
-if (v3487) {
-let v3488 = rt_eq(p_original, "ui::decode");
-if (!v3488) {
-v3488 = rt_eq(p_original, "ui::post"); }
-let v3489 = v3488;
-if (!v3489) {
-v3489 = rt_eq(p_original, "ui::int"); }
-v3487 = v3489; }
-if (v3487) {
-let v3491 = rt_concat("Res_", v3439);
-let v3492 = v3491;
+let v3851 = rt_lookup(p_t, "web");
+let v3852 = rt_eq(v3851, "yes");
+if (v3852) {
+let v3853 = rt_eq(p_original, "ui::decode");
+if (!v3853) {
+v3853 = rt_eq(p_original, "ui::post"); }
+let v3854 = v3853;
+if (!v3854) {
+v3854 = rt_eq(p_original, "ui::int"); }
+v3852 = v3854; }
+if (v3852) {
+let v3856 = rt_concat("Res_", v3804);
+let v3857 = v3856;
 if (rt_eq(p_original, "ui::int")) {
-g_same(p_t, "Str:", v3437);
+g_same(p_t, "Str:", v3802);
 rt_put(p_t, "payload:Res_Int", "Int");
-let v3494 = g_cat("rt_wireInt(", v3438, ")");
-let v3495 = g_storeTemp(p_t, "Res_Int", v3494);
-return v3495;
+let v3859 = g_cat("rt_wireInt(", v3803, ")");
+let v3860 = g_storeTemp(p_t, "Res_Int", v3859);
+return v3860;
 }
-let v3496 = g_key("wire", v3439);
-let v3497 = rt_lookup(p_t, v3496);
-let v3498 = v3497;
-if (rt_eq(v3498, "")) {
+let v3861 = g_key("wire", v3804);
+let v3862 = rt_lookup(p_t, v3861);
+let v3863 = v3862;
+if (rt_eq(v3863, "")) {
 g_errorAt(p_t, p_token, "expected record of Int, Bool and String fields");
 }
-let v3500 = g_cat(v3498, ", ", v3438);
-let v3501 = v3500;
+let v3865 = g_cat(v3863, ", ", v3803);
+let v3866 = v3865;
 if (rt_eq(p_original, "ui::post")) {
-let v3503 = rt_concat(v3439, ":Str:Str:");
-g_same(p_t, v3503, v3437);
-let v3504 = g_cat("rt_wirePost(", v3501, ")");
-let v3505 = g_storeTemp(p_t, "Unit", v3504);
-return v3505;
+let v3868 = rt_concat(v3804, ":Str:Str:");
+g_same(p_t, v3868, v3802);
+let v3869 = g_cat("rt_wirePost(", v3866, ")");
+let v3870 = g_storeTemp(p_t, "Unit", v3869);
+return v3870;
 }
-let v3506 = rt_concat(v3439, ":Str:");
-g_same(p_t, v3506, v3437);
-let v3507 = g_key("payload", v3492);
-rt_put(p_t, v3507, v3439);
-let v3508 = g_cat("rt_wireDecode(", v3501, ")");
-let v3509 = g_storeTemp(p_t, v3492, v3508);
-return v3509;
+let v3871 = rt_concat(v3804, ":Str:");
+g_same(p_t, v3871, v3802);
+let v3872 = g_key("payload", v3857);
+rt_put(p_t, v3872, v3804);
+let v3873 = g_cat("rt_wireDecode(", v3866, ")");
+let v3874 = g_storeTemp(p_t, v3857, v3873);
+return v3874;
 }
-let v3510 = g_key("element", v3439);
-let v3511 = rt_lookup(p_t, v3510);
-let v3512 = v3511;
-let v3513 = !rt_eq(v3512, "");
-if (v3513) {
-let v3514 = rt_eq(p_original, "len");
-if (!v3514) {
-v3514 = rt_eq(p_original, "append"); }
-let v3515 = v3514;
-if (!v3515) {
-v3515 = rt_eq(p_original, "index"); }
-v3513 = v3515; }
-if (v3513) {
+let v3875 = g_key("element", v3804);
+let v3876 = rt_lookup(p_t, v3875);
+let v3877 = v3876;
+let v3878 = !rt_eq(v3877, "");
+if (v3878) {
+let v3879 = rt_eq(p_original, "len");
+if (!v3879) {
+v3879 = rt_eq(p_original, "append"); }
+let v3880 = v3879;
+if (!v3880) {
+v3880 = rt_eq(p_original, "index"); }
+v3878 = v3880; }
+if (v3878) {
 if (rt_eq(p_original, "len")) {
-let v3518 = rt_concat(v3439, ":");
-g_same(p_t, v3518, v3437);
-let v3519 = g_x64(p_t);
-if (v3519) {
-let v3521 = module_fn_35(p_t, "Int", "gran_len", v3438);
-return v3521;
+let v3883 = rt_concat(v3804, ":");
+g_same(p_t, v3883, v3802);
+let v3884 = g_x64(p_t);
+if (v3884) {
+let v3886 = module_fn_41(p_t, "Int", "gran_len", v3803);
+return v3886;
 }
-let v3522 = g_native(p_t);
-if (v3522) {
-let v3524 = rt_concat(v3438, ".size");
-let v3525 = g_Expr("Int", v3524);
-return v3525;
+let v3887 = g_native(p_t);
+if (v3887) {
+let v3889 = rt_concat(v3803, ".size");
+let v3890 = g_Expr("Int", v3889);
+return v3890;
 }
-let v3526 = g_cat("rt_len(", v3438, ")");
-let v3527 = g_storeTemp(p_t, "Int", v3526);
-return v3527;
+let v3891 = g_cat("rt_len(", v3803, ")");
+let v3892 = g_storeTemp(p_t, "Int", v3891);
+return v3892;
 }
 if (rt_eq(p_original, "index")) {
-let v3529 = rt_concat(v3439, ":Int:");
-g_same(p_t, v3529, v3437);
-let v3530 = g_x64(p_t);
-if (v3530) {
-let v3532 = module_fn_35(p_t, v3512, "gran_index", v3438);
-return v3532;
+let v3894 = rt_concat(v3804, ":Int:");
+g_same(p_t, v3894, v3802);
+let v3895 = g_x64(p_t);
+if (v3895) {
+let v3897 = module_fn_41(p_t, v3877, "gran_index", v3803);
+return v3897;
 }
-let v3533 = g_vectorIndex(p_t, v3512, v3438);
-return v3533;
+let v3898 = g_vectorIndex(p_t, v3877, v3803);
+return v3898;
 }
-let v3534 = rt_concat(v3512, ":");
-let v3535 = g_cat(v3439, ":", v3534);
-g_same(p_t, v3535, v3437);
-let v3536 = g_x64(p_t);
-if (v3536) {
-let v3538 = module_fn_35(p_t, v3439, "gran_append", v3438);
-return v3538;
+let v3899 = rt_concat(v3877, ":");
+let v3900 = g_cat(v3804, ":", v3899);
+g_same(p_t, v3900, v3802);
+let v3901 = g_x64(p_t);
+if (v3901) {
+let v3903 = module_fn_41(p_t, v3804, "gran_append", v3803);
+return v3903;
 }
-let v3539 = g_native(p_t);
-if ((!v3539)) {
-let v3541 = g_cat("rt_append(", v3438, ")");
-let v3542 = g_storeTemp(p_t, v3439, v3541);
-return v3542;
+let v3904 = g_native(p_t);
+if ((!v3904)) {
+let v3906 = g_cat("rt_append(", v3803, ")");
+let v3907 = g_storeTemp(p_t, v3804, v3906);
+return v3907;
 }
-let v3543 = rt_bytes(v3438);
-let v3544 = rt_bytes(v3442);
-let v3545 = rt_sub(v3543, v3544);
-let v3546 = rt_sub(v3545, 2n);
-let v3547 = rt_cut(v3438, 0n, v3546);
-let v3548 = v3547;
-let v3549 = g_typename(v3512);
-let v3550 = g_cat("(", v3549, "[]){");
-let v3551 = v3550;
-let v3552 = g_cat("rt_extend(", v3548, ", ");
-let v3553 = rt_concat(v3442, "})");
-let v3554 = g_cat(v3552, v3551, v3553);
-let v3555 = g_storeTemp(p_t, v3439, v3554);
-return v3555;
+let v3908 = rt_bytes(v3803);
+let v3909 = rt_bytes(v3807);
+let v3910 = rt_sub(v3908, v3909);
+let v3911 = rt_sub(v3910, 2n);
+let v3912 = rt_cut(v3803, 0n, v3911);
+let v3913 = v3912;
+let v3914 = g_typename(v3877);
+let v3915 = g_cat("(", v3914, "[]){");
+let v3916 = v3915;
+let v3917 = g_cat("rt_extend(", v3913, ", ");
+let v3918 = rt_concat(v3807, "})");
+let v3919 = g_cat(v3917, v3916, v3918);
+let v3920 = g_storeTemp(p_t, v3804, v3919);
+return v3920;
 }
-let v3556 = g_specialize(p_t, p_original, v3439);
-let v3557 = v3556;
-let v3558 = rt_eq(v3557, "Ok");
-if (!v3558) {
-v3558 = rt_eq(v3557, "Err"); }
-if (v3558) {
-let v3560 = rt_lookup(p_t, "return");
-let v3561 = v3560;
-let v3562 = g_key("payload", v3561);
-let v3563 = rt_lookup(p_t, v3562);
-let v3564 = v3563;
-if (rt_eq(v3564, "")) {
+let v3921 = g_specialize(p_t, p_original, v3804);
+let v3922 = v3921;
+let v3923 = rt_eq(v3922, "Ok");
+if (!v3923) {
+v3923 = rt_eq(v3922, "Err"); }
+if (v3923) {
+let v3925 = rt_lookup(p_t, "return");
+let v3926 = v3925;
+let v3927 = g_key("payload", v3926);
+let v3928 = rt_lookup(p_t, v3927);
+let v3929 = v3928;
+if (rt_eq(v3929, "")) {
 g_error(p_t, "Result constructor requires Result return type");
 }
-if (rt_eq(v3557, "Ok")) {
-let v3567 = rt_concat(v3564, ":");
-g_same(p_t, v3567, v3437);
+if (rt_eq(v3922, "Ok")) {
+let v3932 = rt_concat(v3929, ":");
+g_same(p_t, v3932, v3802);
 }
 else {
-g_same(p_t, "Str:", v3437);
+g_same(p_t, "Str:", v3802);
 }
-let v3569 = g_x64(p_t);
-if (v3569) {
-let v3571 = module_fn_40(p_t, v3561, v3439, v3438, rt_eq(v3557, "Ok"));
-return v3571;
+let v3934 = g_x64(p_t);
+if (v3934) {
+let v3936 = module_fn_46(p_t, v3926, v3804, v3803, rt_eq(v3922, "Ok"));
+return v3936;
 }
-let v3572 = g_variant(p_t, v3561, rt_eq(v3557, "Ok"), v3438);
-let v3573 = g_storeTemp(p_t, v3561, v3572);
-return v3573;
+let v3937 = g_variant(p_t, v3926, rt_eq(v3922, "Ok"), v3803);
+let v3938 = g_storeTemp(p_t, v3926, v3937);
+return v3938;
 }
-if (rt_eq(v3557, "print")) {
-let v3575 = !rt_eq(v3437, "F32:");
-if (v3575) {
-v3575 = !rt_eq(v3437, "F64:"); }
-let v3576 = v3575;
-if (v3576) {
-v3576 = !rt_eq(v3437, "Int:"); }
-let v3577 = v3576;
-if (v3577) {
-v3577 = !rt_eq(v3437, "UInt:"); }
-let v3578 = v3577;
-if (v3578) {
-v3578 = !rt_eq(v3437, "Byte:"); }
-let v3579 = v3578;
-if (v3579) {
-v3579 = !rt_eq(v3437, "Str:"); }
-let v3580 = v3579;
-if (v3580) {
-v3580 = !rt_eq(v3437, "Bool:"); }
-if (v3580) {
+if (rt_eq(v3922, "print")) {
+let v3940 = !rt_eq(v3802, "F32:");
+if (v3940) {
+v3940 = !rt_eq(v3802, "F64:"); }
+let v3941 = v3940;
+if (v3941) {
+v3941 = !rt_eq(v3802, "Int:"); }
+let v3942 = v3941;
+if (v3942) {
+v3942 = !rt_eq(v3802, "UInt:"); }
+let v3943 = v3942;
+if (v3943) {
+v3943 = !rt_eq(v3802, "Byte:"); }
+let v3944 = v3943;
+if (v3944) {
+v3944 = !rt_eq(v3802, "Str:"); }
+let v3945 = v3944;
+if (v3945) {
+v3945 = !rt_eq(v3802, "Bool:"); }
+if (v3945) {
 g_error(p_t, "print expects one scalar");
 }
-let v3582 = "rt_printStr";
-if (rt_eq(v3437, "Int:")) {
-v3582 = "rt_printInt";
+let v3947 = "rt_printStr";
+if (rt_eq(v3802, "Int:")) {
+v3947 = "rt_printInt";
 }
-let v3584 = rt_eq(v3437, "UInt:");
-if (!v3584) {
-v3584 = rt_eq(v3437, "Byte:"); }
-if (v3584) {
-v3582 = "rt_printUInt";
+let v3949 = rt_eq(v3802, "UInt:");
+if (!v3949) {
+v3949 = rt_eq(v3802, "Byte:"); }
+if (v3949) {
+v3947 = "rt_printUInt";
 }
-if (rt_eq(v3437, "Bool:")) {
-v3582 = "rt_printBool";
+if (rt_eq(v3802, "Bool:")) {
+v3947 = "rt_printBool";
 }
-if (rt_eq(v3437, "F32:")) {
-v3582 = "rt_printF32";
+if (rt_eq(v3802, "F32:")) {
+v3947 = "rt_printF32";
 }
-if (rt_eq(v3437, "F64:")) {
-v3582 = "rt_printF64";
+if (rt_eq(v3802, "F64:")) {
+v3947 = "rt_printF64";
 }
-let v3589 = g_x64(p_t);
-if (v3589) {
-let v3591 = rt_bytes(v3582);
-let v3592 = rt_cut(v3582, 3n, v3591);
-let v3593 = rt_concat("gran_", v3592);
-let v3594 = module_fn_35(p_t, "Unit", v3593, v3438);
-return v3594;
+let v3954 = g_x64(p_t);
+if (v3954) {
+let v3956 = rt_bytes(v3947);
+let v3957 = rt_cut(v3947, 3n, v3956);
+let v3958 = rt_concat("gran_", v3957);
+let v3959 = module_fn_41(p_t, "Unit", v3958, v3803);
+return v3959;
 }
-let v3595 = rt_concat(v3438, ")");
-let v3596 = g_cat(v3582, "(", v3595);
-let v3597 = g_storeTemp(p_t, "Unit", v3596);
-return v3597;
+let v3960 = rt_concat(v3803, ")");
+let v3961 = g_cat(v3947, "(", v3960);
+let v3962 = g_storeTemp(p_t, "Unit", v3961);
+return v3962;
 }
-let v3598 = rt_lookup(p_t, "module:tasks");
-if (rt_eq(v3598, "")) {
-let v3600 = rt_eq(v3557, "tasks::sleep");
-if (!v3600) {
-v3600 = rt_eq(v3557, "tasks::yield_now"); }
-if (v3600) {
-let v3602 = "rt_taskYield";
-if (rt_eq(v3557, "tasks::sleep")) {
-g_same(p_t, "Int:", v3437);
-v3602 = "rt_taskSleep";
+let v3963 = rt_lookup(p_t, "module:tasks");
+if (rt_eq(v3963, "")) {
+let v3965 = rt_eq(v3922, "tasks::sleep");
+if (!v3965) {
+v3965 = rt_eq(v3922, "tasks::yield_now"); }
+if (v3965) {
+let v3967 = "rt_taskYield";
+if (rt_eq(v3922, "tasks::sleep")) {
+g_same(p_t, "Int:", v3802);
+v3967 = "rt_taskSleep";
 }
 else {
-g_same(p_t, "", v3437);
+g_same(p_t, "", v3802);
 }
-let v3605 = g_x64(p_t);
-if (v3605) {
-let v3607 = g_taskKind(p_t, "Unit");
-let v3608 = rt_bytes(v3602);
-let v3609 = rt_cut(v3602, 3n, v3608);
-let v3610 = rt_concat("gran_", v3609);
-let v3611 = module_fn_35(p_t, v3607, v3610, v3438);
-return v3611;
+let v3970 = g_x64(p_t);
+if (v3970) {
+let v3972 = g_taskKind(p_t, "Unit");
+let v3973 = rt_bytes(v3967);
+let v3974 = rt_cut(v3967, 3n, v3973);
+let v3975 = rt_concat("gran_", v3974);
+let v3976 = module_fn_41(p_t, v3972, v3975, v3803);
+return v3976;
 }
-let v3612 = g_taskKind(p_t, "Unit");
-let v3613 = rt_concat(v3438, ")");
-let v3614 = g_cat(v3602, "(", v3613);
-let v3615 = g_storeTemp(p_t, v3612, v3614);
-return v3615;
+let v3977 = g_taskKind(p_t, "Unit");
+let v3978 = rt_concat(v3803, ")");
+let v3979 = g_cat(v3967, "(", v3978);
+let v3980 = g_storeTemp(p_t, v3977, v3979);
+return v3980;
 }
-let v3616 = rt_eq(v3557, "tasks::cancel");
-if (!v3616) {
-v3616 = rt_eq(v3557, "tasks::cancelled"); }
-if (v3616) {
-g_same(p_t, "Task_Unit:", v3437);
-let v3618 = g_x64(p_t);
-if (v3618) {
-if (rt_eq(v3557, "tasks::cancel")) {
-let v3621 = module_fn_35(p_t, "Bool", "gran_taskCancel", v3438);
-return v3621;
+let v3981 = rt_eq(v3922, "tasks::cancel");
+if (!v3981) {
+v3981 = rt_eq(v3922, "tasks::cancelled"); }
+if (v3981) {
+g_same(p_t, "Task_Unit:", v3802);
+let v3983 = g_x64(p_t);
+if (v3983) {
+if (rt_eq(v3922, "tasks::cancel")) {
+let v3986 = module_fn_41(p_t, "Bool", "gran_taskCancel", v3803);
+return v3986;
 }
-let v3622 = module_fn_35(p_t, "Bool", "gran_taskCancelled", v3438);
-return v3622;
+let v3987 = module_fn_41(p_t, "Bool", "gran_taskCancelled", v3803);
+return v3987;
 }
-if (rt_eq(v3557, "tasks::cancel")) {
-let v3624 = g_cat("rt_taskCancel(", v3438, ")");
-let v3625 = g_storeTemp(p_t, "Bool", v3624);
-return v3625;
+if (rt_eq(v3922, "tasks::cancel")) {
+let v3989 = g_cat("rt_taskCancel(", v3803, ")");
+let v3990 = g_storeTemp(p_t, "Bool", v3989);
+return v3990;
 }
-let v3626 = g_cat("rt_taskCancelled(", v3438, ")");
-let v3627 = g_storeTemp(p_t, "Bool", v3626);
-return v3627;
+let v3991 = g_cat("rt_taskCancelled(", v3803, ")");
+let v3992 = g_storeTemp(p_t, "Bool", v3991);
+return v3992;
 }
-if (rt_eq(v3557, "tasks::ready")) {
-let v3629 = g_isTask(v3439);
-let v3630 = (!v3629);
-if (!v3630) {
-let v3631 = rt_concat(v3439, ":");
-v3630 = !rt_eq(v3437, v3631); }
-if (v3630) {
+if (rt_eq(v3922, "tasks::ready")) {
+let v3994 = g_isTask(v3804);
+let v3995 = (!v3994);
+if (!v3995) {
+let v3996 = rt_concat(v3804, ":");
+v3995 = !rt_eq(v3802, v3996); }
+if (v3995) {
 g_errorAt(p_t, p_token, "ready expects one Task");
 }
-let v3633 = g_x64(p_t);
-if (v3633) {
-let v3635 = module_fn_35(p_t, "Bool", "gran_taskReady", v3438);
-return v3635;
+let v3998 = g_x64(p_t);
+if (v3998) {
+let v4000 = module_fn_41(p_t, "Bool", "gran_taskReady", v3803);
+return v4000;
 }
-let v3636 = g_cat("rt_taskReady(", v3438, ")");
-let v3637 = g_storeTemp(p_t, "Bool", v3636);
-return v3637;
+let v4001 = g_cat("rt_taskReady(", v3803, ")");
+let v4002 = g_storeTemp(p_t, "Bool", v4001);
+return v4002;
 }
 }
-let v3638 = g_key("fn", v3557);
-let v3639 = rt_lookup(p_t, v3638);
-let v3640 = v3639;
-if (rt_eq(v3640, "")) {
-let v3642 = rt_concat("unknown function ", p_original);
-g_errorAt(p_t, p_token, v3642);
+let v4003 = g_key("fn", v3922);
+let v4004 = rt_lookup(p_t, v4003);
+let v4005 = v4004;
+if (rt_eq(v4005, "")) {
+let v4007 = rt_concat("unknown function ", p_original);
+g_errorAt(p_t, p_token, v4007);
 }
-let v3643 = g_key("async", v3557);
-let v3644 = rt_lookup(p_t, v3643);
-if (!rt_eq(v3644, "")) {
-let v3646 = g_taskKind(p_t, v3640);
-v3640 = v3646;
+let v4008 = g_key("async", v3922);
+let v4009 = rt_lookup(p_t, v4008);
+if (!rt_eq(v4009, "")) {
+let v4011 = g_taskKind(p_t, v4005);
+v4005 = v4011;
 }
-let v3647 = g_key("params", v3557);
-let v3648 = rt_lookup(p_t, v3647);
-let v3649 = v3648;
-if (!rt_eq(v3649, v3437)) {
-let v3651 = g_showTypes(v3649);
-let v3652 = rt_concat("expected ", v3651);
-let v3653 = g_showTypes(v3437);
-let v3654 = g_cat(v3652, ", got ", v3653);
-g_errorAt(p_t, p_token, v3654);
+let v4012 = g_key("params", v3922);
+let v4013 = rt_lookup(p_t, v4012);
+let v4014 = v4013;
+if (!rt_eq(v4014, v3802)) {
+let v4016 = g_showTypes(v4014);
+let v4017 = rt_concat("expected ", v4016);
+let v4018 = g_showTypes(v3802);
+let v4019 = g_cat(v4017, ", got ", v4018);
+g_errorAt(p_t, p_token, v4019);
 }
-let v3655 = g_key("symbol", v3557);
-let v3656 = rt_lookup(p_t, v3655);
-let v3657 = v3656;
-if (rt_eq(v3657, "")) {
-let v3659 = rt_concat("g_", v3557);
-v3657 = v3659;
+let v4020 = g_key("symbol", v3922);
+let v4021 = rt_lookup(p_t, v4020);
+let v4022 = v4021;
+if (rt_eq(v4022, "")) {
+let v4024 = rt_concat("g_", v3922);
+v4022 = v4024;
 }
-let v3660 = g_key("builtin", v3557);
-let v3661 = rt_lookup(p_t, v3660);
-if (!rt_eq(v3661, "")) {
-let v3663 = rt_bytes(v3557);
-let v3664 = (v3663>=4n);
-if (v3664) {
-let v3665 = rt_cut(v3557, 0n, 4n);
-v3664 = rt_eq(v3665, "host"); }
-if (v3664) {
+let v4025 = g_key("builtin", v3922);
+let v4026 = rt_lookup(p_t, v4025);
+if (!rt_eq(v4026, "")) {
+let v4028 = rt_bytes(v3922);
+let v4029 = (v4028>=4n);
+if (v4029) {
+let v4030 = rt_cut(v3922, 0n, 4n);
+v4029 = rt_eq(v4030, "host"); }
+if (v4029) {
 rt_put(p_t, "io", "yes");
-if (rt_eq(v3557, "hostTLSListen")) {
+if (rt_eq(v3922, "hostTLSListen")) {
 rt_put(p_t, "serverHost", "yes");
 rt_put(p_t, "tlsHost", "yes");
 }
-let v3668 = rt_eq(v3557, "hostListen");
-if (!v3668) {
-v3668 = rt_eq(v3557, "hostPoll"); }
-let v3669 = v3668;
-if (!v3669) {
-v3669 = rt_eq(v3557, "hostReply"); }
-let v3670 = v3669;
-if (!v3670) {
-v3670 = rt_eq(v3557, "hostStop"); }
-let v3671 = v3670;
-if (!v3671) {
-v3671 = rt_eq(v3557, "hostChannel"); }
-if (v3671) {
+let v4033 = rt_eq(v3922, "hostListen");
+if (!v4033) {
+v4033 = rt_eq(v3922, "hostPoll"); }
+let v4034 = v4033;
+if (!v4034) {
+v4034 = rt_eq(v3922, "hostReply"); }
+let v4035 = v4034;
+if (!v4035) {
+v4035 = rt_eq(v3922, "hostStop"); }
+let v4036 = v4035;
+if (!v4036) {
+v4036 = rt_eq(v3922, "hostChannel"); }
+if (v4036) {
 rt_put(p_t, "serverHost", "yes");
 }
-let v3673 = rt_eq(v3557, "hostLaunch");
-if (!v3673) {
-v3673 = rt_eq(v3557, "hostJob"); }
-let v3674 = v3673;
-if (!v3674) {
-v3674 = rt_eq(v3557, "hostSleep"); }
-if (v3674) {
+let v4038 = rt_eq(v3922, "hostLaunch");
+if (!v4038) {
+v4038 = rt_eq(v3922, "hostJob"); }
+let v4039 = v4038;
+if (!v4039) {
+v4039 = rt_eq(v3922, "hostSleep"); }
+if (v4039) {
 rt_put(p_t, "networkHost", "yes");
 }
-if (rt_eq(v3557, "hostFetch")) {
+if (rt_eq(v3922, "hostFetch")) {
 rt_put(p_t, "fetchHost", "yes");
 }
-if (rt_eq(v3557, "hostHttp")) {
+if (rt_eq(v3922, "hostHttp")) {
 rt_put(p_t, "httpHost", "yes");
 }
-let v3678 = rt_eq(v3557, "hostRedis");
-if (!v3678) {
-v3678 = rt_eq(v3557, "hostRedisStart"); }
-let v3679 = v3678;
-if (!v3679) {
-v3679 = rt_eq(v3557, "hostRedisPoll"); }
-if (v3679) {
+let v4043 = rt_eq(v3922, "hostRedis");
+if (!v4043) {
+v4043 = rt_eq(v3922, "hostRedisStart"); }
+let v4044 = v4043;
+if (!v4044) {
+v4044 = rt_eq(v3922, "hostRedisPoll"); }
+if (v4044) {
 rt_put(p_t, "redisHost", "yes");
 }
-if (rt_eq(v3557, "hostParallel")) {
+if (rt_eq(v3922, "hostParallel")) {
 rt_put(p_t, "parallelHost", "yes");
 }
-let v3682 = rt_eq(v3557, "hostDownload");
-if (!v3682) {
-v3682 = rt_eq(v3557, "hostReceive"); }
-if (v3682) {
+let v4047 = rt_eq(v3922, "hostDownload");
+if (!v4047) {
+v4047 = rt_eq(v3922, "hostReceive"); }
+if (v4047) {
 rt_put(p_t, "downloadHost", "yes");
 }
-if (rt_eq(v3557, "hostDatabase")) {
+if (rt_eq(v3922, "hostDatabase")) {
 rt_put(p_t, "sqliteHost", "yes");
 }
-let v3685 = rt_eq(v3557, "hostStream");
-if (!v3685) {
-v3685 = rt_eq(v3557, "hostChunk"); }
-let v3686 = v3685;
-if (!v3686) {
-v3686 = rt_eq(v3557, "hostSend"); }
-if (v3686) {
+let v4050 = rt_eq(v3922, "hostStream");
+if (!v4050) {
+v4050 = rt_eq(v3922, "hostChunk"); }
+let v4051 = v4050;
+if (!v4051) {
+v4051 = rt_eq(v3922, "hostSend"); }
+if (v4051) {
 rt_put(p_t, "streamsHost", "yes");
 }
 }
-let v3688 = rt_concat("rt_", v3557);
-v3657 = v3688;
-let v3689 = rt_bytes(v3557);
-let v3690 = (v3689>4n);
-if (v3690) {
-let v3691 = rt_cut(v3557, 0n, 4n);
-v3690 = rt_eq(v3691, "ui::"); }
-if (v3690) {
-let v3693 = rt_bytes(v3557);
-let v3694 = rt_cut(v3557, 4n, v3693);
-let v3695 = rt_concat("ui.", v3694);
-v3657 = v3695;
+let v4053 = rt_concat("rt_", v3922);
+v4022 = v4053;
+let v4054 = rt_bytes(v3922);
+let v4055 = (v4054>4n);
+if (v4055) {
+let v4056 = rt_cut(v3922, 0n, 4n);
+v4055 = rt_eq(v4056, "ui::"); }
+if (v4055) {
+let v4058 = rt_bytes(v3922);
+let v4059 = rt_cut(v3922, 4n, v4058);
+let v4060 = rt_concat("ui.", v4059);
+v4022 = v4060;
 }
 }
-let v3696 = g_x64(p_t);
-if (v3696) {
-if (rt_eq(v3557, "resource")) {
+let v4061 = g_x64(p_t);
+if (v4061) {
+let v4063 = rt_hasKey(p_t, "freestanding");
+if (v4063) {
+let v4065 = rt_eq(v3922, "lists::sorted");
+if (v4065) {
+let v4066 = rt_hasKey(p_t, "standardLists");
+v4065 = v4066; }
+if (v4065) {
+v4022 = "gran_sortedInts";
+}
+let v4068 = rt_eq(v4005, "Int");
+if (v4068) {
+v4068 = rt_eq(v3802, "Int:"); }
+let v4069 = v4068;
+if (v4069) {
+let v4070 = rt_lookup(p_t, "suspends");
+v4069 = rt_eq(v4070, ""); }
+let v4071 = v4069;
+if (v4071) {
+let v4072 = rt_lookup(p_t, "lambda");
+v4071 = rt_eq(v4072, ""); }
+if (v4071) {
+let v4074 = g_key("param", v3922);
+let v4075 = g_key(v4074, "0");
+let v4076 = rt_lookup(p_t, v4075);
+let v4077 = v4076;
+let v4078 = g_arithmeticBody(p_t, v3922, v4077);
+if (v4078) {
+let v4080 = g_inlineArithmetic(p_t, v3922, v4077, v3803);
+return v4080;
+}
+}
+}
+if (rt_eq(v3922, "resource")) {
 rt_put(p_t, "kitResource", "yes");
 }
-if (rt_eq(v3557, "runtimeFree")) {
-let v3700 = rt_hasKey(p_t, "freestanding");
-if (v3700) {
-let v3702 = module_fn_26(p_t, "Bool", "true");
-return v3702;
+if (rt_eq(v3922, "runtimeFree")) {
+let v4083 = rt_hasKey(p_t, "freestanding");
+if (v4083) {
+let v4085 = module_fn_29(p_t, "Bool", "true");
+return v4085;
 }
-let v3703 = module_fn_26(p_t, "Bool", "false");
-return v3703;
+let v4086 = module_fn_29(p_t, "Bool", "false");
+return v4086;
 }
-let v3704 = g_key("struct", v3557);
-let v3705 = rt_lookup(p_t, v3704);
-if (!rt_eq(v3705, "")) {
-let v3707 = module_fn_36(p_t, v3557, v3438);
-return v3707;
+let v4087 = g_key("struct", v3922);
+let v4088 = rt_lookup(p_t, v4087);
+if (!rt_eq(v4088, "")) {
+let v4090 = module_fn_42(p_t, v3922, v3803);
+return v4090;
 }
-let v3708 = g_key("builtin", v3557);
-let v3709 = rt_lookup(p_t, v3708);
-if (!rt_eq(v3709, "")) {
-let v3711 = rt_concat("gran_", v3557);
-v3657 = v3711;
+let v4091 = g_key("builtin", v3922);
+let v4092 = rt_lookup(p_t, v4091);
+if (!rt_eq(v4092, "")) {
+let v4094 = rt_concat("gran_", v3922);
+v4022 = v4094;
 }
-let v3712 = module_fn_35(p_t, v3640, v3657, v3438);
-return v3712;
+let v4095 = module_fn_41(p_t, v4005, v4022, v3803);
+return v4095;
 }
-let v3713 = g_native(p_t);
-let v3714 = v3713;
-if (v3714) {
-let v3715 = g_key("struct", v3557);
-let v3716 = rt_lookup(p_t, v3715);
-v3714 = !rt_eq(v3716, ""); }
-if (v3714) {
-let v3718 = g_cat("(R_", v3557, "){");
-let v3719 = g_cat(v3718, v3438, "}");
-let v3720 = g_storeTemp(p_t, v3640, v3719);
-return v3720;
+let v4096 = g_native(p_t);
+let v4097 = v4096;
+if (v4097) {
+let v4098 = g_key("struct", v3922);
+let v4099 = rt_lookup(p_t, v4098);
+v4097 = !rt_eq(v4099, ""); }
+if (v4097) {
+let v4101 = g_cat("(R_", v3922, "){");
+let v4102 = g_cat(v4101, v3803, "}");
+let v4103 = g_storeTemp(p_t, v4005, v4102);
+return v4103;
 }
-let v3721 = rt_concat(v3438, ")");
-let v3722 = g_cat(v3657, "(", v3721);
-let v3723 = g_storeTemp(p_t, v3640, v3722);
-return v3723;
+let v4104 = rt_concat(v3803, ")");
+let v4105 = g_cat(v4022, "(", v4104);
+let v4106 = g_storeTemp(p_t, v4005, v4105);
+return v4106;
 }
 function g_vectorIndex(p_t, p_elem, p_values) {
-let v3726 = g_native(p_t);
-if ((!v3726)) {
-let v3728 = g_cat("rt_index(", p_values, ")");
-let v3729 = g_storeTemp(p_t, p_elem, v3728);
-return v3729;
+let v4109 = g_native(p_t);
+if ((!v4109)) {
+let v4111 = g_cat("rt_index(", p_values, ")");
+let v4112 = g_storeTemp(p_t, p_elem, v4111);
+return v4112;
 }
-let v3730 = g_typename(p_elem);
-let v3731 = g_cat("*(", v3730, " *)rt_element(");
-let v3732 = g_cat(v3731, p_values, ")");
-let v3733 = g_storeTemp(p_t, p_elem, v3732);
-return v3733;
+let v4113 = g_typename(p_elem);
+let v4114 = g_cat("*(", v4113, " *)rt_element(");
+let v4115 = g_cat(v4114, p_values, ")");
+let v4116 = g_storeTemp(p_t, p_elem, v4115);
+return v4116;
 }
 function g_listLiteral(p_t) {
-let v3736 = rt_lookup(p_t, "hint");
-let v3737 = g_key("element", v3736);
-let v3738 = rt_lookup(p_t, v3737);
-let v3739 = v3738;
+let v4119 = rt_lookup(p_t, "hint");
+let v4120 = g_key("element", v4119);
+let v4121 = rt_lookup(p_t, v4120);
+let v4122 = v4121;
 rt_put(p_t, "hint", "");
-let v3740 = "";
-let v3741 = 0n;
-let v3742 = true;
+let v4123 = "";
+let v4124 = 0n;
+let v4125 = true;
 while (true) {
-let v3743 = v3742;
-if (v3743) {
-let v3744 = g_peek(p_t);
-v3743 = !rt_eq(v3744, "]"); }
-if (!(v3743)) break;
-let v3746 = g_expression(p_t, 1n);
-let v3747 = v3746;
-if (rt_eq(v3739, "")) {
-v3739 = v3747.m_kind;
+let v4126 = v4125;
+if (v4126) {
+let v4127 = g_peek(p_t);
+v4126 = !rt_eq(v4127, "]"); }
+if (!(v4126)) break;
+let v4129 = g_expression(p_t, 1n);
+let v4130 = v4129;
+if (rt_eq(v4122, "")) {
+v4122 = v4130.m_kind;
 }
-g_same(p_t, v3739, v3747.m_kind);
-if ((v3741>0n)) {
-let v3750 = rt_concat(v3740, ", ");
-v3740 = v3750;
+g_same(p_t, v4122, v4130.m_kind);
+if ((v4124>0n)) {
+let v4133 = rt_concat(v4123, ", ");
+v4123 = v4133;
 }
-let v3751 = rt_concat(v3740, v3747.m_code);
-v3740 = v3751;
-let v3752 = rt_add(v3741, 1n);
-v3741 = v3752;
-let v3753 = g_accept(p_t, ",");
-v3742 = v3753;
+let v4134 = rt_concat(v4123, v4130.m_code);
+v4123 = v4134;
+let v4135 = rt_add(v4124, 1n);
+v4124 = v4135;
+let v4136 = g_accept(p_t, ",");
+v4125 = v4136;
 }
 g_requireToken(p_t, "]");
-if (rt_eq(v3739, "")) {
-v3739 = "Int";
+if (rt_eq(v4122, "")) {
+v4122 = "Int";
 }
-let v3755 = g_listKind(p_t, v3739);
-let v3756 = v3755;
-let v3757 = g_x64(p_t);
-if (v3757) {
-let v3759 = module_fn_39(p_t, v3740, v3756, v3739);
-return v3759;
+let v4138 = g_listKind(p_t, v4122);
+let v4139 = v4138;
+let v4140 = g_x64(p_t);
+if (v4140) {
+let v4142 = module_fn_45(p_t, v4123, v4139, v4122);
+return v4142;
 }
-let v3760 = g_native(p_t);
-if ((!v3760)) {
-let v3762 = g_cat("[", v3740, "]");
-let v3763 = g_storeTemp(p_t, v3756, v3762);
-return v3763;
+let v4143 = g_native(p_t);
+if ((!v4143)) {
+let v4145 = g_cat("[", v4123, "]");
+let v4146 = g_storeTemp(p_t, v4139, v4145);
+return v4146;
 }
-if (!rt_eq(v3739, "Int")) {
-let v3765 = "NULL";
-let v3766 = g_managed(v3739);
-if (v3766) {
-let v3768 = g_typename(v3739);
-let v3769 = rt_concat("rt_trace_", v3768);
-v3765 = v3769;
+if (!rt_eq(v4122, "Int")) {
+let v4148 = "NULL";
+let v4149 = g_managed(v4122);
+if (v4149) {
+let v4151 = g_typename(v4122);
+let v4152 = rt_concat("rt_trace_", v4151);
+v4148 = v4152;
 }
-let v3770 = "NULL";
-if ((v3741>0n)) {
-let v3772 = g_typename(v3739);
-let v3773 = g_cat("(", v3772, "[]){");
-let v3774 = g_cat(v3773, v3740, "}");
-v3770 = v3774;
+let v4153 = "NULL";
+if ((v4124>0n)) {
+let v4155 = g_typename(v4122);
+let v4156 = g_cat("(", v4155, "[]){");
+let v4157 = g_cat(v4156, v4123, "}");
+v4153 = v4157;
 }
-let v3775 = g_typename(v3739);
-let v3776 = g_cat("sizeof(", v3775, "), ");
-let v3777 = v3776;
-let v3778 = rt_digits(v3741);
-let v3779 = g_cat(v3778, ", ", v3777);
-let v3780 = g_cat(v3770, ", ", v3779);
-let v3781 = v3780;
-let v3782 = rt_concat(v3765, ")");
-let v3783 = g_cat("rt_vector(", v3781, v3782);
-let v3784 = g_storeTemp(p_t, v3756, v3783);
-return v3784;
+let v4158 = g_typename(v4122);
+let v4159 = g_cat("sizeof(", v4158, "), ");
+let v4160 = v4159;
+let v4161 = rt_digits(v4124);
+let v4162 = g_cat(v4161, ", ", v4160);
+let v4163 = g_cat(v4153, ", ", v4162);
+let v4164 = v4163;
+let v4165 = rt_concat(v4148, ")");
+let v4166 = g_cat("rt_vector(", v4164, v4165);
+let v4167 = g_storeTemp(p_t, v4139, v4166);
+return v4167;
 }
-if ((v3741==0n)) {
-let v3786 = g_storeTemp(p_t, "Ints", "rt_list(NULL, 0)");
-return v3786;
+if ((v4124==0n)) {
+let v4169 = g_storeTemp(p_t, "Ints", "rt_list(NULL, 0)");
+return v4169;
 }
-let v3787 = g_cat("rt_list((Int[]){", v3740, "}, ");
-let v3788 = v3787;
-let v3789 = rt_digits(v3741);
-let v3790 = g_cat(v3788, v3789, ")");
-let v3791 = g_storeTemp(p_t, "Ints", v3790);
-return v3791;
+let v4170 = g_cat("rt_list((Int[]){", v4123, "}, ");
+let v4171 = v4170;
+let v4172 = rt_digits(v4124);
+let v4173 = g_cat(v4171, v4172, ")");
+let v4174 = g_storeTemp(p_t, "Ints", v4173);
+return v4174;
 }
 function g_quoteToken(p_t, p_word) {
-let v3794 = g_native(p_t);
-let v3795 = v3794;
-let v3796 = rt_lookup(p_t, "web");
-let v3797 = rt_eq(v3796, "yes");
-let v3798 = (!v3795);
-if (v3798) {
-v3798 = (!v3797); }
-if (v3798) {
+let v4177 = g_native(p_t);
+let v4178 = v4177;
+let v4179 = rt_lookup(p_t, "web");
+let v4180 = rt_eq(v4179, "yes");
+let v4181 = (!v4178);
+if (v4181) {
+v4181 = (!v4180); }
+if (v4181) {
 return p_word;
 }
-let v3800 = rt_dictionary();
-let v3801 = v3800;
-let v3802 = 0n;
-let v3803 = 0n;
+let v4183 = rt_dictionary();
+let v4184 = v4183;
+let v4185 = 0n;
+let v4186 = 0n;
 while (true) {
-let v3804 = rt_bytes(p_word);
-if (!((v3803<v3804))) break;
-let v3806 = rt_byteAt(p_word, v3803);
-let v3807 = v3806;
-let v3808 = v3795;
-if (v3808) {
-v3808 = (v3807==63n); }
-let v3809 = v3808;
-if (!v3809) {
-let v3810 = v3797;
-if (v3810) {
-v3810 = (v3807==60n); }
-v3809 = v3810; }
-if (v3809) {
-let v3812 = rt_cut(p_word, v3802, v3803);
-rt_pushText(v3801, v3812);
-if (v3795) {
-rt_pushText(v3801, "\\?");
+let v4187 = rt_bytes(p_word);
+if (!((v4186<v4187))) break;
+let v4189 = rt_byteAt(p_word, v4186);
+let v4190 = v4189;
+let v4191 = v4178;
+if (v4191) {
+v4191 = (v4190==63n); }
+let v4192 = v4191;
+if (!v4192) {
+let v4193 = v4180;
+if (v4193) {
+v4193 = (v4190==60n); }
+v4192 = v4193; }
+if (v4192) {
+let v4195 = rt_cut(p_word, v4185, v4186);
+rt_pushText(v4184, v4195);
+if (v4178) {
+rt_pushText(v4184, "\\?");
 }
 else {
-rt_pushText(v3801, "\\x3c");
+rt_pushText(v4184, "\\x3c");
 }
-let v3815 = rt_add(v3803, 1n);
-v3802 = v3815;
+let v4198 = rt_add(v4186, 1n);
+v4185 = v4198;
 }
-let v3816 = rt_add(v3803, 1n);
-v3803 = v3816;
+let v4199 = rt_add(v4186, 1n);
+v4186 = v4199;
 }
-let v3817 = rt_cut(p_word, v3802, v3803);
-rt_pushText(v3801, v3817);
-let v3818 = rt_finish(v3801);
-return v3818;
+let v4200 = rt_cut(p_word, v4185, v4186);
+rt_pushText(v4184, v4200);
+let v4201 = rt_finish(v4184);
+return v4201;
 }
 function g_suspend(p_t, p_job) {
-let v3821 = rt_lookup(p_t, "suspends");
-if (rt_eq(v3821, "")) {
+let v4204 = rt_lookup(p_t, "suspends");
+if (rt_eq(v4204, "")) {
 g_error(p_t, "await requires async fn");
 }
-let v3823 = g_parsingTemplate(p_t);
-if (v3823) {
-let v3825 = g_Expr("Generic", "");
-return v3825;
+let v4206 = g_parsingTemplate(p_t);
+if (v4206) {
+let v4208 = g_Expr("Generic", "");
+return v4208;
 }
-let v3826 = g_key("joined", p_job.m_kind);
-let v3827 = rt_lookup(p_t, v3826);
-let v3828 = v3827;
-if (rt_eq(v3828, "")) {
+let v4209 = g_key("joined", p_job.m_kind);
+let v4210 = rt_lookup(p_t, v4209);
+let v4211 = v4210;
+if (rt_eq(v4211, "")) {
 g_error(p_t, "await expects a Task");
 }
-let v3830 = g_x64(p_t);
-if (v3830) {
-let v3832 = module_fn_31(p_t, p_job, v3828);
-return v3832;
+let v4213 = g_x64(p_t);
+if (v4213) {
+let v4215 = module_fn_37(p_t, p_job, v4211);
+return v4215;
 }
-let v3833 = g_native(p_t);
-if ((!v3833)) {
-let v3835 = g_cat("(yield ", p_job.m_code, ")");
-let v3836 = g_storeTemp(p_t, v3828, v3835);
-return v3836;
+let v4216 = g_native(p_t);
+if ((!v4216)) {
+let v4218 = g_cat("(yield ", p_job.m_code, ")");
+let v4219 = g_storeTemp(p_t, v4211, v4218);
+return v4219;
 }
-let v3837 = rt_lookup(p_t, "counter");
-let v3838 = rt_number(v3837);
-let v3839 = rt_add(v3838, 1n);
-let v3840 = rt_digits(v3839);
-let v3841 = v3840;
-rt_put(p_t, "counter", v3841);
-let v3842 = g_cat("self->wait = ", p_job.m_code, ";");
-g_emit(p_t, v3842);
-let v3843 = g_cat("self->pc = ", v3841, "; return; case ");
-let v3844 = g_cat(v3843, v3841, ":;");
-g_emit(p_t, v3844);
-let v3845 = g_Expr("Unit", "");
-let v3846 = v3845;
-if (!rt_eq(v3828, "Unit")) {
-let v3848 = g_typename(v3828);
-let v3849 = g_cat("*(", v3848, " *)self->wait->value");
-let v3850 = g_storeTemp(p_t, v3828, v3849);
-v3846 = v3850;
+let v4220 = rt_lookup(p_t, "counter");
+let v4221 = rt_number(v4220);
+let v4222 = rt_add(v4221, 1n);
+let v4223 = rt_digits(v4222);
+let v4224 = v4223;
+rt_put(p_t, "counter", v4224);
+let v4225 = g_cat("self->wait = ", p_job.m_code, ";");
+g_emit(p_t, v4225);
+let v4226 = g_cat("self->pc = ", v4224, "; return; case ");
+let v4227 = g_cat(v4226, v4224, ":;");
+g_emit(p_t, v4227);
+let v4228 = g_Expr("Unit", "");
+let v4229 = v4228;
+if (!rt_eq(v4211, "Unit")) {
+let v4231 = g_typename(v4211);
+let v4232 = g_cat("*(", v4231, " *)self->wait->value");
+let v4233 = g_storeTemp(p_t, v4211, v4232);
+v4229 = v4233;
 }
 g_emit(p_t, "self->wait = NULL;");
-return v3846;
+return v4229;
 }
 function g_closure(p_t) {
-let v3853 = rt_lookup(p_t, "lambda");
-if (!rt_eq(v3853, "")) {
+let v4236 = rt_lookup(p_t, "lambda");
+if (!rt_eq(v4236, "")) {
 g_error(p_t, "nested closure");
 }
-let v3855 = g_identifier(p_t);
-let v3856 = v3855;
+let v4238 = g_identifier(p_t);
+let v4239 = v4238;
 g_requireToken(p_t, ":");
 g_requireToken(p_t, "Int");
 g_requireToken(p_t, "|");
-let v3857 = g_fresh(p_t);
-let v3858 = v3857;
-let v3859 = rt_lookup(p_t, "scope");
-let v3860 = v3859;
-let v3861 = g_key("parent", v3858);
-rt_put(p_t, v3861, v3860);
-rt_put(p_t, "scope", v3858);
-g_bind(p_t, v3856, "Int", "arg", false);
-rt_put(p_t, "lambda", v3858);
+let v4240 = g_fresh(p_t);
+let v4241 = v4240;
+let v4242 = rt_lookup(p_t, "scope");
+let v4243 = v4242;
+let v4244 = g_key("parent", v4241);
+rt_put(p_t, v4244, v4243);
+rt_put(p_t, "scope", v4241);
+g_bind(p_t, v4239, "Int", "arg", false);
+rt_put(p_t, "lambda", v4241);
 rt_put(p_t, "captures", "0");
 rt_put(p_t, "captureCount", "1");
-let v3862 = g_x64(p_t);
-if (v3862) {
-module_fn_43(p_t, v3858);
+let v4245 = g_x64(p_t);
+if (v4245) {
+module_fn_49(p_t, v4241);
 }
-let v3864 = g_expression(p_t, 1n);
-let v3865 = v3864;
-g_same(p_t, "Int", v3865.m_kind);
+let v4247 = g_expression(p_t, 1n);
+let v4248 = v4247;
+g_same(p_t, "Int", v4248.m_kind);
 rt_put(p_t, "lambda", "");
-rt_put(p_t, "scope", v3860);
-let v3866 = rt_lookup(p_t, "captures");
-let v3867 = v3866;
-let v3868 = g_x64(p_t);
-if (v3868) {
-let v3870 = module_fn_44(p_t, v3858, v3865.m_code, v3867);
-return v3870;
+rt_put(p_t, "scope", v4243);
+let v4249 = rt_lookup(p_t, "captures");
+let v4250 = v4249;
+let v4251 = g_x64(p_t);
+if (v4251) {
+let v4253 = module_fn_50(p_t, v4241, v4248.m_code, v4250);
+return v4253;
 }
-let v3871 = g_native(p_t);
-if ((!v3871)) {
-let v3873 = g_cat("((env)=>arg=>", v3865.m_code, ")([");
-let v3874 = v3873;
-let v3875 = g_cat(v3874, v3867, "])");
-let v3876 = g_storeTemp(p_t, "IntFn", v3875);
-return v3876;
+let v4254 = g_native(p_t);
+if ((!v4254)) {
+let v4256 = g_cat("((env)=>arg=>", v4248.m_code, ")([");
+let v4257 = v4256;
+let v4258 = g_cat(v4257, v4250, "])");
+let v4259 = g_storeTemp(p_t, "IntFn", v4258);
+return v4259;
 }
-let v3877 = rt_concat("lambda_", v3858);
-let v3878 = v3877;
-let v3879 = g_cat("static Int ", v3878, "(Int arg, const Int *env) { (void)env; return ");
-let v3880 = v3879;
-let v3881 = g_cat(v3880, v3865.m_code, "; }");
-g_declareType(p_t, v3881);
-let v3882 = g_cat("rt_closure(", v3878, ",(Int[]){");
-let v3883 = g_cat(v3882, v3867, "},sizeof(Int)*");
-let v3884 = v3883;
-let v3885 = rt_lookup(p_t, "captureCount");
-let v3886 = g_cat(v3884, v3885, ")");
-let v3887 = g_storeTemp(p_t, "IntFn", v3886);
-return v3887;
+let v4260 = rt_concat("lambda_", v4241);
+let v4261 = v4260;
+let v4262 = g_cat("static Int ", v4261, "(Int arg, const Int *env) { (void)env; return ");
+let v4263 = v4262;
+let v4264 = g_cat(v4263, v4248.m_code, "; }");
+g_declareType(p_t, v4264);
+let v4265 = g_cat("rt_closure(", v4261, ",(Int[]){");
+let v4266 = g_cat(v4265, v4250, "},sizeof(Int)*");
+let v4267 = v4266;
+let v4268 = rt_lookup(p_t, "captureCount");
+let v4269 = g_cat(v4267, v4268, ")");
+let v4270 = g_storeTemp(p_t, "IntFn", v4269);
+return v4270;
 }
 function g_interpolate(p_t, p_raw) {
-let v3890 = 1n;
-let v3891 = v3890;
-let v3892 = "\"\"";
+let v4273 = 1n;
+let v4274 = v4273;
+let v4275 = "\"\"";
 while (true) {
-let v3893 = rt_bytes(p_raw);
-let v3894 = rt_sub(v3893, 1n);
-if (!((v3890<v3894))) break;
-let v3896 = rt_byteAt(p_raw, v3890);
-if ((v3896==123n)) {
-let v3898 = rt_cut(p_raw, v3891, v3890);
-let v3899 = g_cat("\"", v3898, "\"");
-let v3900 = g_quoteToken(p_t, v3899);
-let v3901 = v3900;
-let v3902 = g_cat("rt_concat(", v3892, ",");
-let v3903 = g_cat(v3902, v3901, ")");
-v3892 = v3903;
-let v3904 = rt_add(v3890, 1n);
-v3890 = v3904;
-let v3905 = v3890;
+let v4276 = rt_bytes(p_raw);
+let v4277 = rt_sub(v4276, 1n);
+if (!((v4273<v4277))) break;
+let v4279 = rt_byteAt(p_raw, v4273);
+if ((v4279==123n)) {
+let v4281 = rt_cut(p_raw, v4274, v4273);
+let v4282 = g_cat("\"", v4281, "\"");
+let v4283 = g_quoteToken(p_t, v4282);
+let v4284 = v4283;
+let v4285 = g_cat("rt_concat(", v4275, ",");
+let v4286 = g_cat(v4285, v4284, ")");
+v4275 = v4286;
+let v4287 = rt_add(v4273, 1n);
+v4273 = v4287;
+let v4288 = v4273;
 while (true) {
-let v3906 = rt_bytes(p_raw);
-let v3907 = rt_sub(v3906, 1n);
-let v3908 = (v3890<v3907);
-if (v3908) {
-let v3909 = rt_byteAt(p_raw, v3890);
-v3908 = (v3909!=125n); }
-if (!(v3908)) break;
-let v3911 = rt_add(v3890, 1n);
-v3890 = v3911;
+let v4289 = rt_bytes(p_raw);
+let v4290 = rt_sub(v4289, 1n);
+let v4291 = (v4273<v4290);
+if (v4291) {
+let v4292 = rt_byteAt(p_raw, v4273);
+v4291 = (v4292!=125n); }
+if (!(v4291)) break;
+let v4294 = rt_add(v4273, 1n);
+v4273 = v4294;
 }
-let v3912 = rt_bytes(p_raw);
-let v3913 = rt_sub(v3912, 1n);
-if ((v3890==v3913)) {
+let v4295 = rt_bytes(p_raw);
+let v4296 = rt_sub(v4295, 1n);
+if ((v4273==v4296)) {
 g_error(p_t, "unclosed interpolation");
 }
-let v3915 = rt_cut(p_raw, v3905, v3890);
-let v3916 = rt_lookup(p_t, "pos");
-let v3917 = g_variable(p_t, v3915, v3916);
-let v3918 = v3917;
-let v3919 = v3918.m_code;
-if (rt_eq(v3918.m_kind, "Int")) {
-let v3921 = g_cat("rt_digits(", v3919, ")");
-v3919 = v3921;
+let v4298 = rt_cut(p_raw, v4288, v4273);
+let v4299 = rt_lookup(p_t, "pos");
+let v4300 = g_variable(p_t, v4298, v4299);
+let v4301 = v4300;
+let v4302 = v4301.m_code;
+if (rt_eq(v4301.m_kind, "Int")) {
+let v4304 = g_cat("rt_digits(", v4302, ")");
+v4302 = v4304;
 }
 else {
-if (rt_eq(v3918.m_kind, "Bool")) {
-let v3923 = g_cat("(", v3919, " ? \"true\" : \"false\")");
-v3919 = v3923;
+if (rt_eq(v4301.m_kind, "Bool")) {
+let v4306 = g_cat("(", v4302, " ? \"true\" : \"false\")");
+v4302 = v4306;
 }
 else {
-g_same(p_t, "Str", v3918.m_kind);
+g_same(p_t, "Str", v4301.m_kind);
 }
 }
-let v3925 = g_cat("rt_concat(", v3892, ",");
-let v3926 = g_cat(v3925, v3919, ")");
-v3892 = v3926;
-let v3927 = rt_add(v3890, 1n);
-v3891 = v3927;
+let v4308 = g_cat("rt_concat(", v4275, ",");
+let v4309 = g_cat(v4308, v4302, ")");
+v4275 = v4309;
+let v4310 = rt_add(v4273, 1n);
+v4274 = v4310;
 }
-let v3928 = rt_add(v3890, 1n);
-v3890 = v3928;
+let v4311 = rt_add(v4273, 1n);
+v4273 = v4311;
 }
-let v3929 = rt_cut(p_raw, v3891, v3890);
-let v3930 = g_cat("\"", v3929, "\"");
-let v3931 = g_quoteToken(p_t, v3930);
-let v3932 = v3931;
-let v3933 = g_cat("rt_concat(", v3892, ",");
-let v3934 = g_cat(v3933, v3932, ")");
-let v3935 = g_storeTemp(p_t, "Str", v3934);
-return v3935;
+let v4312 = rt_cut(p_raw, v4274, v4273);
+let v4313 = g_cat("\"", v4312, "\"");
+let v4314 = g_quoteToken(p_t, v4313);
+let v4315 = v4314;
+let v4316 = g_cat("rt_concat(", v4275, ",");
+let v4317 = g_cat(v4316, v4315, ")");
+let v4318 = g_storeTemp(p_t, "Str", v4317);
+return v4318;
 }
 function g_atom(p_t) {
-let v3938 = rt_lookup(p_t, "lambda");
-let v3939 = !rt_eq(v3938, "");
-if (v3939) {
-let v3940 = g_peek(p_t);
-let v3941 = rt_byteAt(v3940, 0n);
-let v3942 = g_letter(v3941);
-v3939 = (!v3942); }
-let v3943 = v3939;
-if (v3943) {
-let v3944 = g_peek(p_t);
-let v3945 = rt_byteAt(v3944, 0n);
-let v3946 = g_digit(v3945);
-v3943 = (!v3946); }
-let v3947 = v3943;
-if (v3947) {
-let v3948 = g_peek(p_t);
-v3947 = !rt_eq(v3948, "("); }
-let v3949 = v3947;
-if (v3949) {
-let v3950 = g_peek(p_t);
-v3949 = !rt_eq(v3950, "-"); }
-if (v3949) {
+let v4321 = rt_lookup(p_t, "lambda");
+let v4322 = !rt_eq(v4321, "");
+if (v4322) {
+let v4323 = g_peek(p_t);
+let v4324 = rt_byteAt(v4323, 0n);
+let v4325 = g_letter(v4324);
+v4322 = (!v4325); }
+let v4326 = v4322;
+if (v4326) {
+let v4327 = g_peek(p_t);
+let v4328 = rt_byteAt(v4327, 0n);
+let v4329 = g_digit(v4328);
+v4326 = (!v4329); }
+let v4330 = v4326;
+if (v4330) {
+let v4331 = g_peek(p_t);
+v4330 = !rt_eq(v4331, "("); }
+let v4332 = v4330;
+if (v4332) {
+let v4333 = g_peek(p_t);
+v4332 = !rt_eq(v4333, "-"); }
+if (v4332) {
 g_error(p_t, "expected integer closure operand");
 }
-let v3952 = g_accept(p_t, "|");
-if (v3952) {
-let v3954 = g_closure(p_t);
-return v3954;
+let v4335 = g_accept(p_t, "|");
+if (v4335) {
+let v4337 = g_closure(p_t);
+return v4337;
 }
-let v3955 = g_peek(p_t);
-let v3956 = rt_eq(v3955, "f");
-if (v3956) {
-let v3957 = rt_lookup(p_t, "pos");
-let v3958 = rt_number(v3957);
-let v3959 = rt_add(v3958, 1n);
-let v3960 = rt_digits(v3959);
-let v3961 = rt_lookup(p_t, v3960);
-let v3962 = rt_byteAt(v3961, 0n);
-v3956 = (v3962==34n); }
-if (v3956) {
-let v3964 = g_take(p_t);
-let v3965 = g_x64(p_t);
-if (v3965) {
-let v3967 = g_take(p_t);
-let v3968 = module_fn_45(p_t, v3967);
-return v3968;
+let v4338 = g_peek(p_t);
+let v4339 = rt_eq(v4338, "f");
+if (v4339) {
+let v4340 = rt_lookup(p_t, "pos");
+let v4341 = rt_number(v4340);
+let v4342 = rt_add(v4341, 1n);
+let v4343 = rt_digits(v4342);
+let v4344 = rt_lookup(p_t, v4343);
+let v4345 = rt_byteAt(v4344, 0n);
+v4339 = (v4345==34n); }
+if (v4339) {
+let v4347 = g_take(p_t);
+let v4348 = g_x64(p_t);
+if (v4348) {
+let v4350 = g_take(p_t);
+let v4351 = module_fn_51(p_t, v4350);
+return v4351;
 }
-let v3969 = g_take(p_t);
-let v3970 = g_interpolate(p_t, v3969);
-return v3970;
+let v4352 = g_take(p_t);
+let v4353 = g_interpolate(p_t, v4352);
+return v4353;
 }
-let v3971 = g_accept(p_t, "None");
-if (v3971) {
-let v3973 = rt_lookup(p_t, "hint");
-let v3974 = v3973;
-let v3975 = g_key("optional", v3974);
-let v3976 = rt_lookup(p_t, v3975);
-if (rt_eq(v3976, "")) {
+let v4354 = g_accept(p_t, "None");
+if (v4354) {
+let v4356 = rt_lookup(p_t, "hint");
+let v4357 = v4356;
+let v4358 = g_key("optional", v4357);
+let v4359 = rt_lookup(p_t, v4358);
+if (rt_eq(v4359, "")) {
 g_error(p_t, "None requires Option type");
 }
-let v3978 = g_x64(p_t);
-if (v3978) {
-let v3980 = module_fn_26(p_t, "Int", "0");
-let v3981 = v3980;
-let v3982 = module_fn_40(p_t, v3974, "Int", v3981.m_code, false);
-return v3982;
+let v4361 = g_x64(p_t);
+if (v4361) {
+let v4363 = module_fn_29(p_t, "Int", "0");
+let v4364 = v4363;
+let v4365 = module_fn_46(p_t, v4357, "Int", v4364.m_code, false);
+return v4365;
 }
-let v3983 = g_native(p_t);
-if (v3983) {
-let v3985 = g_typename(v3974);
-let v3986 = g_cat("(", v3985, "){0}");
-let v3987 = g_storeTemp(p_t, v3974, v3986);
-return v3987;
+let v4366 = g_native(p_t);
+if (v4366) {
+let v4368 = g_typename(v4357);
+let v4369 = g_cat("(", v4368, "){0}");
+let v4370 = g_storeTemp(p_t, v4357, v4369);
+return v4370;
 }
-let v3988 = g_storeTemp(p_t, v3974, "({ok:false})");
-return v3988;
+let v4371 = g_storeTemp(p_t, v4357, "({ok:false})");
+return v4371;
 }
-let v3989 = g_accept(p_t, "await");
-if (v3989) {
-let v3991 = g_expression(p_t, 7n);
-let v3992 = g_suspend(p_t, v3991);
-return v3992;
+let v4372 = g_accept(p_t, "await");
+if (v4372) {
+let v4374 = g_expression(p_t, 7n);
+let v4375 = g_suspend(p_t, v4374);
+return v4375;
 }
-let v3993 = g_accept(p_t, "[");
-if (v3993) {
-let v3995 = g_listLiteral(p_t);
-return v3995;
+let v4376 = g_accept(p_t, "[");
+if (v4376) {
+let v4378 = g_listLiteral(p_t);
+return v4378;
 }
-let v3996 = g_accept(p_t, "(");
-if (v3996) {
-let v3998 = g_expression(p_t, 1n);
-let v3999 = v3998;
+let v4379 = g_accept(p_t, "(");
+if (v4379) {
+let v4381 = g_expression(p_t, 1n);
+let v4382 = v4381;
 g_requireToken(p_t, ")");
-return v3999;
+return v4382;
 }
-let v4000 = g_accept(p_t, "!");
-if (v4000) {
-let v4002 = g_expression(p_t, 7n);
-let v4003 = v4002;
-g_same(p_t, "Bool", v4003.m_kind);
-let v4004 = g_x64(p_t);
-if (v4004) {
-let v4006 = module_fn_35(p_t, "Bool", "gran_not", v4003.m_code);
-return v4006;
+let v4383 = g_accept(p_t, "!");
+if (v4383) {
+let v4385 = g_expression(p_t, 7n);
+let v4386 = v4385;
+g_same(p_t, "Bool", v4386.m_kind);
+let v4387 = g_x64(p_t);
+if (v4387) {
+let v4389 = module_fn_41(p_t, "Bool", "gran_not", v4386.m_code);
+return v4389;
 }
-let v4007 = g_cat("(!", v4003.m_code, ")");
-let v4008 = g_Expr("Bool", v4007);
-return v4008;
+let v4390 = g_cat("(!", v4386.m_code, ")");
+let v4391 = g_Expr("Bool", v4390);
+return v4391;
 }
-let v4009 = g_accept(p_t, "-");
-if (v4009) {
-let v4011 = g_expression(p_t, 7n);
-let v4012 = v4011;
-let v4013 = g_parsingTemplate(p_t);
-let v4014 = v4013;
-if (v4014) {
-v4014 = rt_eq(v4012.m_kind, "Generic"); }
-if (v4014) {
-return v4012;
+let v4392 = g_accept(p_t, "-");
+if (v4392) {
+let v4394 = g_expression(p_t, 7n);
+let v4395 = v4394;
+let v4396 = g_parsingTemplate(p_t);
+let v4397 = v4396;
+if (v4397) {
+v4397 = rt_eq(v4395.m_kind, "Generic"); }
+if (v4397) {
+return v4395;
 }
-let v4016 = g_x64(p_t);
-let v4017 = v4016;
-if (v4017) {
-let v4018 = g_floating(v4012.m_kind);
-v4017 = v4018; }
-if (v4017) {
-let v4020 = module_fn_35(p_t, v4012.m_kind, "gran_fneg", v4012.m_code);
-return v4020;
+let v4399 = g_x64(p_t);
+let v4400 = v4399;
+if (v4400) {
+let v4401 = g_floating(v4395.m_kind);
+v4400 = v4401; }
+if (v4400) {
+let v4403 = module_fn_41(p_t, v4395.m_kind, "gran_fneg", v4395.m_code);
+return v4403;
 }
-let v4021 = g_floating(v4012.m_kind);
-if (v4021) {
-let v4023 = g_cat("(-", v4012.m_code, ")");
-let v4024 = g_Expr(v4012.m_kind, v4023);
-return v4024;
+let v4404 = g_floating(v4395.m_kind);
+if (v4404) {
+let v4406 = g_cat("(-", v4395.m_code, ")");
+let v4407 = g_Expr(v4395.m_kind, v4406);
+return v4407;
 }
-g_same(p_t, "Int", v4012.m_kind);
-let v4025 = g_x64(p_t);
-if (v4025) {
-let v4027 = module_fn_35(p_t, "Int", "gran_neg", v4012.m_code);
-return v4027;
+g_same(p_t, "Int", v4395.m_kind);
+let v4408 = g_x64(p_t);
+if (v4408) {
+let v4410 = module_fn_41(p_t, "Int", "gran_neg", v4395.m_code);
+return v4410;
 }
-let v4028 = g_cat("rt_neg(", v4012.m_code, ")");
-let v4029 = g_storeTemp(p_t, "Int", v4028);
-return v4029;
+let v4411 = g_cat("rt_neg(", v4395.m_code, ")");
+let v4412 = g_storeTemp(p_t, "Int", v4411);
+return v4412;
 }
-let v4030 = g_peek(p_t);
-let v4031 = v4030;
-let v4032 = rt_eq(v4031, "true");
-if (!v4032) {
-v4032 = rt_eq(v4031, "false"); }
-if (v4032) {
-let v4034 = g_x64(p_t);
-if (v4034) {
-let v4036 = g_take(p_t);
-let v4037 = module_fn_26(p_t, "Bool", v4036);
-return v4037;
+let v4413 = g_peek(p_t);
+let v4414 = v4413;
+let v4415 = rt_eq(v4414, "true");
+if (!v4415) {
+v4415 = rt_eq(v4414, "false"); }
+if (v4415) {
+let v4417 = g_x64(p_t);
+if (v4417) {
+let v4419 = g_take(p_t);
+let v4420 = module_fn_29(p_t, "Bool", v4419);
+return v4420;
 }
-let v4038 = g_take(p_t);
-let v4039 = g_Expr("Bool", v4038);
-return v4039;
+let v4421 = g_take(p_t);
+let v4422 = g_Expr("Bool", v4421);
+return v4422;
 }
-let v4040 = rt_byteAt(v4031, 0n);
-let v4041 = g_digit(v4040);
-if (v4041) {
-let v4043 = g_take(p_t);
-let v4044 = g_key("floatKind", v4031);
-let v4045 = rt_lookup(p_t, v4044);
-let v4046 = v4045;
-if (!rt_eq(v4046, "")) {
-let v4048 = g_key("floatValue", v4031);
-let v4049 = rt_lookup(p_t, v4048);
-let v4050 = v4049;
-let v4051 = g_x64(p_t);
-if (v4051) {
-let v4053 = g_cat("\"", v4050, "\"");
-let v4054 = module_fn_26(p_t, "Str", v4053);
-let v4055 = v4054;
-let v4056 = "gran_decimalValue";
-if (rt_eq(v4046, "F32")) {
-v4056 = "gran_single";
+let v4423 = rt_byteAt(v4414, 0n);
+let v4424 = g_digit(v4423);
+if (v4424) {
+let v4426 = g_take(p_t);
+let v4427 = g_key("floatKind", v4414);
+let v4428 = rt_lookup(p_t, v4427);
+let v4429 = v4428;
+if (!rt_eq(v4429, "")) {
+let v4431 = g_key("floatValue", v4414);
+let v4432 = rt_lookup(p_t, v4431);
+let v4433 = v4432;
+let v4434 = g_x64(p_t);
+if (v4434) {
+let v4436 = g_cat("\"", v4433, "\"");
+let v4437 = module_fn_29(p_t, "Str", v4436);
+let v4438 = v4437;
+let v4439 = "gran_decimalValue";
+if (rt_eq(v4429, "F32")) {
+v4439 = "gran_single";
 }
-let v4058 = module_fn_35(p_t, v4046, v4056, v4055.m_code);
-return v4058;
+let v4441 = module_fn_41(p_t, v4429, v4439, v4438.m_code);
+return v4441;
 }
-if (rt_eq(v4046, "F32")) {
-let v4060 = g_cat("rt_f32(", v4050, ")");
-let v4061 = g_Expr(v4046, v4060);
-return v4061;
+if (rt_eq(v4429, "F32")) {
+let v4443 = g_cat("rt_f32(", v4433, ")");
+let v4444 = g_Expr(v4429, v4443);
+return v4444;
 }
-let v4062 = g_Expr(v4046, v4050);
-return v4062;
+let v4445 = g_Expr(v4429, v4433);
+return v4445;
 }
-let v4063 = "Int";
-let v4064 = v4031;
-let v4065 = rt_bytes(v4031);
-let v4066 = v4065;
-let v4067 = rt_sub(v4066, 1n);
-let v4068 = rt_byteAt(v4031, v4067);
-if ((v4068==117n)) {
-v4063 = "UInt";
-let v4070 = rt_sub(v4066, 1n);
-let v4071 = rt_cut(v4031, 0n, v4070);
-v4064 = v4071;
+let v4446 = "Int";
+let v4447 = v4414;
+let v4448 = rt_bytes(v4414);
+let v4449 = v4448;
+let v4450 = rt_sub(v4449, 1n);
+let v4451 = rt_byteAt(v4414, v4450);
+if ((v4451==117n)) {
+v4446 = "UInt";
+let v4453 = rt_sub(v4449, 1n);
+let v4454 = rt_cut(v4414, 0n, v4453);
+v4447 = v4454;
 }
 else {
-let v4072 = rt_sub(v4066, 2n);
-let v4073 = rt_byteAt(v4031, v4072);
-if ((v4073==117n)) {
-v4063 = "Byte";
-let v4075 = rt_sub(v4066, 2n);
-let v4076 = rt_cut(v4031, 0n, v4075);
-v4064 = v4076;
+let v4455 = rt_sub(v4449, 2n);
+let v4456 = rt_byteAt(v4414, v4455);
+if ((v4456==117n)) {
+v4446 = "Byte";
+let v4458 = rt_sub(v4449, 2n);
+let v4459 = rt_cut(v4414, 0n, v4458);
+v4447 = v4459;
 }
 }
-let v4077 = g_x64(p_t);
-if (v4077) {
-let v4079 = module_fn_26(p_t, v4063, v4064);
-return v4079;
+let v4460 = g_x64(p_t);
+if (v4460) {
+let v4462 = module_fn_29(p_t, v4446, v4447);
+return v4462;
 }
-let v4080 = g_native(p_t);
-if ((!v4080)) {
-let v4082 = rt_concat(v4064, "n");
-let v4083 = g_Expr(v4063, v4082);
-return v4083;
+let v4463 = g_native(p_t);
+if ((!v4463)) {
+let v4465 = rt_concat(v4447, "n");
+let v4466 = g_Expr(v4446, v4465);
+return v4466;
 }
-if (rt_eq(v4063, "Int")) {
-let v4085 = g_cat("INT64_C(", v4064, ")");
-let v4086 = g_Expr(v4063, v4085);
-return v4086;
+if (rt_eq(v4446, "Int")) {
+let v4468 = g_cat("INT64_C(", v4447, ")");
+let v4469 = g_Expr(v4446, v4468);
+return v4469;
 }
-let v4087 = g_cat("UINT64_C(", v4064, ")");
-let v4088 = g_Expr(v4063, v4087);
-return v4088;
+let v4470 = g_cat("UINT64_C(", v4447, ")");
+let v4471 = g_Expr(v4446, v4470);
+return v4471;
 }
-let v4089 = rt_byteAt(v4031, 0n);
-if ((v4089==34n)) {
-let v4091 = g_x64(p_t);
-if (v4091) {
-let v4093 = g_take(p_t);
-let v4094 = module_fn_26(p_t, "Str", v4093);
-return v4094;
+let v4472 = rt_byteAt(v4414, 0n);
+if ((v4472==34n)) {
+let v4474 = g_x64(p_t);
+if (v4474) {
+let v4476 = g_take(p_t);
+let v4477 = module_fn_29(p_t, "Str", v4476);
+return v4477;
 }
-let v4095 = g_take(p_t);
-let v4096 = g_quoteToken(p_t, v4095);
-let v4097 = g_Expr("Str", v4096);
-return v4097;
+let v4478 = g_take(p_t);
+let v4479 = g_quoteToken(p_t, v4478);
+let v4480 = g_Expr("Str", v4479);
+return v4480;
 }
-let v4098 = rt_lookup(p_t, "pos");
-let v4099 = v4098;
-let v4100 = g_identifier(p_t);
-let v4101 = v4100;
-let v4102 = g_accept(p_t, "::");
-if (v4102) {
-let v4104 = v4101;
-let v4105 = g_identifier(p_t);
-let v4106 = g_cat(v4101, "::", v4105);
-v4101 = v4106;
-let v4107 = g_key("enum", v4104);
-let v4108 = rt_lookup(p_t, v4107);
-if (!rt_eq(v4108, "")) {
-let v4110 = g_key("case", v4101);
-let v4111 = rt_lookup(p_t, v4110);
-let v4112 = v4111;
-if (rt_eq(v4112, "")) {
-g_errorAt(p_t, v4099, "unknown enum variant");
+let v4481 = rt_lookup(p_t, "pos");
+let v4482 = v4481;
+let v4483 = g_identifier(p_t);
+let v4484 = v4483;
+let v4485 = g_accept(p_t, "::");
+if (v4485) {
+let v4487 = v4484;
+let v4488 = g_identifier(p_t);
+let v4489 = g_cat(v4484, "::", v4488);
+v4484 = v4489;
+let v4490 = g_key("enum", v4487);
+let v4491 = rt_lookup(p_t, v4490);
+if (!rt_eq(v4491, "")) {
+let v4493 = g_key("case", v4484);
+let v4494 = rt_lookup(p_t, v4493);
+let v4495 = v4494;
+if (rt_eq(v4495, "")) {
+g_errorAt(p_t, v4482, "unknown enum variant");
 }
-let v4114 = g_x64(p_t);
-if (v4114) {
-let v4116 = module_fn_26(p_t, v4104, v4112);
-return v4116;
+let v4497 = g_x64(p_t);
+if (v4497) {
+let v4499 = module_fn_29(p_t, v4487, v4495);
+return v4499;
 }
-let v4117 = g_native(p_t);
-if (v4117) {
-let v4119 = g_Expr(v4104, v4112);
-return v4119;
+let v4500 = g_native(p_t);
+if (v4500) {
+let v4502 = g_Expr(v4487, v4495);
+return v4502;
 }
-let v4120 = rt_concat(v4112, "n");
-let v4121 = g_Expr(v4104, v4120);
-return v4121;
+let v4503 = rt_concat(v4495, "n");
+let v4504 = g_Expr(v4487, v4503);
+return v4504;
 }
 }
-let v4122 = g_accept(p_t, "(");
-if (v4122) {
-let v4124 = rt_lookup(p_t, "currentSpace");
-let v4125 = rt_concat(v4124, v4101);
-let v4126 = v4125;
-let v4127 = g_key("fn", v4126);
-let v4128 = rt_lookup(p_t, v4127);
-if (!rt_eq(v4128, "")) {
-v4101 = v4126;
+let v4505 = g_accept(p_t, "(");
+if (v4505) {
+let v4507 = rt_lookup(p_t, "currentSpace");
+let v4508 = rt_concat(v4507, v4484);
+let v4509 = v4508;
+let v4510 = g_key("fn", v4509);
+let v4511 = rt_lookup(p_t, v4510);
+if (!rt_eq(v4511, "")) {
+v4484 = v4509;
 }
-let v4130 = g_Expr("", "");
-let v4131 = g_call(p_t, v4101, v4130, v4099);
-return v4131;
+let v4513 = g_Expr("", "");
+let v4514 = g_call(p_t, v4484, v4513, v4482);
+return v4514;
 }
-let v4132 = g_variable(p_t, v4101, v4099);
-return v4132;
+let v4515 = g_variable(p_t, v4484, v4482);
+return v4515;
 }
 function g_precedence(p_op) {
 if (rt_eq(p_op, "||")) {
@@ -7489,256 +8189,268 @@ return 1n;
 if (rt_eq(p_op, "&&")) {
 return 2n;
 }
-let v4137 = rt_eq(p_op, "==");
-if (!v4137) {
-v4137 = rt_eq(p_op, "!="); }
-if (v4137) {
+let v4520 = rt_eq(p_op, "==");
+if (!v4520) {
+v4520 = rt_eq(p_op, "!="); }
+if (v4520) {
 return 3n;
 }
-let v4139 = rt_eq(p_op, "<");
-if (!v4139) {
-v4139 = rt_eq(p_op, ">"); }
-let v4140 = v4139;
-if (!v4140) {
-v4140 = rt_eq(p_op, "<="); }
-let v4141 = v4140;
-if (!v4141) {
-v4141 = rt_eq(p_op, ">="); }
-if (v4141) {
+let v4522 = rt_eq(p_op, "<");
+if (!v4522) {
+v4522 = rt_eq(p_op, ">"); }
+let v4523 = v4522;
+if (!v4523) {
+v4523 = rt_eq(p_op, "<="); }
+let v4524 = v4523;
+if (!v4524) {
+v4524 = rt_eq(p_op, ">="); }
+if (v4524) {
 return 4n;
 }
-let v4143 = rt_eq(p_op, "+");
-if (!v4143) {
-v4143 = rt_eq(p_op, "-"); }
-if (v4143) {
+let v4526 = rt_eq(p_op, "+");
+if (!v4526) {
+v4526 = rt_eq(p_op, "-"); }
+if (v4526) {
 return 5n;
 }
-let v4145 = rt_eq(p_op, "*");
-if (!v4145) {
-v4145 = rt_eq(p_op, "/"); }
-let v4146 = v4145;
-if (!v4146) {
-v4146 = rt_eq(p_op, "%"); }
-if (v4146) {
+let v4528 = rt_eq(p_op, "*");
+if (!v4528) {
+v4528 = rt_eq(p_op, "/"); }
+let v4529 = v4528;
+if (!v4529) {
+v4529 = rt_eq(p_op, "%"); }
+if (v4529) {
 return 6n;
 }
 return 0n;
 }
 function g_combine(p_t, p_op, p_a, p_b) {
-let v4150 = g_parsingTemplate(p_t);
-let v4151 = v4150;
-if (v4151) {
-let v4152 = rt_eq(p_a.m_kind, "Generic");
-if (!v4152) {
-v4152 = rt_eq(p_b.m_kind, "Generic"); }
-v4151 = v4152; }
-if (v4151) {
-let v4154 = g_Expr("Generic", "");
-return v4154;
+let v4533 = g_parsingTemplate(p_t);
+let v4534 = v4533;
+if (v4534) {
+let v4535 = rt_eq(p_a.m_kind, "Generic");
+if (!v4535) {
+v4535 = rt_eq(p_b.m_kind, "Generic"); }
+v4534 = v4535; }
+if (v4534) {
+let v4537 = g_Expr("Generic", "");
+return v4537;
 }
 g_same(p_t, p_a.m_kind, p_b.m_kind);
-let v4155 = g_floating(p_a.m_kind);
-if (v4155) {
+let v4538 = g_floating(p_a.m_kind);
+if (v4538) {
 if (rt_eq(p_op, "%")) {
 g_error(p_t, "no floating remainder");
 }
-let v4158 = g_x64(p_t);
-if (v4158) {
-let v4160 = module_fn_42(p_t, p_op, p_a, p_b);
-return v4160;
+let v4541 = g_x64(p_t);
+if (v4541) {
+let v4543 = module_fn_48(p_t, p_op, p_a, p_b);
+return v4543;
 }
-let v4161 = g_cat(p_a.m_code, p_op, p_b.m_code);
-let v4162 = g_cat("(", v4161, ")");
-let v4163 = v4162;
-let v4164 = g_precedence(p_op);
-if ((v4164<=4n)) {
-let v4166 = g_Expr("Bool", v4163);
-return v4166;
+let v4544 = g_cat(p_a.m_code, p_op, p_b.m_code);
+let v4545 = g_cat("(", v4544, ")");
+let v4546 = v4545;
+let v4547 = g_precedence(p_op);
+if ((v4547<=4n)) {
+let v4549 = g_Expr("Bool", v4546);
+return v4549;
 }
 if (rt_eq(p_a.m_kind, "F32")) {
-let v4168 = g_cat("rt_f32(", v4163, ")");
-v4163 = v4168;
+let v4551 = g_cat("rt_f32(", v4546, ")");
+v4546 = v4551;
 }
-let v4169 = g_storeTemp(p_t, p_a.m_kind, v4163);
-return v4169;
+let v4552 = g_storeTemp(p_t, p_a.m_kind, v4546);
+return v4552;
 }
-let v4170 = rt_eq(p_op, "==");
-if (!v4170) {
-v4170 = rt_eq(p_op, "!="); }
-if (v4170) {
+let v4553 = rt_eq(p_op, "==");
+if (!v4553) {
+v4553 = rt_eq(p_op, "!="); }
+if (v4553) {
 if (rt_eq(p_a.m_kind, "Str")) {
-let v4173 = g_x64(p_t);
-if (v4173) {
-let v4175 = module_fn_38(p_t, p_op, p_a, p_b);
-return v4175;
+let v4556 = g_x64(p_t);
+if (v4556) {
+let v4558 = module_fn_44(p_t, p_op, p_a, p_b);
+return v4558;
 }
-let v4176 = "rt_eq(";
+let v4559 = "rt_eq(";
 if (rt_eq(p_op, "!=")) {
-v4176 = "!rt_eq(";
+v4559 = "!rt_eq(";
 }
-let v4178 = g_cat(p_a.m_code, ", ", p_b.m_code);
-let v4179 = g_cat(v4176, v4178, ")");
-let v4180 = g_Expr("Bool", v4179);
-return v4180;
+let v4561 = g_cat(p_a.m_code, ", ", p_b.m_code);
+let v4562 = g_cat(v4559, v4561, ")");
+let v4563 = g_Expr("Bool", v4562);
+return v4563;
 }
-let v4181 = g_scalarInt(p_a.m_kind);
-let v4182 = (!v4181);
-if (v4182) {
-v4182 = !rt_eq(p_a.m_kind, "Bool"); }
-let v4183 = v4182;
-if (v4183) {
-let v4184 = g_key("enum", p_a.m_kind);
-let v4185 = rt_lookup(p_t, v4184);
-v4183 = rt_eq(v4185, ""); }
-if (v4183) {
+let v4564 = g_scalarInt(p_a.m_kind);
+let v4565 = (!v4564);
+if (v4565) {
+v4565 = !rt_eq(p_a.m_kind, "Bool"); }
+let v4566 = v4565;
+if (v4566) {
+let v4567 = g_key("enum", p_a.m_kind);
+let v4568 = rt_lookup(p_t, v4567);
+v4566 = rt_eq(v4568, ""); }
+if (v4566) {
 g_error(p_t, "expected comparable scalars");
 }
 }
 else {
-let v4188 = g_scalarInt(p_a.m_kind);
-if ((!v4188)) {
+let v4571 = g_scalarInt(p_a.m_kind);
+if ((!v4571)) {
 g_error(p_t, "expected integer operands");
 }
 }
-let v4190 = g_precedence(p_op);
-if ((v4190<=4n)) {
-let v4192 = g_x64(p_t);
-if (v4192) {
-let v4194 = module_fn_38(p_t, p_op, p_a, p_b);
-return v4194;
+let v4573 = g_precedence(p_op);
+if ((v4573<=4n)) {
+let v4575 = g_x64(p_t);
+if (v4575) {
+let v4577 = module_fn_44(p_t, p_op, p_a, p_b);
+return v4577;
 }
-let v4195 = g_cat(p_a.m_code, p_op, p_b.m_code);
-let v4196 = g_cat("(", v4195, ")");
-let v4197 = g_Expr("Bool", v4196);
-return v4197;
+let v4578 = g_cat(p_a.m_code, p_op, p_b.m_code);
+let v4579 = g_cat("(", v4578, ")");
+let v4580 = g_Expr("Bool", v4579);
+return v4580;
 }
-let v4198 = "add";
+let v4581 = "add";
 if (rt_eq(p_op, "-")) {
-v4198 = "sub";
+v4581 = "sub";
 }
 if (rt_eq(p_op, "*")) {
-v4198 = "mul";
+v4581 = "mul";
 }
 if (rt_eq(p_op, "/")) {
-v4198 = "div";
+v4581 = "div";
 }
 if (rt_eq(p_op, "%")) {
-v4198 = "rem";
+v4581 = "rem";
 }
 if (!rt_eq(p_a.m_kind, "Int")) {
-let v4204 = g_cat(p_a.m_kind, "_", v4198);
-v4198 = v4204;
+let v4587 = g_cat(p_a.m_kind, "_", v4581);
+v4581 = v4587;
 }
-let v4205 = g_x64(p_t);
-if (v4205) {
-let v4207 = rt_concat("gran_", v4198);
-let v4208 = g_cat(p_a.m_code, ", ", p_b.m_code);
-let v4209 = module_fn_35(p_t, p_a.m_kind, v4207, v4208);
-return v4209;
+let v4588 = rt_eq(v4581, "rem");
+if (v4588) {
+let v4589 = rt_hasKey(p_t, "freestanding");
+v4588 = v4589; }
+if (v4588) {
+let v4591 = module_fn_30(p_t, p_b.m_code);
+let v4592 = v4591;
+if ((v4592>=2n)) {
+let v4594 = module_fn_31(p_t, p_a.m_code, v4592);
+return v4594;
 }
-let v4210 = g_cat("rt_", v4198, "(");
-let v4211 = g_cat(p_a.m_code, ", ", p_b.m_code);
-let v4212 = g_cat(v4210, v4211, ")");
-let v4213 = g_storeTemp(p_t, p_a.m_kind, v4212);
-return v4213;
+}
+let v4595 = g_x64(p_t);
+if (v4595) {
+let v4597 = rt_concat("gran_", v4581);
+let v4598 = g_cat(p_a.m_code, ", ", p_b.m_code);
+let v4599 = module_fn_41(p_t, p_a.m_kind, v4597, v4598);
+return v4599;
+}
+let v4600 = g_cat("rt_", v4581, "(");
+let v4601 = g_cat(p_a.m_code, ", ", p_b.m_code);
+let v4602 = g_cat(v4600, v4601, ")");
+let v4603 = g_storeTemp(p_t, p_a.m_kind, v4602);
+return v4603;
 }
 function g_expression(p_t, p_minRank) {
-let v4216 = g_atom(p_t);
-let v4217 = v4216;
+let v4606 = g_atom(p_t);
+let v4607 = v4606;
 while (true) {
-let v4218 = g_peek(p_t);
-let v4219 = rt_eq(v4218, ".");
-if (!v4219) {
-let v4220 = g_peek(p_t);
-v4219 = rt_eq(v4220, "["); }
-if (!(v4219)) break;
-let v4222 = g_accept(p_t, "[");
-if (v4222) {
-let v4224 = g_key("element", v4217.m_kind);
-let v4225 = rt_lookup(p_t, v4224);
-let v4226 = v4225;
-if (rt_eq(v4226, "")) {
-g_same(p_t, "Ints", v4217.m_kind);
+let v4608 = g_peek(p_t);
+let v4609 = rt_eq(v4608, ".");
+if (!v4609) {
+let v4610 = g_peek(p_t);
+v4609 = rt_eq(v4610, "["); }
+if (!(v4609)) break;
+let v4612 = g_accept(p_t, "[");
+if (v4612) {
+let v4614 = g_key("element", v4607.m_kind);
+let v4615 = rt_lookup(p_t, v4614);
+let v4616 = v4615;
+if (rt_eq(v4616, "")) {
+g_same(p_t, "Ints", v4607.m_kind);
 }
-let v4228 = g_expression(p_t, 1n);
-let v4229 = v4228;
-g_same(p_t, "Int", v4229.m_kind);
+let v4618 = g_expression(p_t, 1n);
+let v4619 = v4618;
+g_same(p_t, "Int", v4619.m_kind);
 g_requireToken(p_t, "]");
-let v4230 = g_x64(p_t);
-if (v4230) {
-let v4232 = v4226;
-if (rt_eq(v4232, "")) {
-v4232 = "Int";
+let v4620 = g_x64(p_t);
+if (v4620) {
+let v4622 = v4616;
+if (rt_eq(v4622, "")) {
+v4622 = "Int";
 }
-let v4234 = g_cat(v4217.m_code, ", ", v4229.m_code);
-let v4235 = module_fn_35(p_t, v4232, "gran_index", v4234);
-v4217 = v4235;
-}
-else {
-if (rt_eq(v4226, "")) {
-let v4237 = g_cat(v4217.m_code, ", ", v4229.m_code);
-let v4238 = g_cat("rt_index(", v4237, ")");
-let v4239 = g_storeTemp(p_t, "Int", v4238);
-v4217 = v4239;
+let v4624 = g_cat(v4607.m_code, ", ", v4619.m_code);
+let v4625 = module_fn_41(p_t, v4622, "gran_index", v4624);
+v4607 = v4625;
 }
 else {
-let v4241 = g_cat(v4217.m_code, ", ", v4229.m_code);
-let v4242 = g_vectorIndex(p_t, v4226, v4241);
-v4217 = v4242;
+if (rt_eq(v4616, "")) {
+let v4627 = g_cat(v4607.m_code, ", ", v4619.m_code);
+let v4628 = g_cat("rt_index(", v4627, ")");
+let v4629 = g_storeTemp(p_t, "Int", v4628);
+v4607 = v4629;
+}
+else {
+let v4631 = g_cat(v4607.m_code, ", ", v4619.m_code);
+let v4632 = g_vectorIndex(p_t, v4616, v4631);
+v4607 = v4632;
 }
 }
 }
 else {
 g_requireToken(p_t, ".");
-let v4244 = rt_lookup(p_t, "pos");
-let v4245 = v4244;
-let v4246 = g_identifier(p_t);
-let v4247 = v4246;
-let v4248 = rt_eq(v4247, "await");
-if (v4248) {
-let v4249 = g_isTask(v4217.m_kind);
-let v4250 = v4249;
-if (!v4250) {
-let v4251 = g_parsingTemplate(p_t);
-v4250 = v4251; }
-v4248 = v4250; }
-if (v4248) {
-let v4253 = g_suspend(p_t, v4217);
-v4217 = v4253;
+let v4634 = rt_lookup(p_t, "pos");
+let v4635 = v4634;
+let v4636 = g_identifier(p_t);
+let v4637 = v4636;
+let v4638 = rt_eq(v4637, "await");
+if (v4638) {
+let v4639 = g_isTask(v4607.m_kind);
+let v4640 = v4639;
+if (!v4640) {
+let v4641 = g_parsingTemplate(p_t);
+v4640 = v4641; }
+v4638 = v4640; }
+if (v4638) {
+let v4643 = g_suspend(p_t, v4607);
+v4607 = v4643;
 }
 else {
-let v4254 = g_accept(p_t, "(");
-if (v4254) {
-let v4256 = g_cat(v4217.m_kind, "::", v4247);
-let v4257 = g_call(p_t, v4256, v4217, v4245);
-v4217 = v4257;
+let v4644 = g_accept(p_t, "(");
+if (v4644) {
+let v4646 = g_cat(v4607.m_kind, "::", v4637);
+let v4647 = g_call(p_t, v4646, v4607, v4635);
+v4607 = v4647;
 }
 else {
-let v4258 = g_parsingTemplate(p_t);
-if (v4258) {
-let v4260 = g_Expr("Generic", "");
-v4217 = v4260;
+let v4648 = g_parsingTemplate(p_t);
+if (v4648) {
+let v4650 = g_Expr("Generic", "");
+v4607 = v4650;
 }
 else {
-let v4262 = g_key("field", v4217.m_kind);
-let v4263 = g_key(v4262, v4247);
-let v4264 = rt_lookup(p_t, v4263);
-let v4265 = v4264;
-if (rt_eq(v4265, "")) {
-let v4267 = rt_concat("unknown field ", v4247);
-g_errorAt(p_t, v4245, v4267);
+let v4652 = g_key("field", v4607.m_kind);
+let v4653 = g_key(v4652, v4637);
+let v4654 = rt_lookup(p_t, v4653);
+let v4655 = v4654;
+if (rt_eq(v4655, "")) {
+let v4657 = rt_concat("unknown field ", v4637);
+g_errorAt(p_t, v4635, v4657);
 }
-let v4268 = g_x64(p_t);
-if (v4268) {
-let v4270 = g_key("field", v4217.m_kind);
-let v4271 = g_key(v4270, v4247);
-let v4272 = module_fn_37(p_t, v4217, v4271, v4265);
-v4217 = v4272;
+let v4658 = g_x64(p_t);
+if (v4658) {
+let v4660 = g_key("field", v4607.m_kind);
+let v4661 = g_key(v4660, v4637);
+let v4662 = module_fn_43(p_t, v4607, v4661, v4655);
+v4607 = v4662;
 }
 else {
-let v4274 = g_cat(v4217.m_code, ".m_", v4247);
-let v4275 = g_Expr(v4265, v4274);
-v4217 = v4275;
+let v4664 = g_cat(v4607.m_code, ".m_", v4637);
+let v4665 = g_Expr(v4655, v4664);
+v4607 = v4665;
 }
 }
 }
@@ -7746,502 +8458,502 @@ v4217 = v4275;
 }
 }
 while (true) {
-let v4276 = g_peek(p_t);
-let v4277 = g_precedence(v4276);
-if (!((v4277>=p_minRank))) break;
-let v4279 = g_take(p_t);
-let v4280 = v4279;
-let v4281 = rt_lookup(p_t, "lambda");
-let v4282 = !rt_eq(v4281, "");
-if (v4282) {
-let v4283 = g_precedence(v4280);
-v4282 = (v4283<5n); }
-if (v4282) {
+let v4666 = g_peek(p_t);
+let v4667 = g_precedence(v4666);
+if (!((v4667>=p_minRank))) break;
+let v4669 = g_take(p_t);
+let v4670 = v4669;
+let v4671 = rt_lookup(p_t, "lambda");
+let v4672 = !rt_eq(v4671, "");
+if (v4672) {
+let v4673 = g_precedence(v4670);
+v4672 = (v4673<5n); }
+if (v4672) {
 g_error(p_t, "expected integer arithmetic in closure");
 }
-let v4285 = g_precedence(v4280);
-let v4286 = v4285;
-if ((v4286<=2n)) {
-g_same(p_t, "Bool", v4217.m_kind);
-let v4288 = v4217;
-let v4289 = "";
-let v4290 = g_x64(p_t);
-if (v4290) {
-let v4292 = module_fn_22(p_t, "Bool");
-let v4293 = g_Expr("Bool", v4292);
-v4288 = v4293;
-module_fn_24(p_t, v4217.m_code, v4288.m_code);
-let v4294 = module_fn_19(p_t);
-v4289 = v4294;
-let v4295 = "je ";
-if (rt_eq(v4280, "||")) {
-v4295 = "jne ";
+let v4675 = g_precedence(v4670);
+let v4676 = v4675;
+if ((v4676<=2n)) {
+g_same(p_t, "Bool", v4607.m_kind);
+let v4678 = v4607;
+let v4679 = "";
+let v4680 = g_x64(p_t);
+if (v4680) {
+let v4682 = module_fn_25(p_t, "Bool");
+let v4683 = g_Expr("Bool", v4682);
+v4678 = v4683;
+module_fn_27(p_t, v4607.m_code, v4678.m_code);
+let v4684 = module_fn_22(p_t);
+v4679 = v4684;
+let v4685 = "je ";
+if (rt_eq(v4670, "||")) {
+v4685 = "jne ";
 }
-module_fn_27(p_t, v4288.m_code, v4295, v4289);
+module_fn_32(p_t, v4678.m_code, v4685, v4679);
 }
 else {
-let v4298 = g_storeTemp(p_t, "Bool", v4217.m_code);
-v4288 = v4298;
+let v4688 = g_storeTemp(p_t, "Bool", v4607.m_code);
+v4678 = v4688;
 }
-let v4299 = v4288.m_code;
-if (rt_eq(v4280, "||")) {
-let v4301 = rt_concat("!", v4299);
-v4299 = v4301;
+let v4689 = v4678.m_code;
+if (rt_eq(v4670, "||")) {
+let v4691 = rt_concat("!", v4689);
+v4689 = v4691;
 }
-let v4302 = g_cat("if (", v4299, ") {");
-g_emit(p_t, v4302);
-let v4303 = g_saveRoots(p_t);
-let v4304 = v4303;
-let v4305 = rt_add(v4286, 1n);
-let v4306 = g_expression(p_t, v4305);
-let v4307 = v4306;
-g_same(p_t, "Bool", v4307.m_kind);
-let v4308 = g_x64(p_t);
-if (v4308) {
-module_fn_24(p_t, v4307.m_code, v4288.m_code);
-module_fn_20(p_t, v4289);
+let v4692 = g_cat("if (", v4689, ") {");
+g_emit(p_t, v4692);
+let v4693 = g_saveRoots(p_t);
+let v4694 = v4693;
+let v4695 = rt_add(v4676, 1n);
+let v4696 = g_expression(p_t, v4695);
+let v4697 = v4696;
+g_same(p_t, "Bool", v4697.m_kind);
+let v4698 = g_x64(p_t);
+if (v4698) {
+module_fn_27(p_t, v4697.m_code, v4678.m_code);
+module_fn_23(p_t, v4679);
 }
-let v4310 = g_native(p_t);
-if (v4310) {
-let v4312 = rt_concat(v4307.m_code, ";");
-let v4313 = g_cat(v4288.m_code, " = ", v4312);
-g_emit(p_t, v4313);
-g_restoreRoots(p_t, v4304);
+let v4700 = g_native(p_t);
+if (v4700) {
+let v4702 = rt_concat(v4697.m_code, ";");
+let v4703 = g_cat(v4678.m_code, " = ", v4702);
+g_emit(p_t, v4703);
+g_restoreRoots(p_t, v4694);
 g_emit(p_t, "}");
 }
 else {
-let v4315 = rt_concat(v4307.m_code, "; }");
-let v4316 = g_cat(v4288.m_code, " = ", v4315);
-g_emit(p_t, v4316);
+let v4705 = rt_concat(v4697.m_code, "; }");
+let v4706 = g_cat(v4678.m_code, " = ", v4705);
+g_emit(p_t, v4706);
 }
-v4217 = v4288;
+v4607 = v4678;
 }
 else {
-let v4318 = rt_add(v4286, 1n);
-let v4319 = g_expression(p_t, v4318);
-let v4320 = v4319;
-let v4321 = g_combine(p_t, v4280, v4217, v4320);
-v4217 = v4321;
+let v4708 = rt_add(v4676, 1n);
+let v4709 = g_expression(p_t, v4708);
+let v4710 = v4709;
+let v4711 = g_combine(p_t, v4670, v4607, v4710);
+v4607 = v4711;
 }
 }
-return v4217;
+return v4607;
 }
 function g_conditional(p_t) {
-let v4324 = g_expression(p_t, 1n);
-let v4325 = v4324;
-g_same(p_t, "Bool", v4325.m_kind);
-let v4326 = g_cat("if (", v4325.m_code, ") {");
-g_emit(p_t, v4326);
-let v4327 = "";
-let v4328 = "";
-let v4329 = g_x64(p_t);
-if (v4329) {
-let v4331 = module_fn_19(p_t);
-v4327 = v4331;
-let v4332 = module_fn_19(p_t);
-v4328 = v4332;
-module_fn_27(p_t, v4325.m_code, "je ", v4327);
+let v4714 = g_expression(p_t, 1n);
+let v4715 = v4714;
+g_same(p_t, "Bool", v4715.m_kind);
+let v4716 = g_cat("if (", v4715.m_code, ") {");
+g_emit(p_t, v4716);
+let v4717 = "";
+let v4718 = "";
+let v4719 = g_x64(p_t);
+if (v4719) {
+let v4721 = module_fn_22(p_t);
+v4717 = v4721;
+let v4722 = module_fn_22(p_t);
+v4718 = v4722;
+module_fn_32(p_t, v4715.m_code, "je ", v4717);
 }
-let v4333 = g_block(p_t);
-let v4334 = v4333;
+let v4723 = g_block(p_t);
+let v4724 = v4723;
 g_emit(p_t, "}");
-let v4335 = g_x64(p_t);
-if (v4335) {
-module_fn_15(p_t, "jmp ", v4328);
-module_fn_20(p_t, v4327);
+let v4725 = g_x64(p_t);
+if (v4725) {
+module_fn_15(p_t, "jmp ", v4718);
+module_fn_23(p_t, v4717);
 }
-let v4337 = g_accept(p_t, "else");
-if ((!v4337)) {
-let v4339 = g_x64(p_t);
-if (v4339) {
-module_fn_20(p_t, v4328);
+let v4727 = g_accept(p_t, "else");
+if ((!v4727)) {
+let v4729 = g_x64(p_t);
+if (v4729) {
+module_fn_23(p_t, v4718);
 }
 return false;
 }
 g_emit(p_t, "else {");
-let v4341 = false;
-let v4342 = g_accept(p_t, "if");
-if (v4342) {
-let v4344 = g_conditional(p_t);
-v4341 = v4344;
+let v4731 = false;
+let v4732 = g_accept(p_t, "if");
+if (v4732) {
+let v4734 = g_conditional(p_t);
+v4731 = v4734;
 }
 else {
-let v4346 = g_block(p_t);
-v4341 = v4346;
+let v4736 = g_block(p_t);
+v4731 = v4736;
 }
 g_emit(p_t, "}");
-let v4347 = g_x64(p_t);
-if (v4347) {
-module_fn_20(p_t, v4328);
+let v4737 = g_x64(p_t);
+if (v4737) {
+module_fn_23(p_t, v4718);
 }
-let v4349 = v4334;
-if (v4349) {
-v4349 = v4341; }
-return v4349;
+let v4739 = v4724;
+if (v4739) {
+v4739 = v4731; }
+return v4739;
 }
 function g_matchArms(p_t) {
-let v4352 = g_expression(p_t, 1n);
-let v4353 = v4352;
-let v4354 = v4353;
-let v4355 = "";
-let v4356 = g_x64(p_t);
-if (v4356) {
-let v4358 = module_fn_19(p_t);
-v4355 = v4358;
+let v4742 = g_expression(p_t, 1n);
+let v4743 = v4742;
+let v4744 = v4743;
+let v4745 = "";
+let v4746 = g_x64(p_t);
+if (v4746) {
+let v4748 = module_fn_22(p_t);
+v4745 = v4748;
 }
 else {
-let v4360 = g_storeTemp(p_t, v4353.m_kind, v4353.m_code);
-v4354 = v4360;
+let v4750 = g_storeTemp(p_t, v4743.m_kind, v4743.m_code);
+v4744 = v4750;
 }
 g_requireToken(p_t, "{");
-let v4361 = rt_dictionary();
-let v4362 = v4361;
-let v4363 = true;
-let v4364 = false;
-let v4365 = true;
+let v4751 = rt_dictionary();
+let v4752 = v4751;
+let v4753 = true;
+let v4754 = false;
+let v4755 = true;
 while (true) {
-let v4366 = g_peek(p_t);
-if (!(!rt_eq(v4366, "}"))) break;
-if (v4364) {
+let v4756 = g_peek(p_t);
+if (!(!rt_eq(v4756, "}"))) break;
+if (v4754) {
 g_error(p_t, "unreachable match arm");
 }
-let v4369 = "";
-if ((!v4363)) {
-v4369 = "else ";
+let v4759 = "";
+if ((!v4753)) {
+v4759 = "else ";
 }
-let v4371 = rt_lookup(p_t, "scope");
-let v4372 = v4371;
-let v4373 = "";
-let v4374 = g_x64(p_t);
-if (v4374) {
-let v4376 = module_fn_19(p_t);
-v4373 = v4376;
+let v4761 = rt_lookup(p_t, "scope");
+let v4762 = v4761;
+let v4763 = "";
+let v4764 = g_x64(p_t);
+if (v4764) {
+let v4766 = module_fn_22(p_t);
+v4763 = v4766;
 }
-let v4377 = g_key("payload", v4354.m_kind);
-let v4378 = rt_lookup(p_t, v4377);
-let v4379 = v4378;
-let v4380 = g_accept(p_t, "_");
-if (v4380) {
-v4364 = true;
-let v4382 = rt_concat(v4369, "{");
-g_emit(p_t, v4382);
+let v4767 = g_key("payload", v4744.m_kind);
+let v4768 = rt_lookup(p_t, v4767);
+let v4769 = v4768;
+let v4770 = g_accept(p_t, "_");
+if (v4770) {
+v4754 = true;
+let v4772 = rt_concat(v4759, "{");
+g_emit(p_t, v4772);
 }
 else {
-let v4383 = g_key("enum", v4354.m_kind);
-let v4384 = rt_lookup(p_t, v4383);
-if (!rt_eq(v4384, "")) {
-let v4386 = g_peek(p_t);
-let v4387 = !rt_eq(v4386, v4354.m_kind);
-if (!v4387) {
-let v4388 = rt_lookup(p_t, "pos");
-let v4389 = rt_number(v4388);
-let v4390 = rt_add(v4389, 1n);
-let v4391 = rt_digits(v4390);
-let v4392 = rt_lookup(p_t, v4391);
-v4387 = !rt_eq(v4392, "::"); }
-if (v4387) {
+let v4773 = g_key("enum", v4744.m_kind);
+let v4774 = rt_lookup(p_t, v4773);
+if (!rt_eq(v4774, "")) {
+let v4776 = g_peek(p_t);
+let v4777 = !rt_eq(v4776, v4744.m_kind);
+if (!v4777) {
+let v4778 = rt_lookup(p_t, "pos");
+let v4779 = rt_number(v4778);
+let v4780 = rt_add(v4779, 1n);
+let v4781 = rt_digits(v4780);
+let v4782 = rt_lookup(p_t, v4781);
+v4777 = !rt_eq(v4782, "::"); }
+if (v4777) {
 g_error(p_t, "expected qualified enum variant");
 }
-let v4394 = rt_lookup(p_t, "pos");
-let v4395 = rt_number(v4394);
-let v4396 = rt_add(v4395, 2n);
-let v4397 = rt_digits(v4396);
-let v4398 = rt_lookup(p_t, v4397);
-let v4399 = v4398;
-let v4400 = g_atom(p_t);
-let v4401 = v4400;
-g_same(p_t, v4354.m_kind, v4401.m_kind);
-let v4402 = g_key("case", v4399);
-let v4403 = rt_hasKey(v4362, v4402);
-if (v4403) {
+let v4784 = rt_lookup(p_t, "pos");
+let v4785 = rt_number(v4784);
+let v4786 = rt_add(v4785, 2n);
+let v4787 = rt_digits(v4786);
+let v4788 = rt_lookup(p_t, v4787);
+let v4789 = v4788;
+let v4790 = g_atom(p_t);
+let v4791 = v4790;
+g_same(p_t, v4744.m_kind, v4791.m_kind);
+let v4792 = g_key("case", v4789);
+let v4793 = rt_hasKey(v4752, v4792);
+if (v4793) {
 g_error(p_t, "duplicate enum arm");
 }
-let v4405 = g_key("case", v4399);
-rt_put(v4362, v4405, "yes");
-let v4406 = g_x64(p_t);
-if (v4406) {
-let v4408 = module_fn_38(p_t, "==", v4354, v4401);
-let v4409 = v4408;
-module_fn_27(p_t, v4409.m_code, "je ", v4373);
+let v4795 = g_key("case", v4789);
+rt_put(v4752, v4795, "yes");
+let v4796 = g_x64(p_t);
+if (v4796) {
+let v4798 = module_fn_44(p_t, "==", v4744, v4791);
+let v4799 = v4798;
+module_fn_32(p_t, v4799.m_code, "je ", v4763);
 }
-let v4410 = 1n;
-let v4411 = rt_hasKey(v4362, "count");
-if (v4411) {
-let v4413 = rt_lookup(v4362, "count");
-let v4414 = rt_number(v4413);
-let v4415 = rt_add(v4414, 1n);
-v4410 = v4415;
+let v4800 = 1n;
+let v4801 = rt_hasKey(v4752, "count");
+if (v4801) {
+let v4803 = rt_lookup(v4752, "count");
+let v4804 = rt_number(v4803);
+let v4805 = rt_add(v4804, 1n);
+v4800 = v4805;
 }
-let v4416 = rt_digits(v4410);
-rt_put(v4362, "count", v4416);
-let v4417 = rt_digits(v4410);
-let v4418 = g_key("enum", v4354.m_kind);
-let v4419 = rt_lookup(p_t, v4418);
-v4364 = rt_eq(v4417, v4419);
-if (v4364) {
-let v4421 = rt_concat(v4369, "{");
-g_emit(p_t, v4421);
-}
-else {
-let v4423 = rt_concat(v4369, "if (");
-let v4424 = g_cat(v4354.m_code, "==", v4401.m_code);
-let v4425 = g_cat(v4423, v4424, ") {");
-g_emit(p_t, v4425);
-}
+let v4806 = rt_digits(v4800);
+rt_put(v4752, "count", v4806);
+let v4807 = rt_digits(v4800);
+let v4808 = g_key("enum", v4744.m_kind);
+let v4809 = rt_lookup(p_t, v4808);
+v4754 = rt_eq(v4807, v4809);
+if (v4754) {
+let v4811 = rt_concat(v4759, "{");
+g_emit(p_t, v4811);
 }
 else {
-let v4426 = g_key("optional", v4354.m_kind);
-let v4427 = rt_lookup(p_t, v4426);
-if (!rt_eq(v4427, "")) {
-let v4429 = g_take(p_t);
-let v4430 = v4429;
-let v4431 = !rt_eq(v4430, "Some");
-if (v4431) {
-v4431 = !rt_eq(v4430, "None"); }
-if (v4431) {
+let v4813 = rt_concat(v4759, "if (");
+let v4814 = g_cat(v4744.m_code, "==", v4791.m_code);
+let v4815 = g_cat(v4813, v4814, ") {");
+g_emit(p_t, v4815);
+}
+}
+else {
+let v4816 = g_key("optional", v4744.m_kind);
+let v4817 = rt_lookup(p_t, v4816);
+if (!rt_eq(v4817, "")) {
+let v4819 = g_take(p_t);
+let v4820 = v4819;
+let v4821 = !rt_eq(v4820, "Some");
+if (v4821) {
+v4821 = !rt_eq(v4820, "None"); }
+if (v4821) {
 g_error(p_t, "expected Some or None");
 }
-let v4433 = rt_hasKey(v4362, v4430);
-if (v4433) {
+let v4823 = rt_hasKey(v4752, v4820);
+if (v4823) {
 g_error(p_t, "duplicate Option arm");
 }
-rt_put(v4362, v4430, "yes");
-let v4435 = g_x64(p_t);
-if (v4435) {
-module_fn_41(p_t, v4354, rt_eq(v4430, "Some"), v4373);
+rt_put(v4752, v4820, "yes");
+let v4825 = g_x64(p_t);
+if (v4825) {
+module_fn_47(p_t, v4744, rt_eq(v4820, "Some"), v4763);
 }
-let v4437 = rt_concat(v4354.m_code, ".ok");
-let v4438 = v4437;
-if (rt_eq(v4430, "Some")) {
+let v4827 = rt_concat(v4744.m_code, ".ok");
+let v4828 = v4827;
+if (rt_eq(v4820, "Some")) {
 g_requireToken(p_t, "(");
-let v4440 = g_identifier(p_t);
-let v4441 = v4440;
+let v4830 = g_identifier(p_t);
+let v4831 = v4830;
 g_requireToken(p_t, ")");
-let v4442 = g_fresh(p_t);
-let v4443 = v4442;
-let v4444 = g_key("parent", v4443);
-rt_put(p_t, v4444, v4372);
-rt_put(p_t, "scope", v4443);
-let v4445 = g_key("optional", v4354.m_kind);
-let v4446 = rt_lookup(p_t, v4445);
-let v4447 = v4446;
-let v4448 = rt_concat(v4354.m_code, ".val");
-let v4449 = v4448;
-let v4450 = g_x64(p_t);
-if (v4450) {
-let v4452 = module_fn_35(p_t, v4447, "gran_value", v4354.m_code);
-v4449 = v4452.m_code;
+let v4832 = g_fresh(p_t);
+let v4833 = v4832;
+let v4834 = g_key("parent", v4833);
+rt_put(p_t, v4834, v4762);
+rt_put(p_t, "scope", v4833);
+let v4835 = g_key("optional", v4744.m_kind);
+let v4836 = rt_lookup(p_t, v4835);
+let v4837 = v4836;
+let v4838 = rt_concat(v4744.m_code, ".val");
+let v4839 = v4838;
+let v4840 = g_x64(p_t);
+if (v4840) {
+let v4842 = module_fn_41(p_t, v4837, "gran_value", v4744.m_code);
+v4839 = v4842.m_code;
 }
-g_bind(p_t, v4441, v4447, v4449, false);
+g_bind(p_t, v4831, v4837, v4839, false);
 }
 else {
-let v4454 = rt_concat("!", v4438);
-v4438 = v4454;
+let v4844 = rt_concat("!", v4828);
+v4828 = v4844;
 }
-if (v4363) {
-let v4456 = g_cat("if (", v4438, ") {");
-g_emit(p_t, v4456);
+if (v4753) {
+let v4846 = g_cat("if (", v4828, ") {");
+g_emit(p_t, v4846);
 }
 else {
 g_emit(p_t, "else {");
-v4364 = true;
+v4754 = true;
 }
 }
 else {
-let v4458 = !rt_eq(v4379, "");
-if (!v4458) {
-let v4459 = g_parsingTemplate(p_t);
-let v4460 = v4459;
-if (v4460) {
-let v4461 = g_peek(p_t);
-let v4462 = rt_eq(v4461, "Ok");
-if (!v4462) {
-let v4463 = g_peek(p_t);
-v4462 = rt_eq(v4463, "Err"); }
-v4460 = v4462; }
-v4458 = v4460; }
-if (v4458) {
-let v4465 = g_take(p_t);
-let v4466 = v4465;
-let v4467 = !rt_eq(v4466, "Ok");
-if (v4467) {
-v4467 = !rt_eq(v4466, "Err"); }
-if (v4467) {
+let v4848 = !rt_eq(v4769, "");
+if (!v4848) {
+let v4849 = g_parsingTemplate(p_t);
+let v4850 = v4849;
+if (v4850) {
+let v4851 = g_peek(p_t);
+let v4852 = rt_eq(v4851, "Ok");
+if (!v4852) {
+let v4853 = g_peek(p_t);
+v4852 = rt_eq(v4853, "Err"); }
+v4850 = v4852; }
+v4848 = v4850; }
+if (v4848) {
+let v4855 = g_take(p_t);
+let v4856 = v4855;
+let v4857 = !rt_eq(v4856, "Ok");
+if (v4857) {
+v4857 = !rt_eq(v4856, "Err"); }
+if (v4857) {
 g_error(p_t, "expected Ok or Err");
 }
-let v4469 = rt_lookup(v4362, v4466);
-if (!rt_eq(v4469, "")) {
+let v4859 = rt_lookup(v4752, v4856);
+if (!rt_eq(v4859, "")) {
 g_error(p_t, "duplicate Result arm");
 }
-rt_put(v4362, v4466, "yes");
+rt_put(v4752, v4856, "yes");
 g_requireToken(p_t, "(");
-let v4471 = g_identifier(p_t);
-let v4472 = v4471;
+let v4861 = g_identifier(p_t);
+let v4862 = v4861;
 g_requireToken(p_t, ")");
-let v4473 = g_fresh(p_t);
-let v4474 = v4473;
-let v4475 = g_key("parent", v4474);
-rt_put(p_t, v4475, v4372);
-rt_put(p_t, "scope", v4474);
-let v4476 = rt_concat(v4354.m_code, ".ok");
-let v4477 = v4476;
-if (rt_eq(v4466, "Err")) {
-let v4479 = rt_concat("!", v4477);
-v4477 = v4479;
+let v4863 = g_fresh(p_t);
+let v4864 = v4863;
+let v4865 = g_key("parent", v4864);
+rt_put(p_t, v4865, v4762);
+rt_put(p_t, "scope", v4864);
+let v4866 = rt_concat(v4744.m_code, ".ok");
+let v4867 = v4866;
+if (rt_eq(v4856, "Err")) {
+let v4869 = rt_concat("!", v4867);
+v4867 = v4869;
 }
-if (v4363) {
-let v4481 = g_cat("if (", v4477, ") {");
-g_emit(p_t, v4481);
+if (v4753) {
+let v4871 = g_cat("if (", v4867, ") {");
+g_emit(p_t, v4871);
 }
 else {
 g_emit(p_t, "else {");
-v4364 = true;
+v4754 = true;
 }
-let v4483 = g_x64(p_t);
-if (v4483) {
-module_fn_41(p_t, v4354, rt_eq(v4466, "Ok"), v4373);
-let v4485 = v4379;
-if (rt_eq(v4466, "Err")) {
-v4485 = "Str";
+let v4873 = g_x64(p_t);
+if (v4873) {
+module_fn_47(p_t, v4744, rt_eq(v4856, "Ok"), v4763);
+let v4875 = v4769;
+if (rt_eq(v4856, "Err")) {
+v4875 = "Str";
 }
-let v4487 = module_fn_35(p_t, v4485, "gran_value", v4354.m_code);
-let v4488 = v4487;
-g_bind(p_t, v4472, v4485, v4488.m_code, false);
-}
-else {
-let v4489 = g_parsingTemplate(p_t);
-if (v4489) {
-let v4491 = g_fresh(p_t);
-g_bind(p_t, v4472, "Generic", v4491, false);
+let v4877 = module_fn_41(p_t, v4875, "gran_value", v4744.m_code);
+let v4878 = v4877;
+g_bind(p_t, v4862, v4875, v4878.m_code, false);
 }
 else {
-if (rt_eq(v4466, "Ok")) {
-let v4493 = rt_concat(v4354.m_code, ".val");
-g_bind(p_t, v4472, v4379, v4493, false);
+let v4879 = g_parsingTemplate(p_t);
+if (v4879) {
+let v4881 = g_fresh(p_t);
+g_bind(p_t, v4862, "Generic", v4881, false);
 }
 else {
-let v4495 = rt_concat(v4354.m_code, ".err");
-g_bind(p_t, v4472, "Str", v4495, false);
+if (rt_eq(v4856, "Ok")) {
+let v4883 = rt_concat(v4744.m_code, ".val");
+g_bind(p_t, v4862, v4769, v4883, false);
+}
+else {
+let v4885 = rt_concat(v4744.m_code, ".err");
+g_bind(p_t, v4862, "Str", v4885, false);
 }
 }
 }
 }
 else {
-let v4497 = g_accept(p_t, "-");
-let v4498 = v4497;
-let v4499 = g_peek(p_t);
-let v4500 = v4499;
-let v4501 = rt_byteAt(v4500, 0n);
-let v4502 = g_digit(v4501);
-let v4503 = (!v4502);
-if (v4503) {
-let v4504 = rt_byteAt(v4500, 0n);
-v4503 = (v4504!=34n); }
-let v4505 = v4503;
-if (v4505) {
-v4505 = !rt_eq(v4500, "true"); }
-let v4506 = v4505;
-if (v4506) {
-v4506 = !rt_eq(v4500, "false"); }
-if (v4506) {
+let v4887 = g_accept(p_t, "-");
+let v4888 = v4887;
+let v4889 = g_peek(p_t);
+let v4890 = v4889;
+let v4891 = rt_byteAt(v4890, 0n);
+let v4892 = g_digit(v4891);
+let v4893 = (!v4892);
+if (v4893) {
+let v4894 = rt_byteAt(v4890, 0n);
+v4893 = (v4894!=34n); }
+let v4895 = v4893;
+if (v4895) {
+v4895 = !rt_eq(v4890, "true"); }
+let v4896 = v4895;
+if (v4896) {
+v4896 = !rt_eq(v4890, "false"); }
+if (v4896) {
 g_error(p_t, "expected literal or _");
 }
-let v4508 = g_key("floatKind", v4500);
-let v4509 = rt_lookup(p_t, v4508);
-if (!rt_eq(v4509, "")) {
+let v4898 = g_key("floatKind", v4890);
+let v4899 = rt_lookup(p_t, v4898);
+if (!rt_eq(v4899, "")) {
 g_error(p_t, "floating-point patterns are unsupported");
 }
-let v4511 = g_atom(p_t);
-let v4512 = v4511;
-let v4513 = v4500;
-if (v4498) {
-g_same(p_t, "Int", v4512.m_kind);
-let v4515 = g_x64(p_t);
-if (v4515) {
-let v4517 = module_fn_35(p_t, "Int", "gran_neg", v4512.m_code);
-v4512 = v4517;
+let v4901 = g_atom(p_t);
+let v4902 = v4901;
+let v4903 = v4890;
+if (v4888) {
+g_same(p_t, "Int", v4902.m_kind);
+let v4905 = g_x64(p_t);
+if (v4905) {
+let v4907 = module_fn_41(p_t, "Int", "gran_neg", v4902.m_code);
+v4902 = v4907;
 }
 else {
-let v4519 = rt_concat("-", v4512.m_code);
-let v4520 = g_Expr("Int", v4519);
-v4512 = v4520;
+let v4909 = rt_concat("-", v4902.m_code);
+let v4910 = g_Expr("Int", v4909);
+v4902 = v4910;
 }
-if (!rt_eq(v4500, "0")) {
-let v4522 = rt_concat("-", v4500);
-v4513 = v4522;
+if (!rt_eq(v4890, "0")) {
+let v4912 = rt_concat("-", v4890);
+v4903 = v4912;
 }
 }
-let v4523 = rt_lookup(v4362, v4513);
-if (!rt_eq(v4523, "")) {
+let v4913 = rt_lookup(v4752, v4903);
+if (!rt_eq(v4913, "")) {
 g_error(p_t, "duplicate pattern");
 }
-rt_put(v4362, v4513, "yes");
-let v4525 = g_combine(p_t, "==", v4354, v4512);
-let v4526 = v4525;
-let v4527 = g_x64(p_t);
-if (v4527) {
-module_fn_27(p_t, v4526.m_code, "je ", v4373);
+rt_put(v4752, v4903, "yes");
+let v4915 = g_combine(p_t, "==", v4744, v4902);
+let v4916 = v4915;
+let v4917 = g_x64(p_t);
+if (v4917) {
+module_fn_32(p_t, v4916.m_code, "je ", v4763);
 }
-let v4529 = rt_lookup(v4362, "true");
-let v4530 = !rt_eq(v4529, "");
-if (v4530) {
-let v4531 = rt_lookup(v4362, "false");
-v4530 = !rt_eq(v4531, ""); }
-if (v4530) {
-v4364 = true;
+let v4919 = rt_lookup(v4752, "true");
+let v4920 = !rt_eq(v4919, "");
+if (v4920) {
+let v4921 = rt_lookup(v4752, "false");
+v4920 = !rt_eq(v4921, ""); }
+if (v4920) {
+v4754 = true;
 g_emit(p_t, "else {");
 }
 else {
-let v4534 = rt_concat(v4369, "if (");
-let v4535 = g_cat(v4534, v4526.m_code, ") {");
-g_emit(p_t, v4535);
+let v4924 = rt_concat(v4759, "if (");
+let v4925 = g_cat(v4924, v4916.m_code, ") {");
+g_emit(p_t, v4925);
 }
 }
 }
 }
 }
 g_requireToken(p_t, "=>");
-let v4536 = g_block(p_t);
-if ((!v4536)) {
-v4365 = false;
+let v4926 = g_block(p_t);
+if ((!v4926)) {
+v4755 = false;
 }
-let v4538 = g_x64(p_t);
-if (v4538) {
-module_fn_15(p_t, "jmp ", v4355);
-module_fn_20(p_t, v4373);
+let v4928 = g_x64(p_t);
+if (v4928) {
+module_fn_15(p_t, "jmp ", v4745);
+module_fn_23(p_t, v4763);
 }
-rt_put(p_t, "scope", v4372);
+rt_put(p_t, "scope", v4762);
 g_emit(p_t, "}");
-v4363 = false;
-let v4540 = g_peek(p_t);
-if (!rt_eq(v4540, "}")) {
+v4753 = false;
+let v4930 = g_peek(p_t);
+if (!rt_eq(v4930, "}")) {
 g_requireToken(p_t, ",");
 }
 }
-if ((!v4364)) {
+if ((!v4754)) {
 g_error(p_t, "non-exhaustive match, add _");
 }
-let v4543 = g_x64(p_t);
-if (v4543) {
-module_fn_20(p_t, v4355);
+let v4933 = g_x64(p_t);
+if (v4933) {
+module_fn_23(p_t, v4745);
 }
-let v4545 = g_take(p_t);
-return v4365;
+let v4935 = g_take(p_t);
+return v4755;
 }
 function g_returnValue(p_t, p_value) {
-let v4548 = g_x64(p_t);
-if (v4548) {
-module_fn_32(p_t, p_value);
+let v4938 = g_x64(p_t);
+if (v4938) {
+module_fn_38(p_t, p_value);
 return;
 }
-let v4550 = g_inFrame(p_t);
-if (v4550) {
+let v4940 = g_inFrame(p_t);
+if (v4940) {
 if (!rt_eq(p_value, "")) {
-let v4553 = rt_lookup(p_t, "return");
-let v4554 = g_typename(v4553);
-let v4555 = g_cat("*(", v4554, " *)self->value = ");
-let v4556 = g_cat(v4555, p_value, ";");
-g_emit(p_t, v4556);
+let v4943 = rt_lookup(p_t, "return");
+let v4944 = g_typename(v4943);
+let v4945 = g_cat("*(", v4944, " *)self->value = ");
+let v4946 = g_cat(v4945, p_value, ";");
+g_emit(p_t, v4946);
 }
 g_emit(p_t, "rt_complete(self); return;");
 }
@@ -8251,807 +8963,882 @@ if (rt_eq(p_value, "")) {
 g_emit(p_t, "return;");
 }
 else {
-let v4560 = g_cat("return ", p_value, ";");
-g_emit(p_t, v4560);
+let v4950 = g_cat("return ", p_value, ";");
+g_emit(p_t, v4950);
 }
 }
 }
 function g_debugPoint(p_t) {
-let v4563 = rt_lookup(p_t, "pos");
-let v4564 = g_key("line", v4563);
-let v4565 = rt_lookup(p_t, v4564);
-let v4566 = v4565;
-let v4567 = rt_eq(v4566, "");
-if (!v4567) {
-let v4568 = g_parsingTemplate(p_t);
-v4567 = v4568; }
-if (v4567) {
+let v4953 = rt_lookup(p_t, "pos");
+let v4954 = g_key("line", v4953);
+let v4955 = rt_lookup(p_t, v4954);
+let v4956 = v4955;
+let v4957 = rt_eq(v4956, "");
+if (!v4957) {
+let v4958 = g_parsingTemplate(p_t);
+v4957 = v4958; }
+if (v4957) {
 return;
 }
-let v4570 = rt_lookup(p_t, "scope");
-let v4571 = v4570;
-let v4572 = "";
+let v4960 = rt_lookup(p_t, "scope");
+let v4961 = v4960;
+let v4962 = "";
 while (true) {
-if (!(!rt_eq(v4571, ""))) break;
-let v4574 = g_key("visible", v4571);
-let v4575 = rt_lookup(p_t, v4574);
-let v4576 = rt_concat(v4575, v4572);
-v4572 = v4576;
-let v4577 = g_key("parent", v4571);
-let v4578 = rt_lookup(p_t, v4577);
-v4571 = v4578;
+if (!(!rt_eq(v4961, ""))) break;
+let v4964 = g_key("visible", v4961);
+let v4965 = rt_lookup(p_t, v4964);
+let v4966 = rt_concat(v4965, v4962);
+v4962 = v4966;
+let v4967 = g_key("parent", v4961);
+let v4968 = rt_lookup(p_t, v4967);
+v4961 = v4968;
 }
-let v4579 = rt_lookup(p_t, "debugFn");
-let v4580 = g_cat("rt_debug(\"", v4579, "\",");
-let v4581 = v4580;
-let v4582 = g_cat(v4581, v4566, ",{");
-let v4583 = g_cat(v4582, v4572, "});");
-g_emit(p_t, v4583);
+let v4969 = rt_lookup(p_t, "debugFn");
+let v4970 = g_cat("rt_debug(\"", v4969, "\",");
+let v4971 = v4970;
+let v4972 = g_cat(v4971, v4956, ",{");
+let v4973 = g_cat(v4972, v4962, "});");
+g_emit(p_t, v4973);
+}
+function g_cacheLength(p_t) {
+let v4976 = rt_hasKey(p_t, "freestanding");
+let v4977 = (!v4976);
+if (!v4977) {
+let v4978 = rt_lookup(p_t, "suspends");
+v4977 = !rt_eq(v4978, ""); }
+if (v4977) {
+return;
+}
+let v4980 = rt_lookup(p_t, "pos");
+let v4981 = rt_number(v4980);
+let v4982 = v4981;
+let v4983 = rt_add(v4982, 1n);
+let v4984 = rt_digits(v4983);
+let v4985 = rt_lookup(p_t, v4984);
+let v4986 = !rt_eq(v4985, "<");
+if (!v4986) {
+let v4987 = rt_add(v4982, 2n);
+let v4988 = rt_digits(v4987);
+let v4989 = rt_lookup(p_t, v4988);
+v4986 = !rt_eq(v4989, "bytes"); }
+let v4990 = v4986;
+if (!v4990) {
+let v4991 = rt_add(v4982, 3n);
+let v4992 = rt_digits(v4991);
+let v4993 = rt_lookup(p_t, v4992);
+v4990 = !rt_eq(v4993, "("); }
+let v4994 = v4990;
+if (!v4994) {
+let v4995 = rt_add(v4982, 5n);
+let v4996 = rt_digits(v4995);
+let v4997 = rt_lookup(p_t, v4996);
+v4994 = !rt_eq(v4997, ")"); }
+if (v4994) {
+return;
+}
+let v4999 = rt_add(v4982, 4n);
+let v5000 = rt_digits(v4999);
+let v5001 = rt_lookup(p_t, v5000);
+let v5002 = g_findBinding(p_t, v5001);
+let v5003 = v5002;
+let v5004 = rt_eq(v5003, "");
+if (!v5004) {
+let v5005 = g_key("kind", v5003);
+let v5006 = rt_lookup(p_t, v5005);
+v5004 = !rt_eq(v5006, "Str"); }
+let v5007 = v5004;
+if (!v5007) {
+let v5008 = g_key("mut", v5003);
+let v5009 = rt_lookup(p_t, v5008);
+v5007 = !rt_eq(v5009, ""); }
+if (v5007) {
+return;
+}
+let v5011 = module_fn_41(p_t, "Int", "gran_bytes", v5003);
+let v5012 = v5011;
+rt_put(p_t, "lengthSource", v5003);
+rt_put(p_t, "lengthSlot", v5012.m_code);
 }
 function g_statement(p_t) {
-let v4586 = rt_lookup(p_t, "debugFile");
-if (!rt_eq(v4586, "")) {
+let v5015 = rt_lookup(p_t, "debugFile");
+if (!rt_eq(v5015, "")) {
 g_debugPoint(p_t);
 }
-let v4588 = "";
-let v4589 = g_peek(p_t);
-if (!rt_eq(v4589, "return")) {
-let v4591 = g_saveRoots(p_t);
-v4588 = v4591;
+let v5017 = "";
+let v5018 = g_peek(p_t);
+if (!rt_eq(v5018, "return")) {
+let v5020 = g_saveRoots(p_t);
+v5017 = v5020;
 }
-let v4592 = g_accept(p_t, "match");
-if (v4592) {
-let v4594 = g_matchArms(p_t);
-let v4595 = v4594;
-g_restoreRoots(p_t, v4588);
-return v4595;
+let v5021 = g_accept(p_t, "match");
+if (v5021) {
+let v5023 = g_matchArms(p_t);
+let v5024 = v5023;
+g_restoreRoots(p_t, v5017);
+return v5024;
 }
-let v4596 = g_accept(p_t, "if");
-if (v4596) {
-let v4598 = g_conditional(p_t);
-let v4599 = v4598;
-g_restoreRoots(p_t, v4588);
-return v4599;
+let v5025 = g_accept(p_t, "if");
+if (v5025) {
+let v5027 = g_conditional(p_t);
+let v5028 = v5027;
+g_restoreRoots(p_t, v5017);
+return v5028;
 }
-let v4600 = g_accept(p_t, "while");
-if (v4600) {
-let v4602 = "";
-let v4603 = "";
-let v4604 = g_x64(p_t);
-if (v4604) {
-let v4606 = module_fn_19(p_t);
-v4602 = v4606;
-let v4607 = module_fn_19(p_t);
-v4603 = v4607;
-module_fn_20(p_t, v4602);
-let v4608 = rt_hasKey(p_t, "raw");
-if ((!v4608)) {
-module_fn_15(p_t, "call ", "gran_collect");
+let v5029 = g_accept(p_t, "while");
+if (v5029) {
+let v5031 = "";
+let v5032 = "";
+let v5033 = rt_lookup(p_t, "lengthSource");
+let v5034 = v5033;
+let v5035 = rt_lookup(p_t, "lengthSlot");
+let v5036 = v5035;
+g_cacheLength(p_t);
+let v5037 = g_x64(p_t);
+if (v5037) {
+let v5039 = module_fn_22(p_t);
+v5031 = v5039;
+let v5040 = module_fn_22(p_t);
+v5032 = v5040;
+module_fn_23(p_t, v5031);
+let v5041 = rt_hasKey(p_t, "raw");
+if ((!v5041)) {
+module_fn_35(p_t);
 }
 }
 g_emit(p_t, "while (true) {");
-let v4610 = g_native(p_t);
-if (v4610) {
+let v5043 = g_native(p_t);
+if (v5043) {
 g_emit(p_t, "rt_collect();");
 }
-let v4612 = g_expression(p_t, 1n);
-let v4613 = v4612;
-g_same(p_t, "Bool", v4613.m_kind);
-g_restoreRoots(p_t, v4588);
-let v4614 = g_cat("if (!(", v4613.m_code, ")) break;");
-g_emit(p_t, v4614);
-let v4615 = g_x64(p_t);
-if (v4615) {
-module_fn_27(p_t, v4613.m_code, "je ", v4603);
+let v5045 = g_expression(p_t, 1n);
+let v5046 = v5045;
+g_same(p_t, "Bool", v5046.m_kind);
+g_restoreRoots(p_t, v5017);
+let v5047 = g_cat("if (!(", v5046.m_code, ")) break;");
+g_emit(p_t, v5047);
+let v5048 = g_x64(p_t);
+if (v5048) {
+module_fn_32(p_t, v5046.m_code, "je ", v5032);
 }
-let v4617 = g_block(p_t);
-let v4618 = g_x64(p_t);
-if (v4618) {
-module_fn_15(p_t, "jmp ", v4602);
-module_fn_20(p_t, v4603);
+let v5050 = g_block(p_t);
+rt_put(p_t, "lengthSource", v5034);
+rt_put(p_t, "lengthSlot", v5036);
+let v5051 = g_x64(p_t);
+if (v5051) {
+module_fn_15(p_t, "jmp ", v5031);
+module_fn_23(p_t, v5032);
 }
-g_restoreRoots(p_t, v4588);
+g_restoreRoots(p_t, v5017);
 g_emit(p_t, "}");
 return false;
 }
-let v4620 = g_accept(p_t, "return");
-if (v4620) {
-let v4622 = rt_lookup(p_t, "return");
-let v4623 = v4622;
-let v4624 = g_peek(p_t);
-if (rt_eq(v4624, ";")) {
-g_same(p_t, v4623, "Unit");
+let v5053 = g_accept(p_t, "return");
+if (v5053) {
+let v5055 = rt_lookup(p_t, "return");
+let v5056 = v5055;
+let v5057 = g_peek(p_t);
+if (rt_eq(v5057, ";")) {
+g_same(p_t, v5056, "Unit");
 g_returnValue(p_t, "");
 }
 else {
-rt_put(p_t, "hint", v4623);
-let v4627 = g_expression(p_t, 1n);
-let v4628 = v4627;
+rt_put(p_t, "hint", v5056);
+let v5060 = g_expression(p_t, 1n);
+let v5061 = v5060;
 rt_put(p_t, "hint", "");
-if (rt_eq(v4628.m_kind, "Unit")) {
+if (rt_eq(v5061.m_kind, "Unit")) {
 g_error(p_t, "cannot return a void expression");
 }
-g_same(p_t, v4623, v4628.m_kind);
-g_returnValue(p_t, v4628.m_code);
+g_same(p_t, v5056, v5061.m_kind);
+g_returnValue(p_t, v5061.m_code);
 }
 g_requireToken(p_t, ";");
 return true;
 }
-let v4630 = g_peek(p_t);
-let v4631 = rt_eq(v4630, "var");
-if (!v4631) {
-let v4632 = g_peek(p_t);
-v4631 = rt_eq(v4632, "let"); }
-if (v4631) {
-let v4634 = g_take(p_t);
-let v4635 = rt_eq(v4634, "var");
-let v4636 = g_identifier(p_t);
-let v4637 = v4636;
-let v4638 = "";
-let v4639 = g_accept(p_t, ":");
-if (v4639) {
-let v4641 = g_kindOf(p_t);
-v4638 = v4641;
+let v5063 = g_peek(p_t);
+let v5064 = rt_eq(v5063, "var");
+if (!v5064) {
+let v5065 = g_peek(p_t);
+v5064 = rt_eq(v5065, "let"); }
+if (v5064) {
+let v5067 = g_take(p_t);
+let v5068 = rt_eq(v5067, "var");
+let v5069 = g_identifier(p_t);
+let v5070 = v5069;
+let v5071 = "";
+let v5072 = g_accept(p_t, ":");
+if (v5072) {
+let v5074 = g_kindOf(p_t);
+v5071 = v5074;
 }
 g_requireToken(p_t, "=");
-rt_put(p_t, "hint", v4638);
-let v4642 = g_expression(p_t, 1n);
-let v4643 = v4642;
+rt_put(p_t, "hint", v5071);
+let v5075 = g_expression(p_t, 1n);
+let v5076 = v5075;
 rt_put(p_t, "hint", "");
-let v4644 = g_accept(p_t, "?");
-if (v4644) {
-let v4646 = rt_lookup(p_t, "return");
-let v4647 = v4646;
-let v4648 = g_key("payload", v4643.m_kind);
-let v4649 = rt_lookup(p_t, v4648);
-let v4650 = v4649;
-let v4651 = g_parsingTemplate(p_t);
-if (v4651) {
-let v4653 = g_Expr("Generic", "");
-v4643 = v4653;
+let v5077 = g_accept(p_t, "?");
+if (v5077) {
+let v5079 = rt_lookup(p_t, "return");
+let v5080 = v5079;
+let v5081 = g_key("payload", v5076.m_kind);
+let v5082 = rt_lookup(p_t, v5081);
+let v5083 = v5082;
+let v5084 = g_parsingTemplate(p_t);
+if (v5084) {
+let v5086 = g_Expr("Generic", "");
+v5076 = v5086;
 }
 else {
-let v4655 = rt_eq(v4650, "");
-if (!v4655) {
-let v4656 = g_key("payload", v4647);
-let v4657 = rt_lookup(p_t, v4656);
-v4655 = rt_eq(v4657, ""); }
-if (v4655) {
+let v5088 = rt_eq(v5083, "");
+if (!v5088) {
+let v5089 = g_key("payload", v5080);
+let v5090 = rt_lookup(p_t, v5089);
+v5088 = rt_eq(v5090, ""); }
+if (v5088) {
 g_error(p_t, "? needs a Result value and return type");
 }
-let v4659 = g_x64(p_t);
-if (v4659) {
-let v4661 = module_fn_19(p_t);
-let v4662 = v4661;
-module_fn_41(p_t, v4643, false, v4662);
-module_fn_32(p_t, v4643.m_code);
-module_fn_20(p_t, v4662);
-let v4663 = module_fn_35(p_t, v4650, "gran_value", v4643.m_code);
-v4643 = v4663;
+let v5092 = g_x64(p_t);
+if (v5092) {
+let v5094 = module_fn_22(p_t);
+let v5095 = v5094;
+module_fn_47(p_t, v5076, false, v5095);
+module_fn_38(p_t, v5076.m_code);
+module_fn_23(p_t, v5095);
+let v5096 = module_fn_41(p_t, v5083, "gran_value", v5076.m_code);
+v5076 = v5096;
 }
 else {
-let v4665 = rt_concat(v4643.m_code, ".err");
-let v4666 = g_variant(p_t, v4647, false, v4665);
-let v4667 = v4666;
-let v4668 = g_cat("if (!", v4643.m_code, ".ok) {");
-g_emit(p_t, v4668);
-g_returnValue(p_t, v4667);
+let v5098 = rt_concat(v5076.m_code, ".err");
+let v5099 = g_variant(p_t, v5080, false, v5098);
+let v5100 = v5099;
+let v5101 = g_cat("if (!", v5076.m_code, ".ok) {");
+g_emit(p_t, v5101);
+g_returnValue(p_t, v5100);
 g_emit(p_t, "}");
-let v4669 = rt_concat(v4643.m_code, ".val");
-let v4670 = g_Expr(v4650, v4669);
-v4643 = v4670;
+let v5102 = rt_concat(v5076.m_code, ".val");
+let v5103 = g_Expr(v5083, v5102);
+v5076 = v5103;
 }
 }
 }
-if (!rt_eq(v4638, "")) {
-g_same(p_t, v4638, v4643.m_kind);
+if (!rt_eq(v5071, "")) {
+g_same(p_t, v5071, v5076.m_kind);
 }
-if (rt_eq(v4643.m_kind, "Unit")) {
+if (rt_eq(v5076.m_kind, "Unit")) {
 g_error(p_t, "cannot bind a void call");
 }
-let v4673 = g_fresh(p_t);
-let v4674 = g_localSlot(p_t, v4643.m_kind, v4673);
-let v4675 = v4674;
-let v4676 = g_x64(p_t);
-if (v4676) {
-let v4678 = module_fn_22(p_t, v4643.m_kind);
-v4675 = v4678;
-module_fn_24(p_t, v4643.m_code, v4675);
-}
-g_bind(p_t, v4637, v4643.m_kind, v4675, v4635);
-let v4679 = g_declaration(p_t, v4643.m_kind, v4675);
-let v4680 = rt_concat(v4643.m_code, ";");
-let v4681 = g_cat(v4679, " = ", v4680);
-g_emit(p_t, v4681);
-g_restoreRoots(p_t, v4588);
-g_root(p_t, v4643.m_kind, v4675);
+let v5106 = g_fresh(p_t);
+let v5107 = g_localSlot(p_t, v5076.m_kind, v5106);
+let v5108 = v5107;
+let v5109 = g_x64(p_t);
+if (v5109) {
+let v5111 = v5068;
+if (v5111) {
+v5111 = rt_eq(v5076.m_kind, "Int"); }
+if (v5111) {
+let v5113 = module_fn_18(p_t);
+v5108 = v5113;
 }
 else {
-let v4683 = rt_lookup(p_t, "pos");
-let v4684 = rt_number(v4683);
-let v4685 = rt_add(v4684, 1n);
-let v4686 = rt_digits(v4685);
-let v4687 = rt_lookup(p_t, v4686);
-let v4688 = v4687;
-let v4689 = rt_eq(v4688, "=");
-if (!v4689) {
-v4689 = rt_eq(v4688, "+="); }
-let v4690 = v4689;
-if (!v4690) {
-v4690 = rt_eq(v4688, "-="); }
-let v4691 = v4690;
-if (!v4691) {
-v4691 = rt_eq(v4688, "*="); }
-if (v4691) {
-let v4693 = rt_lookup(p_t, "pos");
-let v4694 = v4693;
-let v4695 = g_identifier(p_t);
-let v4696 = g_variable(p_t, v4695, v4694);
-let v4697 = v4696;
-let v4698 = g_key("mut", v4697.m_code);
-let v4699 = rt_lookup(p_t, v4698);
-if (rt_eq(v4699, "")) {
+let v5115 = module_fn_25(p_t, v5076.m_kind);
+v5108 = v5115;
+}
+module_fn_27(p_t, v5076.m_code, v5108);
+}
+g_bind(p_t, v5070, v5076.m_kind, v5108, v5068);
+let v5116 = g_declaration(p_t, v5076.m_kind, v5108);
+let v5117 = rt_concat(v5076.m_code, ";");
+let v5118 = g_cat(v5116, " = ", v5117);
+g_emit(p_t, v5118);
+g_restoreRoots(p_t, v5017);
+g_root(p_t, v5076.m_kind, v5108);
+}
+else {
+let v5120 = rt_lookup(p_t, "pos");
+let v5121 = rt_number(v5120);
+let v5122 = rt_add(v5121, 1n);
+let v5123 = rt_digits(v5122);
+let v5124 = rt_lookup(p_t, v5123);
+let v5125 = v5124;
+let v5126 = rt_eq(v5125, "=");
+if (!v5126) {
+v5126 = rt_eq(v5125, "+="); }
+let v5127 = v5126;
+if (!v5127) {
+v5127 = rt_eq(v5125, "-="); }
+let v5128 = v5127;
+if (!v5128) {
+v5128 = rt_eq(v5125, "*="); }
+if (v5128) {
+let v5130 = rt_lookup(p_t, "pos");
+let v5131 = v5130;
+let v5132 = g_identifier(p_t);
+let v5133 = g_variable(p_t, v5132, v5131);
+let v5134 = v5133;
+let v5135 = g_key("mut", v5134.m_code);
+let v5136 = rt_lookup(p_t, v5135);
+if (rt_eq(v5136, "")) {
 g_error(p_t, "cannot assign to immutable binding");
 }
-let v4701 = g_take(p_t);
-let v4702 = v4701;
-let v4703 = g_expression(p_t, 1n);
-let v4704 = v4703;
-g_same(p_t, v4697.m_kind, v4704.m_kind);
-if (!rt_eq(v4702, "=")) {
-let v4706 = rt_cut(v4702, 0n, 1n);
-let v4707 = g_combine(p_t, v4706, v4697, v4704);
-v4704 = v4707;
+let v5138 = g_take(p_t);
+let v5139 = v5138;
+let v5140 = g_expression(p_t, 1n);
+let v5141 = v5140;
+g_same(p_t, v5134.m_kind, v5141.m_kind);
+if (!rt_eq(v5139, "=")) {
+let v5143 = rt_cut(v5139, 0n, 1n);
+let v5144 = g_combine(p_t, v5143, v5134, v5141);
+v5141 = v5144;
 }
-let v4708 = g_x64(p_t);
-if (v4708) {
-module_fn_24(p_t, v4704.m_code, v4697.m_code);
+let v5145 = g_x64(p_t);
+if (v5145) {
+module_fn_27(p_t, v5141.m_code, v5134.m_code);
 }
-let v4710 = rt_concat(v4704.m_code, ";");
-let v4711 = g_cat(v4697.m_code, " = ", v4710);
-g_emit(p_t, v4711);
+let v5147 = rt_concat(v5141.m_code, ";");
+let v5148 = g_cat(v5134.m_code, " = ", v5147);
+g_emit(p_t, v5148);
 }
 else {
-let v4713 = g_expression(p_t, 1n);
+let v5150 = g_expression(p_t, 1n);
 }
-g_restoreRoots(p_t, v4588);
+g_restoreRoots(p_t, v5017);
 }
 g_requireToken(p_t, ";");
 return false;
 }
 function g_block(p_t) {
 g_requireToken(p_t, "{");
-let v4716 = rt_lookup(p_t, "scope");
-let v4717 = v4716;
-let v4718 = g_fresh(p_t);
-let v4719 = v4718;
-let v4720 = g_key("parent", v4719);
-rt_put(p_t, v4720, v4717);
-rt_put(p_t, "scope", v4719);
-let v4721 = false;
+let v5153 = rt_lookup(p_t, "scope");
+let v5154 = v5153;
+let v5155 = g_fresh(p_t);
+let v5156 = v5155;
+let v5157 = g_key("parent", v5156);
+rt_put(p_t, v5157, v5154);
+rt_put(p_t, "scope", v5156);
+let v5158 = false;
 while (true) {
-let v4722 = g_peek(p_t);
-if (!(!rt_eq(v4722, "}"))) break;
-if (v4721) {
+let v5159 = g_peek(p_t);
+if (!(!rt_eq(v5159, "}"))) break;
+if (v5158) {
 g_error(p_t, "unreachable statement");
 }
-let v4725 = g_statement(p_t);
-v4721 = v4725;
+let v5162 = g_statement(p_t);
+v5158 = v5162;
 }
-let v4726 = g_take(p_t);
-rt_put(p_t, "scope", v4717);
-return v4721;
+let v5163 = g_take(p_t);
+rt_put(p_t, "scope", v5154);
+return v5158;
 }
 function g_taskConstructor(p_t, p_name, p_frameType, p_step) {
-let v4729 = rt_lookup(p_t, "return");
-let v4730 = v4729;
-let v4731 = "0";
-let v4732 = "NULL";
-if (!rt_eq(v4730, "Unit")) {
-let v4734 = g_typename(v4730);
-let v4735 = g_cat("sizeof(", v4734, ")");
-v4731 = v4735;
-let v4736 = g_managed(v4730);
-if (v4736) {
-let v4738 = g_typename(v4730);
-let v4739 = rt_concat("rt_trace_", v4738);
-v4732 = v4739;
+let v5166 = rt_lookup(p_t, "return");
+let v5167 = v5166;
+let v5168 = "0";
+let v5169 = "NULL";
+if (!rt_eq(v5167, "Unit")) {
+let v5171 = g_typename(v5167);
+let v5172 = g_cat("sizeof(", v5171, ")");
+v5168 = v5172;
+let v5173 = g_managed(v5167);
+if (v5173) {
+let v5175 = g_typename(v5167);
+let v5176 = rt_concat("rt_trace_", v5175);
+v5169 = v5176;
 }
 }
-let v4740 = rt_lookup(p_t, "slots");
-let v4741 = g_cat("typedef struct { ", v4740, "} ");
-let v4742 = g_cat(v4741, p_frameType, ";");
-g_declareType(p_t, v4742);
-let v4743 = g_cat("static void trace_", p_frameType, "(void *p) { ");
-let v4744 = v4743;
-let v4745 = rt_lookup(p_t, "traces");
-let v4746 = g_cat(p_frameType, " *v = p; (void)v; ", v4745);
-let v4747 = v4746;
-let v4748 = g_cat(v4744, v4747, "}");
-g_declareType(p_t, v4748);
-let v4749 = g_key("header", p_name);
-let v4750 = rt_lookup(p_t, v4749);
-let v4751 = rt_concat(v4750, " {");
-g_emit(p_t, v4751);
-let v4752 = g_cat("Future task = rt_spawnTask(", p_step, ", ");
-let v4753 = v4752;
-let v4754 = g_cat("sizeof(", p_frameType, "), trace_");
-let v4755 = g_cat(v4754, p_frameType, ", ");
-let v4756 = v4755;
-let v4757 = rt_concat(v4732, ");");
-let v4758 = g_cat(v4731, ", ", v4757);
-let v4759 = g_cat(v4753, v4756, v4758);
-g_emit(p_t, v4759);
-let v4760 = rt_concat(p_frameType, " *f = task->frame; (void)f;");
-g_emit(p_t, v4760);
-let v4761 = rt_lookup(p_t, "initSlots");
-g_emit(p_t, v4761);
+let v5177 = rt_lookup(p_t, "slots");
+let v5178 = g_cat("typedef struct { ", v5177, "} ");
+let v5179 = g_cat(v5178, p_frameType, ";");
+g_declareType(p_t, v5179);
+let v5180 = g_cat("static void trace_", p_frameType, "(void *p) { ");
+let v5181 = v5180;
+let v5182 = rt_lookup(p_t, "traces");
+let v5183 = g_cat(p_frameType, " *v = p; (void)v; ", v5182);
+let v5184 = v5183;
+let v5185 = g_cat(v5181, v5184, "}");
+g_declareType(p_t, v5185);
+let v5186 = g_key("header", p_name);
+let v5187 = rt_lookup(p_t, v5186);
+let v5188 = rt_concat(v5187, " {");
+g_emit(p_t, v5188);
+let v5189 = g_cat("Future task = rt_spawnTask(", p_step, ", ");
+let v5190 = v5189;
+let v5191 = g_cat("sizeof(", p_frameType, "), trace_");
+let v5192 = g_cat(v5191, p_frameType, ", ");
+let v5193 = v5192;
+let v5194 = rt_concat(v5169, ");");
+let v5195 = g_cat(v5168, ", ", v5194);
+let v5196 = g_cat(v5190, v5193, v5195);
+g_emit(p_t, v5196);
+let v5197 = rt_concat(p_frameType, " *f = task->frame; (void)f;");
+g_emit(p_t, v5197);
+let v5198 = rt_lookup(p_t, "initSlots");
+g_emit(p_t, v5198);
 g_emit(p_t, "return task; }");
 }
 function g_body(p_t, p_name) {
 rt_put(p_t, "debugFn", p_name);
-let v4764 = g_key("body", p_name);
-let v4765 = rt_lookup(p_t, v4764);
-rt_put(p_t, "pos", v4765);
-let v4766 = g_key("space", p_name);
-let v4767 = rt_lookup(p_t, v4766);
-rt_put(p_t, "currentSpace", v4767);
-let v4768 = g_key("generic", p_name);
-let v4769 = rt_lookup(p_t, v4768);
-let v4770 = v4769;
-if (!rt_eq(v4770, "")) {
+let v5201 = g_key("body", p_name);
+let v5202 = rt_lookup(p_t, v5201);
+rt_put(p_t, "pos", v5202);
+let v5203 = g_key("space", p_name);
+let v5204 = rt_lookup(p_t, v5203);
+rt_put(p_t, "currentSpace", v5204);
+let v5205 = g_key("generic", p_name);
+let v5206 = rt_lookup(p_t, v5205);
+let v5207 = v5206;
+if (!rt_eq(v5207, "")) {
 rt_put(p_t, "parsingTemplate", "yes");
-rt_put(p_t, "typeVar", v4770);
+rt_put(p_t, "typeVar", v5207);
 rt_put(p_t, "concrete", "Generic");
 }
 else {
-let v4773 = g_key("substitution", p_name);
-let v4774 = rt_lookup(p_t, v4773);
-rt_put(p_t, "typeVar", v4774);
-let v4775 = g_key("actual", p_name);
-let v4776 = rt_lookup(p_t, v4775);
-rt_put(p_t, "concrete", v4776);
+let v5210 = g_key("substitution", p_name);
+let v5211 = rt_lookup(p_t, v5210);
+rt_put(p_t, "typeVar", v5211);
+let v5212 = g_key("actual", p_name);
+let v5213 = rt_lookup(p_t, v5212);
+rt_put(p_t, "concrete", v5213);
 }
-let v4777 = g_key("fn", p_name);
-let v4778 = rt_lookup(p_t, v4777);
-let v4779 = v4778;
-rt_put(p_t, "return", v4779);
-let v4780 = g_fresh(p_t);
-rt_put(p_t, "scope", v4780);
-let v4781 = 0n;
-let v4782 = g_key("param", p_name);
-let v4783 = v4782;
-let v4784 = g_key("async", p_name);
-let v4785 = rt_lookup(p_t, v4784);
-let v4786 = v4785;
-rt_put(p_t, "suspends", v4786);
-let v4787 = g_x64(p_t);
-if (v4787) {
-if (!rt_eq(v4779, "Unit")) {
-let v4790 = module_fn_21(p_t, v4779);
+let v5214 = g_key("fn", p_name);
+let v5215 = rt_lookup(p_t, v5214);
+let v5216 = v5215;
+rt_put(p_t, "return", v5216);
+let v5217 = g_fresh(p_t);
+rt_put(p_t, "scope", v5217);
+let v5218 = 0n;
+let v5219 = g_key("param", p_name);
+let v5220 = v5219;
+let v5221 = g_key("async", p_name);
+let v5222 = rt_lookup(p_t, v5221);
+let v5223 = v5222;
+rt_put(p_t, "suspends", v5223);
+let v5224 = g_x64(p_t);
+if (v5224) {
+if (!rt_eq(v5216, "Unit")) {
+let v5227 = module_fn_24(p_t, v5216);
 }
-module_fn_28(p_t, p_name);
+module_fn_33(p_t, p_name);
 }
-let v4791 = g_key("symbol", p_name);
-let v4792 = rt_lookup(p_t, v4791);
-let v4793 = rt_concat("Frame_", v4792);
-let v4794 = v4793;
-let v4795 = g_key("symbol", p_name);
-let v4796 = rt_lookup(p_t, v4795);
-let v4797 = rt_concat("resume_", v4796);
-let v4798 = v4797;
-let v4799 = g_inFrame(p_t);
-if (v4799) {
+let v5228 = g_key("symbol", p_name);
+let v5229 = rt_lookup(p_t, v5228);
+let v5230 = rt_concat("Frame_", v5229);
+let v5231 = v5230;
+let v5232 = g_key("symbol", p_name);
+let v5233 = rt_lookup(p_t, v5232);
+let v5234 = rt_concat("resume_", v5233);
+let v5235 = v5234;
+let v5236 = g_inFrame(p_t);
+if (v5236) {
 rt_put(p_t, "slots", "char reserved; ");
 rt_put(p_t, "traces", "");
 rt_put(p_t, "initSlots", "");
-let v4801 = g_cat("static void ", v4798, "(Future self) {");
-g_emit(p_t, v4801);
-let v4802 = rt_concat(v4794, " *f = self->frame; (void)f;");
-g_emit(p_t, v4802);
+let v5238 = g_cat("static void ", v5235, "(Future self) {");
+g_emit(p_t, v5238);
+let v5239 = rt_concat(v5231, " *f = self->frame; (void)f;");
+g_emit(p_t, v5239);
 g_emit(p_t, "switch (self->pc) { case 0:;");
 }
 else {
-let v4804 = g_key("header", p_name);
-let v4805 = rt_lookup(p_t, v4804);
-let v4806 = rt_concat(v4805, " {");
-g_emit(p_t, v4806);
-if (!rt_eq(v4786, "")) {
+let v5241 = g_key("header", p_name);
+let v5242 = rt_lookup(p_t, v5241);
+let v5243 = rt_concat(v5242, " {");
+g_emit(p_t, v5243);
+if (!rt_eq(v5223, "")) {
 g_emit(p_t, "return rt_spawnTask((function*() {");
 }
-let v4808 = g_native(p_t);
-if (v4808) {
+let v5245 = g_native(p_t);
+if (v5245) {
 g_emit(p_t, "size_t frame = rt_depth;");
 }
 }
 while (true) {
-let v4810 = rt_digits(v4781);
-let v4811 = g_key(v4783, v4810);
-let v4812 = rt_lookup(p_t, v4811);
-if (!(!rt_eq(v4812, ""))) break;
-let v4814 = rt_digits(v4781);
-let v4815 = g_key(v4783, v4814);
-let v4816 = rt_lookup(p_t, v4815);
-let v4817 = v4816;
-let v4818 = g_parameterKind(p_t, p_name, v4781);
-let v4819 = v4818;
-let v4820 = rt_concat("p_", v4817);
-let v4821 = v4820;
-let v4822 = g_localSlot(p_t, v4819, v4821);
-let v4823 = v4822;
-let v4824 = g_x64(p_t);
-if (v4824) {
-let v4826 = module_fn_22(p_t, v4819);
-v4823 = v4826;
-let v4827 = module_fn_23(p_t, v4781);
-module_fn_18(p_t, v4823, v4827, false);
+let v5247 = rt_digits(v5218);
+let v5248 = g_key(v5220, v5247);
+let v5249 = rt_lookup(p_t, v5248);
+if (!(!rt_eq(v5249, ""))) break;
+let v5251 = rt_digits(v5218);
+let v5252 = g_key(v5220, v5251);
+let v5253 = rt_lookup(p_t, v5252);
+let v5254 = v5253;
+let v5255 = g_parameterKind(p_t, p_name, v5218);
+let v5256 = v5255;
+let v5257 = rt_concat("p_", v5254);
+let v5258 = v5257;
+let v5259 = g_localSlot(p_t, v5256, v5258);
+let v5260 = v5259;
+let v5261 = g_x64(p_t);
+if (v5261) {
+let v5263 = module_fn_25(p_t, v5256);
+v5260 = v5263;
+let v5264 = module_fn_26(p_t, v5218);
+module_fn_21(p_t, v5260, v5264, false);
 }
-let v4828 = g_inFrame(p_t);
-if (v4828) {
-let v4830 = rt_lookup(p_t, "initSlots");
-let v4831 = g_cat(v4823, " = ", v4821);
-let v4832 = g_cat(v4830, v4831, "; ");
-rt_put(p_t, "initSlots", v4832);
+let v5265 = g_inFrame(p_t);
+if (v5265) {
+let v5267 = rt_lookup(p_t, "initSlots");
+let v5268 = g_cat(v5260, " = ", v5258);
+let v5269 = g_cat(v5267, v5268, "; ");
+rt_put(p_t, "initSlots", v5269);
 }
-g_bind(p_t, v4817, v4819, v4823, false);
-g_root(p_t, v4819, v4823);
-let v4833 = rt_add(v4781, 1n);
-v4781 = v4833;
+g_bind(p_t, v5254, v5256, v5260, false);
+g_root(p_t, v5256, v5260);
+let v5270 = rt_add(v5218, 1n);
+v5218 = v5270;
 }
-let v4834 = g_native(p_t);
-if (v4834) {
+let v5271 = g_native(p_t);
+if (v5271) {
 g_emit(p_t, "rt_collect();");
 }
-let v4836 = g_x64(p_t);
-if (v4836) {
-module_fn_30(p_t, v4781);
+let v5273 = g_x64(p_t);
+if (v5273) {
+module_fn_36(p_t, v5218);
 }
-let v4838 = g_block(p_t);
-let v4839 = v4838;
-let v4840 = !rt_eq(v4779, "Unit");
-if (v4840) {
-v4840 = (!v4839); }
-if (v4840) {
-let v4842 = rt_concat("missing return in ", p_name);
-g_error(p_t, v4842);
+let v5275 = g_block(p_t);
+let v5276 = v5275;
+let v5277 = !rt_eq(v5216, "Unit");
+if (v5277) {
+v5277 = (!v5276); }
+if (v5277) {
+let v5279 = rt_concat("missing return in ", p_name);
+g_error(p_t, v5279);
 }
-if ((!v4839)) {
-let v4844 = g_inFrame(p_t);
-if (v4844) {
+if ((!v5276)) {
+let v5281 = g_inFrame(p_t);
+if (v5281) {
 g_returnValue(p_t, "");
 }
 else {
 g_restoreRoots(p_t, "frame");
 }
 }
-let v4847 = g_x64(p_t);
-if (v4847) {
-if ((!v4839)) {
-module_fn_32(p_t, "");
+let v5284 = g_x64(p_t);
+if (v5284) {
+if ((!v5276)) {
+module_fn_38(p_t, "");
 }
-module_fn_33(p_t);
+module_fn_39(p_t);
 }
-let v4850 = g_inFrame(p_t);
-if (v4850) {
+let v5287 = g_inFrame(p_t);
+if (v5287) {
 g_emit(p_t, "}");
 }
 else {
-if (!rt_eq(v4786, "")) {
+if (!rt_eq(v5223, "")) {
 g_emit(p_t, "})());");
 }
 }
 g_emit(p_t, "}");
-let v4853 = g_inFrame(p_t);
-let v4854 = v4853;
-if (v4854) {
-let v4855 = g_parsingTemplate(p_t);
-v4854 = (!v4855); }
-if (v4854) {
-g_taskConstructor(p_t, p_name, v4794, v4798);
+let v5290 = g_inFrame(p_t);
+let v5291 = v5290;
+if (v5291) {
+let v5292 = g_parsingTemplate(p_t);
+v5291 = (!v5292); }
+if (v5291) {
+g_taskConstructor(p_t, p_name, v5231, v5235);
 }
 rt_put(p_t, "suspends", "");
 rt_put(p_t, "parsingTemplate", "");
 }
 function g_extension(p_t, p_name, p_suffix) {
-let v4859 = rt_concat(p_name, "Host");
-let v4860 = rt_lookup(p_t, v4859);
-if (rt_eq(v4860, "")) {
+let v5296 = rt_concat(p_name, "Host");
+let v5297 = rt_lookup(p_t, v5296);
+if (rt_eq(v5297, "")) {
 return "";
 }
-let v4862 = g_cat("selfhost/", p_name, p_suffix);
-let v4863 = rt_resource(v4862);
-let v4864 = rt_concat("\n", v4863);
-return v4864;
+let v5299 = g_cat("selfhost/", p_name, p_suffix);
+let v5300 = rt_resource(v5299);
+let v5301 = rt_concat("\n", v5300);
+return v5301;
 }
 function g_extensions(p_t, p_suffix) {
-let v4867 = g_extension(p_t, "streams", p_suffix);
-let v4868 = g_extension(p_t, "sqlite", p_suffix);
-let v4869 = g_extension(p_t, "network", p_suffix);
-let v4870 = g_cat(v4867, v4868, v4869);
-let v4871 = v4870;
-let v4872 = g_extension(p_t, "server", p_suffix);
-let v4873 = v4872;
-if (!rt_eq(v4873, "")) {
-let v4875 = rt_concat("selfhost/channels", p_suffix);
-let v4876 = rt_resource(v4875);
-let v4877 = g_cat(v4873, "\n", v4876);
-v4873 = v4877;
+let v5304 = g_extension(p_t, "streams", p_suffix);
+let v5305 = g_extension(p_t, "sqlite", p_suffix);
+let v5306 = g_extension(p_t, "network", p_suffix);
+let v5307 = g_cat(v5304, v5305, v5306);
+let v5308 = v5307;
+let v5309 = g_extension(p_t, "server", p_suffix);
+let v5310 = v5309;
+if (!rt_eq(v5310, "")) {
+let v5312 = rt_concat("selfhost/channels", p_suffix);
+let v5313 = rt_resource(v5312);
+let v5314 = g_cat(v5310, "\n", v5313);
+v5310 = v5314;
 }
-let v4878 = g_extension(p_t, "parallel", p_suffix);
-let v4879 = g_extension(p_t, "redis", p_suffix);
-let v4880 = rt_concat(v4878, v4879);
-let v4881 = v4880;
-let v4882 = g_extension(p_t, "download", p_suffix);
-let v4883 = g_cat(v4871, v4881, v4882);
-let v4884 = g_extension(p_t, "scheduler", p_suffix);
-let v4885 = g_cat(v4883, v4873, v4884);
-return v4885;
+let v5315 = g_extension(p_t, "parallel", p_suffix);
+let v5316 = g_extension(p_t, "redis", p_suffix);
+let v5317 = rt_concat(v5315, v5316);
+let v5318 = v5317;
+let v5319 = g_extension(p_t, "download", p_suffix);
+let v5320 = g_cat(v5308, v5318, v5319);
+let v5321 = g_extension(p_t, "scheduler", p_suffix);
+let v5322 = g_cat(v5320, v5310, v5321);
+return v5322;
 }
 function g_compile(p_file, p_mode, p_css, p_source, p_debug, p_t) {
 if (p_debug) {
 rt_put(p_t, "debugFile", p_file);
 }
-let v4889 = rt_eq(p_mode, "--asm-x64-linux");
-if (!v4889) {
-v4889 = rt_eq(p_mode, "--linux-x64"); }
-let v4890 = v4889;
-if (!v4890) {
-v4890 = rt_eq(p_mode, "--windows-x64"); }
-if (v4890) {
+let v5326 = rt_eq(p_mode, "--asm-x64-linux");
+if (!v5326) {
+v5326 = rt_eq(p_mode, "--linux-x64"); }
+let v5327 = v5326;
+if (!v5327) {
+v5327 = rt_eq(p_mode, "--windows-x64"); }
+if (v5327) {
 rt_put(p_t, "machine", "yes");
 }
-let v4892 = rt_eq(p_mode, "--linux-x64");
-if (!v4892) {
-v4892 = rt_eq(p_mode, "--windows-x64"); }
-if (v4892) {
+let v5329 = rt_eq(p_mode, "--linux-x64");
+if (!v5329) {
+v5329 = rt_eq(p_mode, "--windows-x64"); }
+if (v5329) {
 rt_put(p_t, "imageOS", p_mode);
 rt_put(p_t, "image", "yes");
-module_fn_55(p_t);
+module_fn_61(p_t);
 }
 rt_put(p_t, "counter", "0");
-let v4894 = rt_eq(p_mode, "--web");
-let v4895 = rt_eq(p_mode, "--c");
-if (!v4895) {
-v4895 = rt_eq(p_mode, "--native"); }
-let v4896 = v4895;
-if (v4896) {
+let v5331 = rt_eq(p_mode, "--web");
+let v5332 = rt_eq(p_mode, "--c");
+if (!v5332) {
+v5332 = rt_eq(p_mode, "--native"); }
+let v5333 = v5332;
+if (v5333) {
 rt_put(p_t, "native", "yes");
 }
-if (v4894) {
+if (v5331) {
 rt_put(p_t, "web", "yes");
 }
 rt_put(p_t, "nextToken", "5");
 g_lex(p_t, p_file, p_source);
-let v4899 = g_peek(p_t);
-let v4900 = v4899;
-let v4901 = !rt_eq(v4900, "");
-if (v4901) {
-v4901 = !rt_eq(v4900, "enum"); }
-let v4902 = v4901;
-if (v4902) {
-v4902 = !rt_eq(v4900, "async"); }
-let v4903 = v4902;
-if (v4903) {
-v4903 = !rt_eq(v4900, "fn"); }
-let v4904 = v4903;
-if (v4904) {
-v4904 = !rt_eq(v4900, "mod"); }
-let v4905 = v4904;
-if (v4905) {
-v4905 = !rt_eq(v4900, "struct"); }
-let v4906 = v4905;
-if (v4906) {
-v4906 = !rt_eq(v4900, "interface"); }
-let v4907 = v4906;
-if (v4907) {
-v4907 = !rt_eq(v4900, "impl"); }
-if (v4907) {
+let v5336 = g_peek(p_t);
+let v5337 = v5336;
+let v5338 = !rt_eq(v5337, "");
+if (v5338) {
+v5338 = !rt_eq(v5337, "enum"); }
+let v5339 = v5338;
+if (v5339) {
+v5339 = !rt_eq(v5337, "async"); }
+let v5340 = v5339;
+if (v5340) {
+v5340 = !rt_eq(v5337, "fn"); }
+let v5341 = v5340;
+if (v5341) {
+v5341 = !rt_eq(v5337, "mod"); }
+let v5342 = v5341;
+if (v5342) {
+v5342 = !rt_eq(v5337, "struct"); }
+let v5343 = v5342;
+if (v5343) {
+v5343 = !rt_eq(v5337, "interface"); }
+let v5344 = v5343;
+if (v5344) {
+v5344 = !rt_eq(v5337, "impl"); }
+if (v5344) {
 rt_put(p_t, "0", "fn");
 rt_put(p_t, "1", "main");
 rt_put(p_t, "2", "(");
 rt_put(p_t, "3", ")");
 rt_put(p_t, "4", "{");
-let v4909 = rt_lookup(p_t, "nextToken");
-let v4910 = v4909;
-let v4911 = rt_number(v4910);
-let v4912 = rt_sub(v4911, 1n);
-let v4913 = rt_digits(v4912);
-let v4914 = v4913;
-rt_put(p_t, v4914, "}");
-let v4915 = rt_concat("@", v4910);
-let v4916 = rt_concat("@", v4914);
-let v4917 = rt_lookup(p_t, v4916);
-rt_put(p_t, v4915, v4917);
-let v4918 = rt_number(v4910);
-let v4919 = rt_add(v4918, 1n);
-let v4920 = rt_digits(v4919);
-rt_put(p_t, "nextToken", v4920);
+let v5346 = rt_lookup(p_t, "nextToken");
+let v5347 = v5346;
+let v5348 = rt_number(v5347);
+let v5349 = rt_sub(v5348, 1n);
+let v5350 = rt_digits(v5349);
+let v5351 = v5350;
+rt_put(p_t, v5351, "}");
+let v5352 = rt_concat("@", v5347);
+let v5353 = rt_concat("@", v5351);
+let v5354 = rt_lookup(p_t, v5353);
+rt_put(p_t, v5352, v5354);
+let v5355 = rt_number(v5347);
+let v5356 = rt_add(v5355, 1n);
+let v5357 = rt_digits(v5356);
+rt_put(p_t, "nextToken", v5357);
 rt_put(p_t, "pos", "0");
 }
 g_library(p_t);
-let v4921 = g_scan(p_t, p_file, "", 0n, false);
-let v4922 = v4921;
-let v4923 = rt_hasKey(p_t, "imports");
-if (v4923) {
-let v4925 = rt_lookup(p_t, "imports");
-g_lex(p_t, p_file, v4925);
-let v4926 = g_scan(p_t, p_file, "", v4922, false);
-v4922 = v4926;
+let v5358 = g_scan(p_t, p_file, "", 0n, false);
+let v5359 = v5358;
+let v5360 = rt_hasKey(p_t, "imports");
+if (v5360) {
+let v5362 = rt_lookup(p_t, "imports");
+g_lex(p_t, p_file, v5362);
+let v5363 = g_scan(p_t, p_file, "", v5359, false);
+v5359 = v5363;
 }
-let v4927 = rt_hasKey(p_t, "assets");
-if (v4927) {
-let v4929 = rt_lookup(p_t, "assets");
-let v4930 = g_cat("mod assets {\n", v4929, "}");
-g_lex(p_t, "<embedded assets>", v4930);
-let v4931 = g_scan(p_t, "<embedded assets>", "", v4922, false);
-v4922 = v4931;
+let v5364 = rt_hasKey(p_t, "assets");
+if (v5364) {
+let v5366 = rt_lookup(p_t, "assets");
+let v5367 = g_cat("mod assets {\n", v5366, "}");
+g_lex(p_t, "<embedded assets>", v5367);
+let v5368 = g_scan(p_t, "<embedded assets>", "", v5359, false);
+v5359 = v5368;
 }
-let v4932 = g_standardLibrary(p_t, v4922);
-let v4933 = v4932;
-let v4934 = rt_lookup(p_t, "fn:main");
-let v4935 = !rt_eq(v4934, "Unit");
-if (!v4935) {
-let v4936 = rt_lookup(p_t, "params:main");
-v4935 = !rt_eq(v4936, ""); }
-if (v4935) {
+let v5369 = g_standardLibrary(p_t, v5359);
+let v5370 = v5369;
+let v5371 = rt_lookup(p_t, "fn:main");
+let v5372 = !rt_eq(v5371, "Unit");
+if (!v5372) {
+let v5373 = rt_lookup(p_t, "params:main");
+v5372 = !rt_eq(v5373, ""); }
+if (v5372) {
 g_error(p_t, "expected fn main()");
 }
-let v4938 = 0n;
-let v4939 = rt_digits(v4933);
-rt_put(p_t, "count", v4939);
+let v5375 = 0n;
+let v5376 = rt_digits(v5370);
+rt_put(p_t, "count", v5376);
 while (true) {
-let v4940 = rt_lookup(p_t, "count");
-let v4941 = rt_number(v4940);
-if (!((v4938<v4941))) break;
-let v4943 = rt_digits(v4938);
-let v4944 = g_key("function", v4943);
-let v4945 = rt_lookup(p_t, v4944);
-let v4946 = v4945;
-g_body(p_t, v4946);
-let v4947 = rt_add(v4938, 1n);
-v4938 = v4947;
+let v5377 = rt_lookup(p_t, "count");
+let v5378 = rt_number(v5377);
+if (!((v5375<v5378))) break;
+let v5380 = rt_digits(v5375);
+let v5381 = g_key("function", v5380);
+let v5382 = rt_lookup(p_t, v5381);
+let v5383 = v5382;
+g_body(p_t, v5383);
+let v5384 = rt_add(v5375, 1n);
+v5375 = v5384;
 }
-let v4948 = rt_hasKey(p_t, "freestanding");
-if (v4948) {
-let v4950 = module_fn_108(p_t);
-return v4950;
+let v5385 = rt_hasKey(p_t, "freestanding");
+if (v5385) {
+let v5387 = module_fn_114(p_t);
+return v5387;
 }
-let v4951 = module_fn_12(p_t);
-if (v4951) {
-let v4953 = module_fn_57(p_t);
-return v4953;
+let v5388 = module_fn_12(p_t);
+if (v5388) {
+let v5390 = module_fn_63(p_t);
+return v5390;
 }
-let v4954 = g_x64(p_t);
-if (v4954) {
-let v4956 = rt_finish(p_t);
-let v4957 = rt_concat(v4956, ".section .note.GNU-stack,\"\",@progbits\n");
-return v4957;
+let v5391 = g_x64(p_t);
+if (v5391) {
+let v5393 = rt_finish(p_t);
+let v5394 = rt_concat(v5393, ".section .note.GNU-stack,\"\",@progbits\n");
+return v5394;
 }
-let v4958 = "g_main();";
-let v4959 = rt_lookup(p_t, "schedulerHost");
-if (!rt_eq(v4959, "")) {
-let v4961 = rt_concat(v4958, " rt_dispatch();");
-v4958 = v4961;
+let v5395 = "g_main();";
+let v5396 = rt_lookup(p_t, "schedulerHost");
+if (!rt_eq(v5396, "")) {
+let v5398 = rt_concat(v5395, " rt_dispatch();");
+v5395 = v5398;
 }
-if (v4896) {
-let v4963 = g_cat("int main(int argc, char **argv) { rt_init(argc, argv); ", v4958, " return 0; }");
-g_emit(p_t, v4963);
-let v4964 = rt_lookup(p_t, "types");
-let v4965 = rt_lookup(p_t, "prototypes");
-let v4966 = rt_concat(v4964, v4965);
-let v4967 = v4966;
-let v4968 = rt_resource("selfhost/runtime.c");
-let v4969 = v4968;
-let v4970 = rt_lookup(p_t, "io");
-if (rt_eq(v4970, "yes")) {
-let v4972 = rt_resource("selfhost/io.c");
-let v4973 = g_cat(v4969, "\n", v4972);
-v4969 = v4973;
+if (v5333) {
+let v5400 = g_cat("int main(int argc, char **argv) { rt_init(argc, argv); ", v5395, " return 0; }");
+g_emit(p_t, v5400);
+let v5401 = rt_lookup(p_t, "types");
+let v5402 = rt_lookup(p_t, "prototypes");
+let v5403 = rt_concat(v5401, v5402);
+let v5404 = v5403;
+let v5405 = rt_resource("selfhost/runtime.c");
+let v5406 = v5405;
+let v5407 = rt_lookup(p_t, "io");
+if (rt_eq(v5407, "yes")) {
+let v5409 = rt_resource("selfhost/io.c");
+let v5410 = g_cat(v5406, "\n", v5409);
+v5406 = v5410;
 }
-let v4974 = rt_lookup(p_t, "serverHost");
-let v4975 = !rt_eq(v4974, "");
-if (!v4975) {
-let v4976 = rt_lookup(p_t, "redisHost");
-v4975 = !rt_eq(v4976, ""); }
-if (v4975) {
-let v4978 = rt_concat("#define GRAN_SERVER 1\n", v4969);
-v4969 = v4978;
+let v5411 = rt_lookup(p_t, "serverHost");
+let v5412 = !rt_eq(v5411, "");
+if (!v5412) {
+let v5413 = rt_lookup(p_t, "redisHost");
+v5412 = !rt_eq(v5413, ""); }
+if (v5412) {
+let v5415 = rt_concat("#define GRAN_SERVER 1\n", v5406);
+v5406 = v5415;
 }
-let v4979 = g_extensions(p_t, ".c");
-let v4980 = rt_concat(v4969, v4979);
-let v4981 = rt_finish(p_t);
-let v4982 = rt_concat(v4967, v4981);
-let v4983 = g_cat(v4980, "\n", v4982);
-return v4983;
+let v5416 = g_extensions(p_t, ".c");
+let v5417 = rt_concat(v5406, v5416);
+let v5418 = rt_finish(p_t);
+let v5419 = rt_concat(v5404, v5418);
+let v5420 = g_cat(v5417, "\n", v5419);
+return v5420;
 }
-let v4984 = rt_resource("granlang/core.js");
-let v4985 = rt_resource("selfhost/values.js");
-let v4986 = g_cat(v4984, "\n", v4985);
-let v4987 = v4986;
-if (v4894) {
-let v4989 = "";
+let v5421 = rt_resource("granlang/core.js");
+let v5422 = rt_resource("selfhost/values.js");
+let v5423 = g_cat(v5421, "\n", v5422);
+let v5424 = v5423;
+if (v5331) {
+let v5426 = "";
 if (!rt_eq(p_css, "")) {
-let v4991 = rt_readText(p_css);
-v4989 = v4991;
+let v5428 = rt_readText(p_css);
+v5426 = v5428;
 }
-let v4992 = rt_lookup(p_t, "fn:update");
-let v4993 = !rt_eq(v4992, "Unit");
-if (!v4993) {
-let v4994 = rt_lookup(p_t, "params:update");
-v4993 = !rt_eq(v4994, "Str:Str:"); }
-if (v4993) {
+let v5429 = rt_lookup(p_t, "fn:update");
+let v5430 = !rt_eq(v5429, "Unit");
+if (!v5430) {
+let v5431 = rt_lookup(p_t, "params:update");
+v5430 = !rt_eq(v5431, "Str:Str:"); }
+if (v5430) {
 g_error(p_t, "web target requires fn update(action: String, value: String)");
 }
-let v4996 = "<!doctype html>\n<html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><title>GRAN</title><style>";
-let v4997 = g_cat(v4996, v4989, "</style></head><body><script>\n\"use strict\";\nlet ui;\n");
-let v4998 = v4997;
-let v4999 = rt_resource("granlang/browser.js");
-let v5000 = rt_resource("selfhost/wire.js");
-let v5001 = g_cat(v4999, "\n", v5000);
-let v5002 = g_cat(v4987, "\n", v5001);
-let v5003 = v5002;
-let v5004 = g_cat(v4998, v5003, "\n");
-let v5005 = rt_finish(p_t);
-let v5006 = g_cat(v5004, v5005, "\nmount(g_main, g_update);\n</script></body></html>\n");
-return v5006;
+let v5433 = "<!doctype html>\n<html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><title>GRAN</title><style>";
+let v5434 = g_cat(v5433, v5426, "</style></head><body><script>\n\"use strict\";\nlet ui;\n");
+let v5435 = v5434;
+let v5436 = rt_resource("granlang/browser.js");
+let v5437 = rt_resource("selfhost/wire.js");
+let v5438 = g_cat(v5436, "\n", v5437);
+let v5439 = g_cat(v5424, "\n", v5438);
+let v5440 = v5439;
+let v5441 = g_cat(v5435, v5440, "\n");
+let v5442 = rt_finish(p_t);
+let v5443 = g_cat(v5441, v5442, "\nmount(g_main, g_update);\n</script></body></html>\n");
+return v5443;
 }
-let v5007 = rt_concat("reset(); ", v4958);
-g_emit(p_t, v5007);
-let v5008 = rt_resource("selfhost/node.js");
-let v5009 = v5008;
+let v5444 = rt_concat("reset(); ", v5395);
+g_emit(p_t, v5444);
+let v5445 = rt_resource("selfhost/node.js");
+let v5446 = v5445;
 if (p_debug) {
-let v5011 = rt_resource("selfhost/debug.js");
-let v5012 = g_cat(v5009, "\n", v5011);
-v5009 = v5012;
+let v5448 = rt_resource("selfhost/debug.js");
+let v5449 = g_cat(v5446, "\n", v5448);
+v5446 = v5449;
 }
-let v5013 = rt_lookup(p_t, "io");
-if (rt_eq(v5013, "yes")) {
-let v5015 = rt_resource("selfhost/io.js");
-let v5016 = g_cat(v5009, "\n", v5015);
-v5009 = v5016;
+let v5450 = rt_lookup(p_t, "io");
+if (rt_eq(v5450, "yes")) {
+let v5452 = rt_resource("selfhost/io.js");
+let v5453 = g_cat(v5446, "\n", v5452);
+v5446 = v5453;
 }
-let v5017 = g_cat("\"use strict\";\n", v4987, "\n");
-let v5018 = g_extensions(p_t, ".js");
-let v5019 = rt_concat(v5009, v5018);
-let v5020 = rt_finish(p_t);
-let v5021 = rt_concat("\n", v5020);
-let v5022 = g_cat(v5017, v5019, v5021);
-return v5022;
+let v5454 = g_cat("\"use strict\";\n", v5424, "\n");
+let v5455 = g_extensions(p_t, ".js");
+let v5456 = rt_concat(v5446, v5455);
+let v5457 = rt_finish(p_t);
+let v5458 = rt_concat("\n", v5457);
+let v5459 = g_cat(v5454, v5456, v5458);
+return v5459;
 }
 function g_embedded(p_out, p_text) {
-let v5025 = 0n;
-let v5026 = 0n;
+let v5462 = 0n;
+let v5463 = 0n;
 while (true) {
-let v5027 = rt_bytes(p_text);
-if (!((v5025<v5027))) break;
-let v5029 = rt_byteAt(p_text, v5025);
-let v5030 = v5029;
-let v5031 = (v5030==34n);
-if (!v5031) {
-v5031 = (v5030==92n); }
-let v5032 = v5031;
-if (!v5032) {
-v5032 = (v5030<32n); }
-if (v5032) {
-let v5034 = rt_cut(p_text, v5026, v5025);
-rt_pushText(p_out, v5034);
-if ((v5030==34n)) {
+let v5464 = rt_bytes(p_text);
+if (!((v5462<v5464))) break;
+let v5466 = rt_byteAt(p_text, v5462);
+let v5467 = v5466;
+let v5468 = (v5467==34n);
+if (!v5468) {
+v5468 = (v5467==92n); }
+let v5469 = v5468;
+if (!v5469) {
+v5469 = (v5467<32n); }
+if (v5469) {
+let v5471 = rt_cut(p_text, v5463, v5462);
+rt_pushText(p_out, v5471);
+if ((v5467==34n)) {
 rt_pushText(p_out, "\\\"");
 }
 else {
-if ((v5030==92n)) {
+if ((v5467==92n)) {
 rt_pushText(p_out, "\\\\");
 }
 else {
-if ((v5030==10n)) {
+if ((v5467==10n)) {
 rt_pushText(p_out, "\\n");
 }
 else {
-if ((v5030==13n)) {
+if ((v5467==13n)) {
 rt_pushText(p_out, "\\r");
 }
 else {
-if ((v5030==9n)) {
+if ((v5467==9n)) {
 rt_pushText(p_out, "\\t");
 }
 else {
@@ -9061,140 +9848,140 @@ rt_fail("unsupported control character in embedded text");
 }
 }
 }
-let v5041 = rt_add(v5025, 1n);
-v5026 = v5041;
+let v5478 = rt_add(v5462, 1n);
+v5463 = v5478;
 }
-let v5042 = rt_add(v5025, 1n);
-v5025 = v5042;
+let v5479 = rt_add(v5462, 1n);
+v5462 = v5479;
 }
-let v5043 = rt_cut(p_text, v5026, v5025);
-rt_pushText(p_out, v5043);
+let v5480 = rt_cut(p_text, v5463, v5462);
+rt_pushText(p_out, v5480);
 rt_pushText(p_out, "\"; }\n");
 }
 function g_fullstack(p_dir) {
-let v5046 = rt_concat(p_dir, "/shared.gran");
-let v5047 = rt_readText(v5046);
-let v5048 = rt_concat(v5047, "\n");
-let v5049 = v5048;
-let v5050 = rt_concat(p_dir, "/client.gran");
-let v5051 = v5050;
-let v5052 = rt_concat(p_dir, "/client.css");
-let v5053 = rt_readText(v5051);
-let v5054 = rt_concat(v5049, v5053);
-let v5055 = rt_dictionary();
-let v5056 = g_compile(v5051, "--web", v5052, v5054, false, v5055);
-let v5057 = v5056;
-let v5058 = rt_dictionary();
-let v5059 = v5058;
-rt_pushText(v5059, v5049);
-rt_pushText(v5059, "fn clientPage() -> Str { return \"");
-g_embedded(v5059, v5057);
-let v5060 = rt_concat(p_dir, "/portable.gran");
-let v5061 = rt_readText(v5060);
-rt_pushText(v5059, v5061);
-let v5062 = rt_finish(v5059);
-return v5062;
+let v5483 = rt_concat(p_dir, "/shared.gran");
+let v5484 = rt_readText(v5483);
+let v5485 = rt_concat(v5484, "\n");
+let v5486 = v5485;
+let v5487 = rt_concat(p_dir, "/client.gran");
+let v5488 = v5487;
+let v5489 = rt_concat(p_dir, "/client.css");
+let v5490 = rt_readText(v5488);
+let v5491 = rt_concat(v5486, v5490);
+let v5492 = rt_dictionary();
+let v5493 = g_compile(v5488, "--web", v5489, v5491, false, v5492);
+let v5494 = v5493;
+let v5495 = rt_dictionary();
+let v5496 = v5495;
+rt_pushText(v5496, v5486);
+rt_pushText(v5496, "fn clientPage() -> Str { return \"");
+g_embedded(v5496, v5494);
+let v5497 = rt_concat(p_dir, "/portable.gran");
+let v5498 = rt_readText(v5497);
+rt_pushText(v5496, v5498);
+let v5499 = rt_finish(v5496);
+return v5499;
 }
 function g_projectTests(p_dir, p_nativeTests) {
-let v5065 = "--js";
-let v5066 = rt_independent();
-if (v5066) {
-let v5068 = rt_machineTarget();
-v5065 = v5068;
+let v5502 = "--js";
+let v5503 = rt_independent();
+if (v5503) {
+let v5505 = rt_machineTarget();
+v5502 = v5505;
 }
 else {
 if (p_nativeTests) {
-v5065 = "--native";
+v5502 = "--native";
 }
 }
-let v5070 = 0n;
-let v5071 = rt_hostEnter(p_dir);
-module_fn_59(v5071);
-let v5072 = module_fn_73(".", "test");
-let v5073 = v5072;
-let v5074 = module_fn_61("tests");
-let v5075 = v5074;
-let v5076 = 0n;
-let v5077 = 0n;
+let v5507 = 0n;
+let v5508 = rt_hostEnter(p_dir);
+module_fn_65(v5508);
+let v5509 = module_fn_79(".", "test");
+let v5510 = v5509;
+let v5511 = module_fn_67("tests");
+let v5512 = v5511;
+let v5513 = 0n;
+let v5514 = 0n;
 while (true) {
-let v5078 = rt_lookup(v5075, "length");
-let v5079 = rt_number(v5078);
-if (!((v5077<v5079))) break;
-let v5081 = rt_digits(v5077);
-let v5082 = rt_lookup(v5075, v5081);
-let v5083 = v5082;
-let v5084 = module_fn_63(v5083);
-if (v5084) {
-let v5086 = rt_dictionary();
-let v5087 = v5086;
-let v5088 = rt_readText(v5083);
-let v5089 = v5088;
-let v5090 = module_fn_75(v5087, v5073);
-rt_put(v5087, "imports", v5090);
-rt_put(v5087, "testEntry", v5083);
-let v5091 = rt_runtimeFree();
-if (v5091) {
-rt_put(v5087, "freestanding", "yes");
+let v5515 = rt_lookup(v5512, "length");
+let v5516 = rt_number(v5515);
+if (!((v5514<v5516))) break;
+let v5518 = rt_digits(v5514);
+let v5519 = rt_lookup(v5512, v5518);
+let v5520 = v5519;
+let v5521 = module_fn_69(v5520);
+if (v5521) {
+let v5523 = rt_dictionary();
+let v5524 = v5523;
+let v5525 = rt_readText(v5520);
+let v5526 = v5525;
+let v5527 = module_fn_81(v5524, v5510);
+rt_put(v5524, "imports", v5527);
+rt_put(v5524, "testEntry", v5520);
+let v5528 = rt_runtimeFree();
+if (v5528) {
+rt_put(v5524, "freestanding", "yes");
 }
-let v5093 = g_standaloneDriver();
-if (v5093) {
-rt_put(v5087, "standalone", "yes");
+let v5530 = g_standaloneDriver();
+if (v5530) {
+rt_put(v5524, "standalone", "yes");
 }
-let v5095 = rt_concat("RUN ", v5083);
-rt_printStr(v5095);
-let v5096 = g_compile(v5083, v5065, "", v5089, false, v5087);
-let v5097 = v5096;
-let v5098 = rt_hostRunTest(v5097, v5065);
-if ((v5098==0n)) {
-let v5100 = rt_concat("PASS ", v5083);
-rt_printStr(v5100);
+let v5532 = rt_concat("RUN ", v5520);
+rt_printStr(v5532);
+let v5533 = g_compile(v5520, v5502, "", v5526, false, v5524);
+let v5534 = v5533;
+let v5535 = rt_hostRunTest(v5534, v5502);
+if ((v5535==0n)) {
+let v5537 = rt_concat("PASS ", v5520);
+rt_printStr(v5537);
 }
 else {
-let v5102 = rt_add(v5070, 1n);
-v5070 = v5102;
-let v5103 = rt_concat("FAIL ", v5083);
-rt_hostError(v5103);
+let v5539 = rt_add(v5507, 1n);
+v5507 = v5539;
+let v5540 = rt_concat("FAIL ", v5520);
+rt_hostError(v5540);
 }
-let v5104 = rt_add(v5076, 1n);
-v5076 = v5104;
+let v5541 = rt_add(v5513, 1n);
+v5513 = v5541;
 }
-let v5105 = rt_add(v5077, 1n);
-v5077 = v5105;
+let v5542 = rt_add(v5514, 1n);
+v5514 = v5542;
 }
-if ((v5076==0n)) {
+if ((v5513==0n)) {
 rt_fail("no GRAN test programs");
 }
-if ((v5070>0n)) {
-let v5108 = rt_digits(v5070);
-let v5109 = rt_digits(v5076);
-let v5110 = rt_concat(v5109, " failed");
-let v5111 = g_cat(v5108, " of ", v5110);
-rt_fail(v5111);
+if ((v5507>0n)) {
+let v5545 = rt_digits(v5507);
+let v5546 = rt_digits(v5513);
+let v5547 = rt_concat(v5546, " failed");
+let v5548 = g_cat(v5545, " of ", v5547);
+rt_fail(v5548);
 }
 }
 function g_main() {
-let v5114 = rt_argument(1n);
-let v5115 = v5114;
-if (rt_eq(v5115, "--version")) {
-let v5117 = g_standaloneDriver();
-if (v5117) {
-rt_printStr("GRAN self-hosted 0.1.0-beta.4-dev (standalone)");
+let v5551 = rt_argument(1n);
+let v5552 = v5551;
+if (rt_eq(v5552, "--version")) {
+let v5554 = g_standaloneDriver();
+if (v5554) {
+rt_printStr("GRAN self-hosted 1.0.0-testing.0 (standalone)");
 }
 else {
-let v5119 = rt_runtimeFree();
-if (v5119) {
-rt_printStr("GRAN self-hosted 0.1.0-beta.4-dev (freestanding)");
+let v5556 = rt_runtimeFree();
+if (v5556) {
+rt_printStr("GRAN self-hosted 1.0.0-testing.0 (freestanding)");
 }
 else {
-rt_printStr("GRAN self-hosted 0.1.0-beta.4-dev");
+rt_printStr("GRAN self-hosted 1.0.0-testing.0");
 }
 }
 return;
 }
-let v5122 = rt_eq(v5115, "--help");
-if (!v5122) {
-v5122 = rt_eq(v5115, ""); }
-if (v5122) {
+let v5559 = rt_eq(v5552, "--help");
+if (!v5559) {
+v5559 = rt_eq(v5552, ""); }
+if (v5559) {
 rt_printStr("gran rebuild [--standalone] [--from TRUSTED_CHECKOUT] -o OUTPUT");
 rt_printStr("gran init|lock|test [DIR]");
 rt_printStr("gran fetch [DIR] [--from PACKAGE_DIRECTORY]");
@@ -9203,8 +9990,8 @@ rt_printStr("gran build DIR -o OUTPUT [--embed NAME FILE]");
 rt_printStr("gran build --fullstack DIR -o OUTPUT");
 rt_printStr("gran build --freestanding [--standalone] [--linux-x64|--windows-x64] FILE -o OUTPUT");
 rt_printStr("--standalone excludes SQLite, outbound DNS and HTTPS. Local HTTPS listeners are supported.");
-let v5124 = rt_runtimeFree();
-if (v5124) {
+let v5561 = rt_runtimeFree();
+if (v5561) {
 rt_printStr("gran build [--native|--web|--windows-x64|--linux-x64] FILE.gran -o OUTPUT");
 }
 else {
@@ -9212,287 +9999,287 @@ rt_printStr("gran build [--js|--web|--c|--native|--elf-x64-linux|--asm-x64-linux
 }
 return;
 }
-if (rt_eq(v5115, "rebuild")) {
-let v5128 = 2n;
-let v5129 = "";
-let v5130 = g_standaloneDriver();
-let v5131 = v5130;
-let v5132 = rt_argument(v5128);
-if (rt_eq(v5132, "--standalone")) {
-v5131 = true;
-let v5134 = rt_add(v5128, 1n);
-v5128 = v5134;
+if (rt_eq(v5552, "rebuild")) {
+let v5565 = 2n;
+let v5566 = "";
+let v5567 = g_standaloneDriver();
+let v5568 = v5567;
+let v5569 = rt_argument(v5565);
+if (rt_eq(v5569, "--standalone")) {
+v5568 = true;
+let v5571 = rt_add(v5565, 1n);
+v5565 = v5571;
 }
-let v5135 = rt_argument(v5128);
-if (rt_eq(v5135, "--from")) {
-let v5137 = rt_add(v5128, 1n);
-let v5138 = rt_argument(v5137);
-v5129 = v5138;
-if (rt_eq(v5129, "")) {
+let v5572 = rt_argument(v5565);
+if (rt_eq(v5572, "--from")) {
+let v5574 = rt_add(v5565, 1n);
+let v5575 = rt_argument(v5574);
+v5566 = v5575;
+if (rt_eq(v5566, "")) {
 rt_fail("--from requires a trusted source directory");
 }
-let v5140 = rt_add(v5128, 2n);
-v5128 = v5140;
+let v5577 = rt_add(v5565, 2n);
+v5565 = v5577;
 }
-let v5141 = rt_argument(v5128);
-let v5142 = !rt_eq(v5141, "-o");
-if (!v5142) {
-let v5143 = rt_add(v5128, 1n);
-let v5144 = rt_argument(v5143);
-v5142 = rt_eq(v5144, ""); }
-let v5145 = v5142;
-if (!v5145) {
-let v5146 = rt_add(v5128, 2n);
-let v5147 = rt_argument(v5146);
-v5145 = !rt_eq(v5147, ""); }
-if (v5145) {
+let v5578 = rt_argument(v5565);
+let v5579 = !rt_eq(v5578, "-o");
+if (!v5579) {
+let v5580 = rt_add(v5565, 1n);
+let v5581 = rt_argument(v5580);
+v5579 = rt_eq(v5581, ""); }
+let v5582 = v5579;
+if (!v5582) {
+let v5583 = rt_add(v5565, 2n);
+let v5584 = rt_argument(v5583);
+v5582 = !rt_eq(v5584, ""); }
+if (v5582) {
 rt_fail("usage: gran rebuild [--standalone] [--from TRUSTED_CHECKOUT] -o OUTPUT");
 }
-let v5149 = rt_machineTarget();
-let v5150 = v5149;
-if (rt_eq(v5150, "")) {
+let v5586 = rt_machineTarget();
+let v5587 = v5586;
+if (rt_eq(v5587, "")) {
 rt_fail("rebuild requires Windows or Linux x64");
 }
-let v5152 = rt_dictionary();
-let v5153 = v5152;
-rt_put(v5153, "freestanding", "yes");
-rt_put(v5153, "compilerSources", "yes");
-if (v5131) {
-rt_put(v5153, "standalone", "yes");
+let v5589 = rt_dictionary();
+let v5590 = v5589;
+rt_put(v5590, "freestanding", "yes");
+rt_put(v5590, "compilerSources", "yes");
+if (v5568) {
+rt_put(v5590, "standalone", "yes");
 }
-rt_put(v5153, "sourceRoot", v5129);
-let v5155 = "selfhost/compiler.gran";
-let v5156 = rt_add(v5128, 1n);
-let v5157 = rt_argument(v5156);
-let v5158 = g_kit(v5153, v5155);
-let v5159 = g_compile(v5155, v5150, "", v5158, false, v5153);
-rt_saveHex(v5157, v5159);
+rt_put(v5590, "sourceRoot", v5566);
+let v5592 = "selfhost/compiler.gran";
+let v5593 = rt_add(v5565, 1n);
+let v5594 = rt_argument(v5593);
+let v5595 = g_kit(v5590, v5592);
+let v5596 = g_compile(v5592, v5587, "", v5595, false, v5590);
+rt_saveHex(v5594, v5596);
 return;
 }
-let v5160 = rt_eq(v5115, "init");
-if (!v5160) {
-v5160 = rt_eq(v5115, "lock"); }
-let v5161 = v5160;
-if (!v5161) {
-v5161 = rt_eq(v5115, "fetch"); }
-let v5162 = v5161;
-if (!v5162) {
-v5162 = rt_eq(v5115, "test"); }
-if (v5162) {
-let v5164 = rt_argument(2n);
-let v5165 = v5164;
-if (rt_eq(v5165, "")) {
-v5165 = ".";
+let v5597 = rt_eq(v5552, "init");
+if (!v5597) {
+v5597 = rt_eq(v5552, "lock"); }
+let v5598 = v5597;
+if (!v5598) {
+v5598 = rt_eq(v5552, "fetch"); }
+let v5599 = v5598;
+if (!v5599) {
+v5599 = rt_eq(v5552, "test"); }
+if (v5599) {
+let v5601 = rt_argument(2n);
+let v5602 = v5601;
+if (rt_eq(v5602, "")) {
+v5602 = ".";
 }
-let v5167 = rt_eq(v5115, "fetch");
-if (v5167) {
-let v5168 = rt_eq(v5165, "--from");
-if (!v5168) {
-let v5169 = rt_argument(3n);
-v5168 = rt_eq(v5169, "--from"); }
-v5167 = v5168; }
-if (v5167) {
-let v5171 = 3n;
-if (rt_eq(v5165, "--from")) {
-v5165 = ".";
-v5171 = 2n;
+let v5604 = rt_eq(v5552, "fetch");
+if (v5604) {
+let v5605 = rt_eq(v5602, "--from");
+if (!v5605) {
+let v5606 = rt_argument(3n);
+v5605 = rt_eq(v5606, "--from"); }
+v5604 = v5605; }
+if (v5604) {
+let v5608 = 3n;
+if (rt_eq(v5602, "--from")) {
+v5602 = ".";
+v5608 = 2n;
 }
-let v5173 = rt_add(v5171, 1n);
-let v5174 = rt_argument(v5173);
-let v5175 = v5174;
-let v5176 = rt_eq(v5175, "");
-if (!v5176) {
-let v5177 = rt_add(v5171, 2n);
-let v5178 = rt_argument(v5177);
-v5176 = !rt_eq(v5178, ""); }
-let v5179 = v5176;
-if (!v5179) {
-let v5180 = rt_hostKind(v5175);
-v5179 = !rt_eq(v5180, "dir"); }
-if (v5179) {
+let v5610 = rt_add(v5608, 1n);
+let v5611 = rt_argument(v5610);
+let v5612 = v5611;
+let v5613 = rt_eq(v5612, "");
+if (!v5613) {
+let v5614 = rt_add(v5608, 2n);
+let v5615 = rt_argument(v5614);
+v5613 = !rt_eq(v5615, ""); }
+let v5616 = v5613;
+if (!v5616) {
+let v5617 = rt_hostKind(v5612);
+v5616 = !rt_eq(v5617, "dir"); }
+if (v5616) {
 rt_fail("usage: gran fetch [DIR] --from PACKAGE_DIRECTORY");
 }
-let v5182 = module_fn_74(v5165, v5115, v5175);
-let v5183 = v5182;
+let v5619 = module_fn_80(v5602, v5552, v5612);
+let v5620 = v5619;
 return;
 }
-let v5184 = rt_eq(v5115, "test");
-if (v5184) {
-v5184 = rt_eq(v5165, "--native"); }
-let v5185 = v5184;
-if (v5185) {
-let v5186 = rt_argument(3n);
-v5185 = rt_eq(v5186, ""); }
-if (v5185) {
+let v5621 = rt_eq(v5552, "test");
+if (v5621) {
+v5621 = rt_eq(v5602, "--native"); }
+let v5622 = v5621;
+if (v5622) {
+let v5623 = rt_argument(3n);
+v5622 = rt_eq(v5623, ""); }
+if (v5622) {
 g_projectTests(".", true);
 return;
 }
-let v5188 = rt_argument(3n);
-let v5189 = !rt_eq(v5188, "");
-if (v5189) {
-let v5190 = rt_eq(v5115, "test");
-if (v5190) {
-let v5191 = rt_argument(3n);
-v5190 = rt_eq(v5191, "--native"); }
-let v5192 = v5190;
-if (v5192) {
-let v5193 = rt_argument(4n);
-v5192 = rt_eq(v5193, ""); }
-v5189 = (!v5192); }
-if (v5189) {
+let v5625 = rt_argument(3n);
+let v5626 = !rt_eq(v5625, "");
+if (v5626) {
+let v5627 = rt_eq(v5552, "test");
+if (v5627) {
+let v5628 = rt_argument(3n);
+v5627 = rt_eq(v5628, "--native"); }
+let v5629 = v5627;
+if (v5629) {
+let v5630 = rt_argument(4n);
+v5629 = rt_eq(v5630, ""); }
+v5626 = (!v5629); }
+if (v5626) {
 rt_fail("unexpected project arguments");
 }
-if (rt_eq(v5115, "test")) {
-let v5196 = rt_argument(3n);
-g_projectTests(v5165, rt_eq(v5196, "--native"));
+if (rt_eq(v5552, "test")) {
+let v5633 = rt_argument(3n);
+g_projectTests(v5602, rt_eq(v5633, "--native"));
 return;
 }
-if (rt_eq(v5115, "init")) {
-module_fn_66(v5165);
+if (rt_eq(v5552, "init")) {
+module_fn_72(v5602);
 }
-let v5198 = module_fn_73(v5165, v5115);
-let v5199 = v5198;
+let v5635 = module_fn_79(v5602, v5552);
+let v5636 = v5635;
 return;
 }
-let v5200 = !rt_eq(v5115, "build");
-if (v5200) {
-v5200 = !rt_eq(v5115, "check"); }
-let v5201 = v5200;
-if (v5201) {
-v5201 = !rt_eq(v5115, "run"); }
-let v5202 = v5201;
-if (v5202) {
-v5202 = !rt_eq(v5115, "debug"); }
-if (v5202) {
+let v5637 = !rt_eq(v5552, "build");
+if (v5637) {
+v5637 = !rt_eq(v5552, "check"); }
+let v5638 = v5637;
+if (v5638) {
+v5638 = !rt_eq(v5552, "run"); }
+let v5639 = v5638;
+if (v5639) {
+v5639 = !rt_eq(v5552, "debug"); }
+if (v5639) {
 rt_fail("expected build, check or run (use --help)");
 }
-let v5204 = "--js";
-let v5205 = rt_independent();
-let v5206 = v5205;
-if (v5206) {
-v5206 = !rt_eq(v5115, "debug"); }
-if (v5206) {
-let v5208 = rt_machineTarget();
-v5204 = v5208;
+let v5641 = "--js";
+let v5642 = rt_independent();
+let v5643 = v5642;
+if (v5643) {
+v5643 = !rt_eq(v5552, "debug"); }
+if (v5643) {
+let v5645 = rt_machineTarget();
+v5641 = v5645;
 }
-let v5209 = "";
-let v5210 = "";
-let v5211 = "";
-let v5212 = false;
-let v5213 = false;
-let v5214 = false;
-let v5215 = g_standaloneDriver();
-let v5216 = v5215;
-let v5217 = false;
-let v5218 = rt_dictionary();
-let v5219 = v5218;
-let v5220 = 2n;
+let v5646 = "";
+let v5647 = "";
+let v5648 = "";
+let v5649 = false;
+let v5650 = false;
+let v5651 = false;
+let v5652 = g_standaloneDriver();
+let v5653 = v5652;
+let v5654 = false;
+let v5655 = rt_dictionary();
+let v5656 = v5655;
+let v5657 = 2n;
 while (true) {
-let v5221 = rt_argument(v5220);
-if (!(!rt_eq(v5221, ""))) break;
-let v5223 = rt_argument(v5220);
-let v5224 = v5223;
-let v5225 = rt_eq(v5224, "--web");
-if (!v5225) {
-v5225 = rt_eq(v5224, "--js"); }
-let v5226 = v5225;
-if (!v5226) {
-v5226 = rt_eq(v5224, "--native"); }
-let v5227 = v5226;
-if (!v5227) {
-v5227 = rt_eq(v5224, "--c"); }
-let v5228 = v5227;
-if (!v5228) {
-v5228 = rt_eq(v5224, "--elf-x64-linux"); }
-let v5229 = v5228;
-if (!v5229) {
-v5229 = rt_eq(v5224, "--asm-x64-linux"); }
-let v5230 = v5229;
-if (!v5230) {
-v5230 = rt_eq(v5224, "--linux-x64"); }
-let v5231 = v5230;
-if (!v5231) {
-v5231 = rt_eq(v5224, "--windows-x64"); }
-if (v5231) {
-v5204 = v5224;
-v5217 = true;
+let v5658 = rt_argument(v5657);
+if (!(!rt_eq(v5658, ""))) break;
+let v5660 = rt_argument(v5657);
+let v5661 = v5660;
+let v5662 = rt_eq(v5661, "--web");
+if (!v5662) {
+v5662 = rt_eq(v5661, "--js"); }
+let v5663 = v5662;
+if (!v5663) {
+v5663 = rt_eq(v5661, "--native"); }
+let v5664 = v5663;
+if (!v5664) {
+v5664 = rt_eq(v5661, "--c"); }
+let v5665 = v5664;
+if (!v5665) {
+v5665 = rt_eq(v5661, "--elf-x64-linux"); }
+let v5666 = v5665;
+if (!v5666) {
+v5666 = rt_eq(v5661, "--asm-x64-linux"); }
+let v5667 = v5666;
+if (!v5667) {
+v5667 = rt_eq(v5661, "--linux-x64"); }
+let v5668 = v5667;
+if (!v5668) {
+v5668 = rt_eq(v5661, "--windows-x64"); }
+if (v5668) {
+v5641 = v5661;
+v5654 = true;
 }
 else {
-if (rt_eq(v5224, "--standalone")) {
-v5216 = true;
-v5214 = true;
+if (rt_eq(v5661, "--standalone")) {
+v5653 = true;
+v5651 = true;
 }
 else {
-if (rt_eq(v5224, "--freestanding")) {
-v5214 = true;
+if (rt_eq(v5661, "--freestanding")) {
+v5651 = true;
 }
 else {
-if (rt_eq(v5224, "--embed")) {
-let v5236 = rt_add(v5220, 1n);
-let v5237 = rt_argument(v5236);
-let v5238 = v5237;
-let v5239 = rt_add(v5220, 2n);
-let v5240 = rt_argument(v5239);
-let v5241 = v5240;
-let v5242 = module_fn_64(v5238);
-let v5243 = (!v5242);
-if (!v5243) {
-v5243 = rt_eq(v5241, ""); }
-if (v5243) {
+if (rt_eq(v5661, "--embed")) {
+let v5673 = rt_add(v5657, 1n);
+let v5674 = rt_argument(v5673);
+let v5675 = v5674;
+let v5676 = rt_add(v5657, 2n);
+let v5677 = rt_argument(v5676);
+let v5678 = v5677;
+let v5679 = module_fn_70(v5675);
+let v5680 = (!v5679);
+if (!v5680) {
+v5680 = rt_eq(v5678, ""); }
+if (v5680) {
 rt_fail("--embed requires NAME FILE");
 }
-let v5245 = rt_hasKey(v5219, v5238);
-if (v5245) {
-let v5247 = rt_concat("duplicate asset ", v5238);
-rt_fail(v5247);
+let v5682 = rt_hasKey(v5656, v5675);
+if (v5682) {
+let v5684 = rt_concat("duplicate asset ", v5675);
+rt_fail(v5684);
 }
-rt_put(v5219, v5238, v5241);
-let v5248 = g_cat("fn ", v5238, "() -> Str { return \"");
-rt_pushText(v5219, v5248);
-let v5249 = rt_hostReadSmall(v5241);
-g_embedded(v5219, v5249);
-let v5250 = rt_add(v5220, 2n);
-v5220 = v5250;
-}
-else {
-if (rt_eq(v5224, "--fullstack")) {
-v5213 = true;
+rt_put(v5656, v5675, v5678);
+let v5685 = g_cat("fn ", v5675, "() -> Str { return \"");
+rt_pushText(v5656, v5685);
+let v5686 = rt_hostReadSmall(v5678);
+g_embedded(v5656, v5686);
+let v5687 = rt_add(v5657, 2n);
+v5657 = v5687;
 }
 else {
-if (rt_eq(v5224, "--stdin")) {
-v5212 = true;
+if (rt_eq(v5661, "--fullstack")) {
+v5650 = true;
 }
 else {
-if (rt_eq(v5224, "-o")) {
-let v5254 = rt_add(v5220, 1n);
-v5220 = v5254;
-let v5255 = rt_argument(v5220);
-v5210 = v5255;
-if (rt_eq(v5210, "")) {
+if (rt_eq(v5661, "--stdin")) {
+v5649 = true;
+}
+else {
+if (rt_eq(v5661, "-o")) {
+let v5691 = rt_add(v5657, 1n);
+v5657 = v5691;
+let v5692 = rt_argument(v5657);
+v5647 = v5692;
+if (rt_eq(v5647, "")) {
 rt_fail("missing output path");
 }
 }
 else {
-if (rt_eq(v5224, "--css")) {
-let v5258 = rt_add(v5220, 1n);
-v5220 = v5258;
-let v5259 = rt_argument(v5220);
-v5211 = v5259;
-if (rt_eq(v5211, "")) {
+if (rt_eq(v5661, "--css")) {
+let v5695 = rt_add(v5657, 1n);
+v5657 = v5695;
+let v5696 = rt_argument(v5657);
+v5648 = v5696;
+if (rt_eq(v5648, "")) {
 rt_fail("missing stylesheet path");
 }
 }
 else {
-let v5261 = rt_eq(v5209, "");
-if (v5261) {
-let v5262 = rt_byteAt(v5224, 0n);
-v5261 = (v5262!=45n); }
-if (v5261) {
-v5209 = v5224;
+let v5698 = rt_eq(v5646, "");
+if (v5698) {
+let v5699 = rt_byteAt(v5661, 0n);
+v5698 = (v5699!=45n); }
+if (v5698) {
+v5646 = v5661;
 }
 else {
-let v5265 = rt_concat("unexpected argument ", v5224);
-rt_fail(v5265);
+let v5702 = rt_concat("unexpected argument ", v5661);
+rt_fail(v5702);
 }
 }
 }
@@ -9502,530 +10289,530 @@ rt_fail(v5265);
 }
 }
 }
-let v5266 = rt_add(v5220, 1n);
-v5220 = v5266;
+let v5703 = rt_add(v5657, 1n);
+v5657 = v5703;
 }
-let v5267 = rt_eq(v5209, "");
-if (v5267) {
-v5267 = (!v5212); }
-let v5268 = v5267;
-if (v5268) {
-v5268 = (!v5213); }
-let v5269 = v5268;
-if (v5269) {
-let v5270 = rt_hostKind("gran.json");
-v5269 = rt_eq(v5270, "file"); }
-if (v5269) {
-v5209 = ".";
+let v5704 = rt_eq(v5646, "");
+if (v5704) {
+v5704 = (!v5649); }
+let v5705 = v5704;
+if (v5705) {
+v5705 = (!v5650); }
+let v5706 = v5705;
+if (v5706) {
+let v5707 = rt_hostKind("gran.json");
+v5706 = rt_eq(v5707, "file"); }
+if (v5706) {
+v5646 = ".";
 }
-if (rt_eq(v5209, "")) {
+if (rt_eq(v5646, "")) {
 rt_fail("missing source path");
 }
-let v5273 = v5214;
-if (v5273) {
-let v5274 = rt_eq(v5204, "--native");
-if (!v5274) {
-v5274 = (!v5217); }
-v5273 = v5274; }
-let v5275 = v5273;
-if (!v5275) {
-let v5276 = rt_independent();
-let v5277 = v5276;
-if (v5277) {
-v5277 = rt_eq(v5204, "--native"); }
-v5275 = v5277; }
-if (v5275) {
-let v5279 = rt_machineTarget();
-v5204 = v5279;
+let v5710 = v5651;
+if (v5710) {
+let v5711 = rt_eq(v5641, "--native");
+if (!v5711) {
+v5711 = (!v5654); }
+v5710 = v5711; }
+let v5712 = v5710;
+if (!v5712) {
+let v5713 = rt_independent();
+let v5714 = v5713;
+if (v5714) {
+v5714 = rt_eq(v5641, "--native"); }
+v5712 = v5714; }
+if (v5712) {
+let v5716 = rt_machineTarget();
+v5641 = v5716;
 }
-let v5280 = rt_runtimeFree();
-let v5281 = v5280;
-if (v5281) {
-let v5282 = rt_eq(v5204, "--js");
-if (!v5282) {
-v5282 = rt_eq(v5204, "--c"); }
-let v5283 = v5282;
-if (!v5283) {
-v5283 = rt_eq(v5115, "debug"); }
-v5281 = v5283; }
-if (v5281) {
+let v5717 = rt_runtimeFree();
+let v5718 = v5717;
+if (v5718) {
+let v5719 = rt_eq(v5641, "--js");
+if (!v5719) {
+v5719 = rt_eq(v5641, "--c"); }
+let v5720 = v5719;
+if (!v5720) {
+v5720 = rt_eq(v5552, "debug"); }
+v5718 = v5720; }
+if (v5718) {
 rt_fail("this target requires the hosted compiler");
 }
-let v5285 = v5214;
-if (v5285) {
-v5285 = !rt_eq(v5204, "--windows-x64"); }
-let v5286 = v5285;
-if (v5286) {
-v5286 = !rt_eq(v5204, "--linux-x64"); }
-if (v5286) {
+let v5722 = v5651;
+if (v5722) {
+v5722 = !rt_eq(v5641, "--windows-x64"); }
+let v5723 = v5722;
+if (v5723) {
+v5723 = !rt_eq(v5641, "--linux-x64"); }
+if (v5723) {
 rt_fail("--freestanding needs a native x64 target");
 }
-let v5288 = !rt_eq(v5211, "");
-if (v5288) {
-v5288 = !rt_eq(v5204, "--web"); }
-if (v5288) {
+let v5725 = !rt_eq(v5648, "");
+if (v5725) {
+v5725 = !rt_eq(v5641, "--web"); }
+if (v5725) {
 rt_fail("--css needs --web");
 }
-let v5290 = rt_eq(v5115, "build");
-if (v5290) {
-v5290 = rt_eq(v5210, ""); }
-if (v5290) {
+let v5727 = rt_eq(v5552, "build");
+if (v5727) {
+v5727 = rt_eq(v5647, ""); }
+if (v5727) {
 rt_fail("build requires -o OUTPUT");
 }
-let v5292 = !rt_eq(v5115, "build");
-if (v5292) {
-v5292 = !rt_eq(v5210, ""); }
-if (v5292) {
+let v5729 = !rt_eq(v5552, "build");
+if (v5729) {
+v5729 = !rt_eq(v5647, ""); }
+if (v5729) {
 rt_fail("-o requires build");
 }
-let v5294 = rt_eq(v5115, "run");
-if (v5294) {
-v5294 = !rt_eq(v5204, "--js"); }
-let v5295 = v5294;
-if (v5295) {
-let v5296 = rt_machineTarget();
-v5295 = !rt_eq(v5204, v5296); }
-if (v5295) {
+let v5731 = rt_eq(v5552, "run");
+if (v5731) {
+v5731 = !rt_eq(v5641, "--js"); }
+let v5732 = v5731;
+if (v5732) {
+let v5733 = rt_machineTarget();
+v5732 = !rt_eq(v5641, v5733); }
+if (v5732) {
 rt_fail("run requires JS or the current native platform");
 }
-let v5298 = rt_eq(v5115, "debug");
-if (v5298) {
-v5298 = !rt_eq(v5204, "--js"); }
-if (v5298) {
+let v5735 = rt_eq(v5552, "debug");
+if (v5735) {
+v5735 = !rt_eq(v5641, "--js"); }
+if (v5735) {
 rt_fail("debug uses JS");
 }
-let v5300 = "";
-let v5301 = rt_dictionary();
-let v5302 = v5301;
-let v5303 = v5214;
-if (!v5303) {
-let v5304 = rt_runtimeFree();
-let v5305 = v5304;
-if (v5305) {
-let v5306 = rt_eq(v5204, "--windows-x64");
-if (!v5306) {
-v5306 = rt_eq(v5204, "--linux-x64"); }
-v5305 = v5306; }
-v5303 = v5305; }
-if (v5303) {
-rt_put(v5302, "freestanding", "yes");
+let v5737 = "";
+let v5738 = rt_dictionary();
+let v5739 = v5738;
+let v5740 = v5651;
+if (!v5740) {
+let v5741 = rt_runtimeFree();
+let v5742 = v5741;
+if (v5742) {
+let v5743 = rt_eq(v5641, "--windows-x64");
+if (!v5743) {
+v5743 = rt_eq(v5641, "--linux-x64"); }
+v5742 = v5743; }
+v5740 = v5742; }
+if (v5740) {
+rt_put(v5739, "freestanding", "yes");
 }
-if (v5216) {
-rt_put(v5302, "standalone", "yes");
+if (v5653) {
+rt_put(v5739, "standalone", "yes");
 }
-let v5309 = rt_finish(v5219);
-let v5310 = v5309;
-if (!rt_eq(v5310, "")) {
-let v5312 = v5212;
-if (!v5312) {
-v5312 = rt_eq(v5204, "--web"); }
-let v5313 = v5312;
-if (!v5313) {
-v5313 = rt_eq(v5204, "--elf-x64-linux"); }
-if (v5313) {
+let v5746 = rt_finish(v5656);
+let v5747 = v5746;
+if (!rt_eq(v5747, "")) {
+let v5749 = v5649;
+if (!v5749) {
+v5749 = rt_eq(v5641, "--web"); }
+let v5750 = v5749;
+if (!v5750) {
+v5750 = rt_eq(v5641, "--elf-x64-linux"); }
+if (v5750) {
 rt_fail("incompatible --embed target");
 }
-rt_put(v5302, "assets", v5310);
+rt_put(v5739, "assets", v5747);
 }
-if (v5213) {
-let v5316 = v5212;
-if (!v5316) {
-v5316 = !rt_eq(v5211, ""); }
-let v5317 = v5316;
-if (!v5317) {
-v5317 = rt_eq(v5204, "--web"); }
-let v5318 = v5317;
-if (!v5318) {
-v5318 = rt_eq(v5115, "debug"); }
-if (v5318) {
+if (v5650) {
+let v5753 = v5649;
+if (!v5753) {
+v5753 = !rt_eq(v5648, ""); }
+let v5754 = v5753;
+if (!v5754) {
+v5754 = rt_eq(v5641, "--web"); }
+let v5755 = v5754;
+if (!v5755) {
+v5755 = rt_eq(v5552, "debug"); }
+if (v5755) {
 rt_fail("incompatible full-stack flags");
 }
-let v5320 = g_fullstack(v5209);
-v5300 = v5320;
-let v5321 = rt_concat(v5209, "/portable.gran");
-v5209 = v5321;
+let v5757 = g_fullstack(v5646);
+v5737 = v5757;
+let v5758 = rt_concat(v5646, "/portable.gran");
+v5646 = v5758;
 }
 else {
-if (v5212) {
-if (!rt_eq(v5115, "check")) {
+if (v5649) {
+if (!rt_eq(v5552, "check")) {
 rt_fail("--stdin requires check");
 }
-let v5324 = rt_hostRead(v5302, "", true);
-v5300 = v5324;
-let v5325 = rt_hasKey(v5302, "error");
-if (v5325) {
-let v5327 = rt_lookup(v5302, "error");
-rt_fail(v5327);
+let v5761 = rt_hostRead(v5739, "", true);
+v5737 = v5761;
+let v5762 = rt_hasKey(v5739, "error");
+if (v5762) {
+let v5764 = rt_lookup(v5739, "error");
+rt_fail(v5764);
 }
 }
 else {
-let v5328 = rt_hostKind(v5209);
-if (rt_eq(v5328, "dir")) {
-if (rt_eq(v5204, "--elf-x64-linux")) {
+let v5765 = rt_hostKind(v5646);
+if (rt_eq(v5765, "dir")) {
+if (rt_eq(v5641, "--elf-x64-linux")) {
 rt_fail("ELF subset requires a single file");
 }
-let v5331 = module_fn_73(v5209, v5115);
-let v5332 = v5331;
-let v5333 = rt_concat(v5209, "/main.gran");
-v5209 = v5333;
-let v5334 = rt_readText(v5209);
-v5300 = v5334;
-let v5335 = module_fn_75(v5302, v5332);
-rt_put(v5302, "imports", v5335);
+let v5768 = module_fn_79(v5646, v5552);
+let v5769 = v5768;
+let v5770 = rt_concat(v5646, "/main.gran");
+v5646 = v5770;
+let v5771 = rt_readText(v5646);
+v5737 = v5771;
+let v5772 = module_fn_81(v5739, v5769);
+rt_put(v5739, "imports", v5772);
 }
 else {
-let v5337 = rt_readText(v5209);
-v5300 = v5337;
+let v5774 = rt_readText(v5646);
+v5737 = v5774;
 }
 }
 }
-let v5338 = g_compile(v5209, v5204, v5211, v5300, rt_eq(v5115, "debug"), v5302);
-let v5339 = v5338;
-if (rt_eq(v5204, "--elf-x64-linux")) {
-module_fn_11(v5209, v5300, v5210);
+let v5775 = g_compile(v5646, v5641, v5648, v5737, rt_eq(v5552, "debug"), v5739);
+let v5776 = v5775;
+if (rt_eq(v5641, "--elf-x64-linux")) {
+module_fn_11(v5646, v5737, v5647);
 return;
 }
-if (rt_eq(v5115, "check")) {
+if (rt_eq(v5552, "check")) {
 return;
 }
-let v5342 = rt_eq(v5204, "--linux-x64");
-if (!v5342) {
-v5342 = rt_eq(v5204, "--windows-x64"); }
-if (v5342) {
-if (rt_eq(v5115, "run")) {
-rt_runImage(v5339);
+let v5779 = rt_eq(v5641, "--linux-x64");
+if (!v5779) {
+v5779 = rt_eq(v5641, "--windows-x64"); }
+if (v5779) {
+if (rt_eq(v5552, "run")) {
+rt_runImage(v5776);
 }
 else {
-rt_saveHex(v5210, v5339);
+rt_saveHex(v5647, v5776);
 }
 return;
 }
-let v5346 = rt_eq(v5115, "run");
-if (!v5346) {
-v5346 = rt_eq(v5115, "debug"); }
-if (v5346) {
-rt_executeJS(v5339);
+let v5783 = rt_eq(v5552, "run");
+if (!v5783) {
+v5783 = rt_eq(v5552, "debug"); }
+if (v5783) {
+rt_executeJS(v5776);
 return;
 }
-if (rt_eq(v5204, "--native")) {
-rt_linkNative(v5210, v5339);
+if (rt_eq(v5641, "--native")) {
+rt_linkNative(v5647, v5776);
 }
 else {
-rt_saveText(v5210, v5339);
+rt_saveText(v5647, v5776);
 }
 }
-function module_fn_198(p_id, p_suffix) {
-let v5352 = rt_digits(p_id);
-let v5353 = rt_concat(v5352, ":");
-let v5354 = rt_concat(v5353, p_suffix);
-return v5354;
+function module_fn_207(p_id, p_suffix) {
+let v5789 = rt_digits(p_id);
+let v5790 = rt_concat(v5789, ":");
+let v5791 = rt_concat(v5790, p_suffix);
+return v5791;
 }
-function module_fn_199(p_doc, p_id) {
-let v5357 = module_fn_198(p_id, "kind");
-let v5358 = rt_lookup(p_doc, v5357);
-return v5358;
+function module_fn_208(p_doc, p_id) {
+let v5794 = module_fn_207(p_id, "kind");
+let v5795 = rt_lookup(p_doc, v5794);
+return v5795;
 }
-function module_fn_200(p_doc, p_id) {
-let v5361 = module_fn_198(p_id, "value");
-let v5362 = rt_lookup(p_doc, v5361);
-return v5362;
+function module_fn_209(p_doc, p_id) {
+let v5798 = module_fn_207(p_id, "value");
+let v5799 = rt_lookup(p_doc, v5798);
+return v5799;
 }
-function module_fn_201(p_doc, p_id) {
-let v5365 = module_fn_198(p_id, "size");
-let v5366 = rt_lookup(p_doc, v5365);
-let v5367 = v5366;
-if (rt_eq(v5367, "")) {
+function module_fn_210(p_doc, p_id) {
+let v5802 = module_fn_207(p_id, "size");
+let v5803 = rt_lookup(p_doc, v5802);
+let v5804 = v5803;
+if (rt_eq(v5804, "")) {
 return 0n;
 }
-let v5369 = rt_number(v5367);
-return v5369;
+let v5806 = rt_number(v5804);
+return v5806;
 }
-function module_fn_202(p_doc, p_id, p_index) {
-let v5372 = (p_index<0n);
-if (!v5372) {
-let v5373 = module_fn_201(p_doc, p_id);
-v5372 = (p_index>=v5373); }
-if (v5372) {
-let v5375 = rt_neg(1n);
-return v5375;
+function module_fn_211(p_doc, p_id, p_index) {
+let v5809 = (p_index<0n);
+if (!v5809) {
+let v5810 = module_fn_210(p_doc, p_id);
+v5809 = (p_index>=v5810); }
+if (v5809) {
+let v5812 = rt_neg(1n);
+return v5812;
 }
-let v5376 = rt_digits(p_index);
-let v5377 = module_fn_198(p_id, v5376);
-let v5378 = rt_lookup(p_doc, v5377);
-let v5379 = rt_number(v5378);
-return v5379;
+let v5813 = rt_digits(p_index);
+let v5814 = module_fn_207(p_id, v5813);
+let v5815 = rt_lookup(p_doc, v5814);
+let v5816 = rt_number(v5815);
+return v5816;
 }
-function module_fn_203(p_doc, p_id, p_index) {
-let v5382 = module_fn_202(p_doc, p_id, p_index);
-let v5383 = module_fn_198(v5382, "key");
-let v5384 = rt_lookup(p_doc, v5383);
-return v5384;
+function module_fn_212(p_doc, p_id, p_index) {
+let v5819 = module_fn_211(p_doc, p_id, p_index);
+let v5820 = module_fn_207(v5819, "key");
+let v5821 = rt_lookup(p_doc, v5820);
+return v5821;
 }
-function module_fn_204(p_doc, p_id, p_key) {
-let v5387 = rt_concat(":", p_key);
-let v5388 = module_fn_198(p_id, v5387);
-let v5389 = rt_lookup(p_doc, v5388);
-let v5390 = v5389;
-if (rt_eq(v5390, "")) {
-let v5392 = rt_neg(1n);
-return v5392;
+function module_fn_213(p_doc, p_id, p_key) {
+let v5824 = rt_concat(":", p_key);
+let v5825 = module_fn_207(p_id, v5824);
+let v5826 = rt_lookup(p_doc, v5825);
+let v5827 = v5826;
+if (rt_eq(v5827, "")) {
+let v5829 = rt_neg(1n);
+return v5829;
 }
-let v5393 = rt_number(v5390);
-return v5393;
+let v5830 = rt_number(v5827);
+return v5830;
 }
-function module_fn_205(p_s, p_i, p_message) {
-let v5396 = 1n;
-let v5397 = 1n;
-let v5398 = 0n;
+function module_fn_214(p_s, p_i, p_message) {
+let v5833 = 1n;
+let v5834 = 1n;
+let v5835 = 0n;
 while (true) {
-if (!((v5398<p_i))) break;
-let v5400 = rt_byteAt(p_s, v5398);
-let v5401 = v5400;
-let v5402 = (v5401==13n);
-if (!v5402) {
-v5402 = (v5401==10n); }
-if (v5402) {
-let v5404 = (v5401!=10n);
-if (!v5404) {
-let v5405 = rt_sub(v5398, 1n);
-let v5406 = rt_byteAt(p_s, v5405);
-v5404 = (v5406!=13n); }
-if (v5404) {
-let v5408 = rt_add(v5396, 1n);
-v5396 = v5408;
+if (!((v5835<p_i))) break;
+let v5837 = rt_byteAt(p_s, v5835);
+let v5838 = v5837;
+let v5839 = (v5838==13n);
+if (!v5839) {
+v5839 = (v5838==10n); }
+if (v5839) {
+let v5841 = (v5838!=10n);
+if (!v5841) {
+let v5842 = rt_sub(v5835, 1n);
+let v5843 = rt_byteAt(p_s, v5842);
+v5841 = (v5843!=13n); }
+if (v5841) {
+let v5845 = rt_add(v5833, 1n);
+v5833 = v5845;
 }
-v5397 = 1n;
+v5834 = 1n;
 }
 else {
-let v5410 = rt_add(v5397, 1n);
-v5397 = v5410;
+let v5847 = rt_add(v5834, 1n);
+v5834 = v5847;
 }
-let v5411 = rt_add(v5398, 1n);
-v5398 = v5411;
+let v5848 = rt_add(v5835, 1n);
+v5835 = v5848;
 }
-let v5412 = rt_digits(v5396);
-let v5413 = rt_concat("JSON ", v5412);
-let v5414 = rt_digits(v5397);
-let v5415 = rt_concat(":", v5414);
-let v5416 = rt_concat(": ", p_message);
-let v5417 = rt_concat(v5415, v5416);
-let v5418 = rt_concat(v5413, v5417);
-return v5418;
+let v5849 = rt_digits(v5833);
+let v5850 = rt_concat("JSON ", v5849);
+let v5851 = rt_digits(v5834);
+let v5852 = rt_concat(":", v5851);
+let v5853 = rt_concat(": ", p_message);
+let v5854 = rt_concat(v5852, v5853);
+let v5855 = rt_concat(v5850, v5854);
+return v5855;
 }
-function module_fn_206(p_s, p_pos) {
-let v5421 = p_pos;
+function module_fn_215(p_s, p_pos) {
+let v5858 = p_pos;
 while (true) {
 if (!(true)) break;
-let v5423 = rt_byteAt(p_s, v5421);
-let v5424 = v5423;
-let v5425 = (v5424!=32n);
-if (v5425) {
-v5425 = (v5424!=9n); }
-let v5426 = v5425;
-if (v5426) {
-v5426 = (v5424!=10n); }
-let v5427 = v5426;
-if (v5427) {
-v5427 = (v5424!=13n); }
-if (v5427) {
-return v5421;
+let v5860 = rt_byteAt(p_s, v5858);
+let v5861 = v5860;
+let v5862 = (v5861!=32n);
+if (v5862) {
+v5862 = (v5861!=9n); }
+let v5863 = v5862;
+if (v5863) {
+v5863 = (v5861!=10n); }
+let v5864 = v5863;
+if (v5864) {
+v5864 = (v5861!=13n); }
+if (v5864) {
+return v5858;
 }
-let v5429 = rt_add(v5421, 1n);
-v5421 = v5429;
+let v5866 = rt_add(v5858, 1n);
+v5858 = v5866;
 }
-return v5421;
+return v5858;
 }
-function module_fn_207(p_s, p_start) {
-let v5432 = 0n;
-let v5433 = p_start;
+function module_fn_216(p_s, p_start) {
+let v5869 = 0n;
+let v5870 = p_start;
 while (true) {
-let v5434 = rt_add(p_start, 4n);
-if (!((v5433<v5434))) break;
-let v5436 = rt_byteAt(p_s, v5433);
-let v5437 = v5436;
-let v5438 = rt_mul(v5432, 16n);
-v5432 = v5438;
-let v5439 = (v5437>=48n);
-if (v5439) {
-v5439 = (v5437<=57n); }
-if (v5439) {
-let v5441 = rt_sub(v5437, 48n);
-let v5442 = rt_add(v5432, v5441);
-v5432 = v5442;
+let v5871 = rt_add(p_start, 4n);
+if (!((v5870<v5871))) break;
+let v5873 = rt_byteAt(p_s, v5870);
+let v5874 = v5873;
+let v5875 = rt_mul(v5869, 16n);
+v5869 = v5875;
+let v5876 = (v5874>=48n);
+if (v5876) {
+v5876 = (v5874<=57n); }
+if (v5876) {
+let v5878 = rt_sub(v5874, 48n);
+let v5879 = rt_add(v5869, v5878);
+v5869 = v5879;
 }
 else {
-let v5443 = (v5437>=65n);
-if (v5443) {
-v5443 = (v5437<=70n); }
-if (v5443) {
-let v5445 = rt_sub(v5437, 55n);
-let v5446 = rt_add(v5432, v5445);
-v5432 = v5446;
+let v5880 = (v5874>=65n);
+if (v5880) {
+v5880 = (v5874<=70n); }
+if (v5880) {
+let v5882 = rt_sub(v5874, 55n);
+let v5883 = rt_add(v5869, v5882);
+v5869 = v5883;
 }
 else {
-let v5447 = (v5437>=97n);
-if (v5447) {
-v5447 = (v5437<=102n); }
-if (v5447) {
-let v5449 = rt_sub(v5437, 87n);
-let v5450 = rt_add(v5432, v5449);
-v5432 = v5450;
+let v5884 = (v5874>=97n);
+if (v5884) {
+v5884 = (v5874<=102n); }
+if (v5884) {
+let v5886 = rt_sub(v5874, 87n);
+let v5887 = rt_add(v5869, v5886);
+v5869 = v5887;
 }
 else {
-let v5452 = module_fn_205(p_s, v5433, "expected four hex digits");
-let v5453 = ({ok:false,err:v5452});
-return v5453;
+let v5889 = module_fn_214(p_s, v5870, "expected four hex digits");
+let v5890 = ({ok:false,err:v5889});
+return v5890;
 }
 }
 }
-let v5454 = rt_add(v5433, 1n);
-v5433 = v5454;
+let v5891 = rt_add(v5870, 1n);
+v5870 = v5891;
 }
-let v5455 = ({ok:true,val:v5432});
-return v5455;
+let v5892 = ({ok:true,val:v5869});
+return v5892;
 }
-function module_fn_208(p_s, p_start, p_out) {
-let v5458 = rt_byteAt(p_s, p_start);
-if ((v5458!=34n)) {
-let v5460 = module_fn_205(p_s, p_start, "expected quoted key");
-let v5461 = ({ok:false,err:v5460});
-return v5461;
+function module_fn_217(p_s, p_start, p_out) {
+let v5895 = rt_byteAt(p_s, p_start);
+if ((v5895!=34n)) {
+let v5897 = module_fn_214(p_s, p_start, "expected quoted key");
+let v5898 = ({ok:false,err:v5897});
+return v5898;
 }
-let v5462 = rt_add(p_start, 1n);
-let v5463 = v5462;
-let v5464 = v5463;
+let v5899 = rt_add(p_start, 1n);
+let v5900 = v5899;
+let v5901 = v5900;
 while (true) {
-let v5465 = rt_bytes(p_s);
-if (!((v5463<v5465))) break;
-let v5467 = rt_byteAt(p_s, v5463);
-let v5468 = v5467;
-if ((v5468==34n)) {
-let v5470 = rt_cut(p_s, v5464, v5463);
-rt_pushText(p_out, v5470);
-let v5471 = rt_add(v5463, 1n);
-let v5472 = ({ok:true,val:v5471});
-return v5472;
+let v5902 = rt_bytes(p_s);
+if (!((v5900<v5902))) break;
+let v5904 = rt_byteAt(p_s, v5900);
+let v5905 = v5904;
+if ((v5905==34n)) {
+let v5907 = rt_cut(p_s, v5901, v5900);
+rt_pushText(p_out, v5907);
+let v5908 = rt_add(v5900, 1n);
+let v5909 = ({ok:true,val:v5908});
+return v5909;
 }
-if ((v5468<32n)) {
-let v5474 = module_fn_205(p_s, v5463, "control character in string");
-let v5475 = ({ok:false,err:v5474});
-return v5475;
+if ((v5905<32n)) {
+let v5911 = module_fn_214(p_s, v5900, "control character in string");
+let v5912 = ({ok:false,err:v5911});
+return v5912;
 }
-if ((v5468==92n)) {
-let v5477 = rt_cut(p_s, v5464, v5463);
-rt_pushText(p_out, v5477);
-let v5478 = rt_add(v5463, 1n);
-v5463 = v5478;
-let v5479 = rt_byteAt(p_s, v5463);
-let v5480 = v5479;
-let v5481 = (v5480==34n);
-if (!v5481) {
-v5481 = (v5480==92n); }
-let v5482 = v5481;
-if (!v5482) {
-v5482 = (v5480==47n); }
-if (v5482) {
-let v5484 = rt_scalarText(v5480);
-rt_pushText(p_out, v5484);
-}
-else {
-if ((v5480==98n)) {
-let v5486 = rt_scalarText(8n);
-rt_pushText(p_out, v5486);
+if ((v5905==92n)) {
+let v5914 = rt_cut(p_s, v5901, v5900);
+rt_pushText(p_out, v5914);
+let v5915 = rt_add(v5900, 1n);
+v5900 = v5915;
+let v5916 = rt_byteAt(p_s, v5900);
+let v5917 = v5916;
+let v5918 = (v5917==34n);
+if (!v5918) {
+v5918 = (v5917==92n); }
+let v5919 = v5918;
+if (!v5919) {
+v5919 = (v5917==47n); }
+if (v5919) {
+let v5921 = rt_scalarText(v5917);
+rt_pushText(p_out, v5921);
 }
 else {
-if ((v5480==102n)) {
-let v5488 = rt_scalarText(12n);
-rt_pushText(p_out, v5488);
+if ((v5917==98n)) {
+let v5923 = rt_scalarText(8n);
+rt_pushText(p_out, v5923);
 }
 else {
-if ((v5480==110n)) {
+if ((v5917==102n)) {
+let v5925 = rt_scalarText(12n);
+rt_pushText(p_out, v5925);
+}
+else {
+if ((v5917==110n)) {
 rt_pushText(p_out, "\n");
 }
 else {
-if ((v5480==114n)) {
+if ((v5917==114n)) {
 rt_pushText(p_out, "\r");
 }
 else {
-if ((v5480==116n)) {
+if ((v5917==116n)) {
 rt_pushText(p_out, "\t");
 }
 else {
-if ((v5480==117n)) {
-let v5493 = rt_add(v5463, 1n);
-let v5494 = module_fn_207(p_s, v5493);
-if (!v5494.ok) {
-return ({ok:false,err:v5494.err});
+if ((v5917==117n)) {
+let v5930 = rt_add(v5900, 1n);
+let v5931 = module_fn_216(p_s, v5930);
+if (!v5931.ok) {
+return ({ok:false,err:v5931.err});
 }
-let v5495 = v5494.val;
-let v5496 = rt_add(v5463, 4n);
-v5463 = v5496;
-let v5497 = v5495;
-let v5498 = (v5495>=55296n);
-if (v5498) {
-v5498 = (v5495<=56319n); }
-if (v5498) {
-let v5500 = rt_add(v5463, 1n);
-let v5501 = rt_byteAt(p_s, v5500);
-let v5502 = (v5501!=92n);
-if (!v5502) {
-let v5503 = rt_add(v5463, 2n);
-let v5504 = rt_byteAt(p_s, v5503);
-v5502 = (v5504!=117n); }
-if (v5502) {
-let v5506 = rt_add(v5463, 1n);
-let v5507 = module_fn_205(p_s, v5506, "expected low surrogate");
-let v5508 = ({ok:false,err:v5507});
-return v5508;
+let v5932 = v5931.val;
+let v5933 = rt_add(v5900, 4n);
+v5900 = v5933;
+let v5934 = v5932;
+let v5935 = (v5932>=55296n);
+if (v5935) {
+v5935 = (v5932<=56319n); }
+if (v5935) {
+let v5937 = rt_add(v5900, 1n);
+let v5938 = rt_byteAt(p_s, v5937);
+let v5939 = (v5938!=92n);
+if (!v5939) {
+let v5940 = rt_add(v5900, 2n);
+let v5941 = rt_byteAt(p_s, v5940);
+v5939 = (v5941!=117n); }
+if (v5939) {
+let v5943 = rt_add(v5900, 1n);
+let v5944 = module_fn_214(p_s, v5943, "expected low surrogate");
+let v5945 = ({ok:false,err:v5944});
+return v5945;
 }
-let v5509 = rt_add(v5463, 3n);
-let v5510 = module_fn_207(p_s, v5509);
-if (!v5510.ok) {
-return ({ok:false,err:v5510.err});
+let v5946 = rt_add(v5900, 3n);
+let v5947 = module_fn_216(p_s, v5946);
+if (!v5947.ok) {
+return ({ok:false,err:v5947.err});
 }
-let v5511 = v5510.val;
-let v5512 = (v5511<56320n);
-if (!v5512) {
-v5512 = (v5511>57343n); }
-if (v5512) {
-let v5514 = rt_add(v5463, 3n);
-let v5515 = module_fn_205(p_s, v5514, "invalid low surrogate");
-let v5516 = ({ok:false,err:v5515});
-return v5516;
+let v5948 = v5947.val;
+let v5949 = (v5948<56320n);
+if (!v5949) {
+v5949 = (v5948>57343n); }
+if (v5949) {
+let v5951 = rt_add(v5900, 3n);
+let v5952 = module_fn_214(p_s, v5951, "invalid low surrogate");
+let v5953 = ({ok:false,err:v5952});
+return v5953;
 }
-let v5517 = rt_sub(v5495, 55296n);
-let v5518 = rt_mul(v5517, 1024n);
-let v5519 = rt_add(65536n, v5518);
-let v5520 = rt_add(v5519, v5511);
-let v5521 = rt_sub(v5520, 56320n);
-v5497 = v5521;
-let v5522 = rt_add(v5463, 6n);
-v5463 = v5522;
-}
-else {
-let v5523 = (v5495>=56320n);
-if (v5523) {
-v5523 = (v5495<=57343n); }
-if (v5523) {
-let v5525 = rt_sub(v5463, 3n);
-let v5526 = module_fn_205(p_s, v5525, "unpaired surrogate");
-let v5527 = ({ok:false,err:v5526});
-return v5527;
-}
-}
-if ((v5497==0n)) {
-let v5529 = rt_sub(v5463, 3n);
-let v5530 = module_fn_205(p_s, v5529, "NUL is not supported in GRAN text");
-let v5531 = ({ok:false,err:v5530});
-return v5531;
-}
-let v5532 = rt_scalarText(v5497);
-rt_pushText(p_out, v5532);
+let v5954 = rt_sub(v5932, 55296n);
+let v5955 = rt_mul(v5954, 1024n);
+let v5956 = rt_add(65536n, v5955);
+let v5957 = rt_add(v5956, v5948);
+let v5958 = rt_sub(v5957, 56320n);
+v5934 = v5958;
+let v5959 = rt_add(v5900, 6n);
+v5900 = v5959;
 }
 else {
-let v5534 = module_fn_205(p_s, v5463, "invalid escape");
-let v5535 = ({ok:false,err:v5534});
-return v5535;
+let v5960 = (v5932>=56320n);
+if (v5960) {
+v5960 = (v5932<=57343n); }
+if (v5960) {
+let v5962 = rt_sub(v5900, 3n);
+let v5963 = module_fn_214(p_s, v5962, "unpaired surrogate");
+let v5964 = ({ok:false,err:v5963});
+return v5964;
+}
+}
+if ((v5934==0n)) {
+let v5966 = rt_sub(v5900, 3n);
+let v5967 = module_fn_214(p_s, v5966, "NUL is not supported in GRAN text");
+let v5968 = ({ok:false,err:v5967});
+return v5968;
+}
+let v5969 = rt_scalarText(v5934);
+rt_pushText(p_out, v5969);
+}
+else {
+let v5971 = module_fn_214(p_s, v5900, "invalid escape");
+let v5972 = ({ok:false,err:v5971});
+return v5972;
 }
 }
 }
@@ -10033,484 +10820,484 @@ return v5535;
 }
 }
 }
-let v5536 = rt_add(v5463, 1n);
-v5464 = v5536;
+let v5973 = rt_add(v5900, 1n);
+v5901 = v5973;
 }
-let v5537 = rt_add(v5463, 1n);
-v5463 = v5537;
+let v5974 = rt_add(v5900, 1n);
+v5900 = v5974;
 }
-let v5538 = module_fn_205(p_s, v5463, "unterminated string");
-let v5539 = ({ok:false,err:v5538});
-return v5539;
+let v5975 = module_fn_214(p_s, v5900, "unterminated string");
+let v5976 = ({ok:false,err:v5975});
+return v5976;
 }
-function module_fn_209(p_b) {
-let v5542 = (p_b>=48n);
-if (v5542) {
-v5542 = (p_b<=57n); }
-return v5542;
+function module_fn_218(p_b) {
+let v5979 = (p_b>=48n);
+if (v5979) {
+v5979 = (p_b<=57n); }
+return v5979;
 }
-function module_fn_210(p_s, p_start) {
-let v5545 = p_start;
-let v5546 = rt_byteAt(p_s, v5545);
-if ((v5546==45n)) {
-let v5548 = rt_add(v5545, 1n);
-v5545 = v5548;
+function module_fn_219(p_s, p_start) {
+let v5982 = p_start;
+let v5983 = rt_byteAt(p_s, v5982);
+if ((v5983==45n)) {
+let v5985 = rt_add(v5982, 1n);
+v5982 = v5985;
 }
-let v5549 = rt_byteAt(p_s, v5545);
-let v5550 = module_fn_209(v5549);
-if ((!v5550)) {
-let v5552 = module_fn_205(p_s, v5545, "expected digit");
-let v5553 = ({ok:false,err:v5552});
-return v5553;
+let v5986 = rt_byteAt(p_s, v5982);
+let v5987 = module_fn_218(v5986);
+if ((!v5987)) {
+let v5989 = module_fn_214(p_s, v5982, "expected digit");
+let v5990 = ({ok:false,err:v5989});
+return v5990;
 }
-let v5554 = rt_byteAt(p_s, v5545);
-if ((v5554==48n)) {
-let v5556 = rt_add(v5545, 1n);
-v5545 = v5556;
+let v5991 = rt_byteAt(p_s, v5982);
+if ((v5991==48n)) {
+let v5993 = rt_add(v5982, 1n);
+v5982 = v5993;
 }
 else {
 while (true) {
-let v5558 = rt_byteAt(p_s, v5545);
-let v5559 = module_fn_209(v5558);
-if (!(v5559)) break;
-let v5561 = rt_add(v5545, 1n);
-v5545 = v5561;
+let v5995 = rt_byteAt(p_s, v5982);
+let v5996 = module_fn_218(v5995);
+if (!(v5996)) break;
+let v5998 = rt_add(v5982, 1n);
+v5982 = v5998;
 }
 }
-let v5562 = rt_byteAt(p_s, v5545);
-if ((v5562==46n)) {
-let v5564 = rt_add(v5545, 1n);
-v5545 = v5564;
-let v5565 = rt_byteAt(p_s, v5545);
-let v5566 = module_fn_209(v5565);
-if ((!v5566)) {
-let v5568 = module_fn_205(p_s, v5545, "expected fractional digit");
-let v5569 = ({ok:false,err:v5568});
-return v5569;
-}
-while (true) {
-let v5570 = rt_byteAt(p_s, v5545);
-let v5571 = module_fn_209(v5570);
-if (!(v5571)) break;
-let v5573 = rt_add(v5545, 1n);
-v5545 = v5573;
-}
-}
-let v5574 = rt_byteAt(p_s, v5545);
-let v5575 = (v5574==69n);
-if (!v5575) {
-let v5576 = rt_byteAt(p_s, v5545);
-v5575 = (v5576==101n); }
-if (v5575) {
-let v5578 = rt_add(v5545, 1n);
-v5545 = v5578;
-let v5579 = rt_byteAt(p_s, v5545);
-let v5580 = (v5579==43n);
-if (!v5580) {
-let v5581 = rt_byteAt(p_s, v5545);
-v5580 = (v5581==45n); }
-if (v5580) {
-let v5583 = rt_add(v5545, 1n);
-v5545 = v5583;
-}
-let v5584 = rt_byteAt(p_s, v5545);
-let v5585 = module_fn_209(v5584);
-if ((!v5585)) {
-let v5587 = module_fn_205(p_s, v5545, "expected exponent digit");
-let v5588 = ({ok:false,err:v5587});
-return v5588;
+let v5999 = rt_byteAt(p_s, v5982);
+if ((v5999==46n)) {
+let v6001 = rt_add(v5982, 1n);
+v5982 = v6001;
+let v6002 = rt_byteAt(p_s, v5982);
+let v6003 = module_fn_218(v6002);
+if ((!v6003)) {
+let v6005 = module_fn_214(p_s, v5982, "expected fractional digit");
+let v6006 = ({ok:false,err:v6005});
+return v6006;
 }
 while (true) {
-let v5589 = rt_byteAt(p_s, v5545);
-let v5590 = module_fn_209(v5589);
-if (!(v5590)) break;
-let v5592 = rt_add(v5545, 1n);
-v5545 = v5592;
+let v6007 = rt_byteAt(p_s, v5982);
+let v6008 = module_fn_218(v6007);
+if (!(v6008)) break;
+let v6010 = rt_add(v5982, 1n);
+v5982 = v6010;
 }
 }
-let v5593 = ({ok:true,val:v5545});
-return v5593;
+let v6011 = rt_byteAt(p_s, v5982);
+let v6012 = (v6011==69n);
+if (!v6012) {
+let v6013 = rt_byteAt(p_s, v5982);
+v6012 = (v6013==101n); }
+if (v6012) {
+let v6015 = rt_add(v5982, 1n);
+v5982 = v6015;
+let v6016 = rt_byteAt(p_s, v5982);
+let v6017 = (v6016==43n);
+if (!v6017) {
+let v6018 = rt_byteAt(p_s, v5982);
+v6017 = (v6018==45n); }
+if (v6017) {
+let v6020 = rt_add(v5982, 1n);
+v5982 = v6020;
 }
-function module_fn_211(p_doc, p_s, p_start, p_depth) {
-let v5596 = rt_lookup(p_doc, "next");
-let v5597 = rt_number(v5596);
-let v5598 = v5597;
-let v5599 = rt_add(v5598, 1n);
-let v5600 = rt_digits(v5599);
-rt_put(p_doc, "next", v5600);
-let v5601 = rt_byteAt(p_s, p_start);
-let v5602 = v5601;
-let v5603 = p_start;
-let v5604 = (v5602==123n);
-if (!v5604) {
-v5604 = (v5602==91n); }
-if (v5604) {
+let v6021 = rt_byteAt(p_s, v5982);
+let v6022 = module_fn_218(v6021);
+if ((!v6022)) {
+let v6024 = module_fn_214(p_s, v5982, "expected exponent digit");
+let v6025 = ({ok:false,err:v6024});
+return v6025;
+}
+while (true) {
+let v6026 = rt_byteAt(p_s, v5982);
+let v6027 = module_fn_218(v6026);
+if (!(v6027)) break;
+let v6029 = rt_add(v5982, 1n);
+v5982 = v6029;
+}
+}
+let v6030 = ({ok:true,val:v5982});
+return v6030;
+}
+function module_fn_220(p_doc, p_s, p_start, p_depth) {
+let v6033 = rt_lookup(p_doc, "next");
+let v6034 = rt_number(v6033);
+let v6035 = v6034;
+let v6036 = rt_add(v6035, 1n);
+let v6037 = rt_digits(v6036);
+rt_put(p_doc, "next", v6037);
+let v6038 = rt_byteAt(p_s, p_start);
+let v6039 = v6038;
+let v6040 = p_start;
+let v6041 = (v6039==123n);
+if (!v6041) {
+v6041 = (v6039==91n); }
+if (v6041) {
 if ((p_depth>=64n)) {
-let v5607 = module_fn_205(p_s, v5603, "nesting exceeds 64 containers");
-let v5608 = ({ok:false,err:v5607});
-return v5608;
+let v6044 = module_fn_214(p_s, v6040, "nesting exceeds 64 containers");
+let v6045 = ({ok:false,err:v6044});
+return v6045;
 }
-let v5609 = (v5602==123n);
-if (v5609) {
-let v5611 = module_fn_198(v5598, "kind");
-rt_put(p_doc, v5611, "object");
+let v6046 = (v6039==123n);
+if (v6046) {
+let v6048 = module_fn_207(v6035, "kind");
+rt_put(p_doc, v6048, "object");
 }
 else {
-let v5613 = module_fn_198(v5598, "kind");
-rt_put(p_doc, v5613, "array");
+let v6050 = module_fn_207(v6035, "kind");
+rt_put(p_doc, v6050, "array");
 }
-let v5614 = rt_add(v5603, 1n);
-let v5615 = module_fn_206(p_s, v5614);
-v5603 = v5615;
-let v5616 = 0n;
+let v6051 = rt_add(v6040, 1n);
+let v6052 = module_fn_215(p_s, v6051);
+v6040 = v6052;
+let v6053 = 0n;
 while (true) {
-let v5617 = rt_byteAt(p_s, v5603);
-let v5618 = rt_add(v5602, 2n);
-if (!((v5617!=v5618))) break;
-if ((v5616>0n)) {
-let v5621 = rt_byteAt(p_s, v5603);
-if ((v5621!=44n)) {
-let v5623 = module_fn_205(p_s, v5603, "expected comma or closing delimiter");
-let v5624 = ({ok:false,err:v5623});
-return v5624;
+let v6054 = rt_byteAt(p_s, v6040);
+let v6055 = rt_add(v6039, 2n);
+if (!((v6054!=v6055))) break;
+if ((v6053>0n)) {
+let v6058 = rt_byteAt(p_s, v6040);
+if ((v6058!=44n)) {
+let v6060 = module_fn_214(p_s, v6040, "expected comma or closing delimiter");
+let v6061 = ({ok:false,err:v6060});
+return v6061;
 }
-let v5625 = rt_add(v5603, 1n);
-let v5626 = module_fn_206(p_s, v5625);
-v5603 = v5626;
+let v6062 = rt_add(v6040, 1n);
+let v6063 = module_fn_215(p_s, v6062);
+v6040 = v6063;
 }
-let v5627 = rt_lookup(p_doc, "next");
-let v5628 = rt_number(v5627);
-let v5629 = v5628;
-if (v5609) {
-let v5631 = rt_dictionary();
-let v5632 = v5631;
-let v5633 = module_fn_208(p_s, v5603, v5632);
-if (!v5633.ok) {
-return ({ok:false,err:v5633.err});
+let v6064 = rt_lookup(p_doc, "next");
+let v6065 = rt_number(v6064);
+let v6066 = v6065;
+if (v6046) {
+let v6068 = rt_dictionary();
+let v6069 = v6068;
+let v6070 = module_fn_217(p_s, v6040, v6069);
+if (!v6070.ok) {
+return ({ok:false,err:v6070.err});
 }
-let v5634 = v5633.val;
-let v5635 = rt_finish(v5632);
-let v5636 = v5635;
-let v5637 = module_fn_204(p_doc, v5598, v5636);
-if ((v5637>=0n)) {
-let v5639 = module_fn_205(p_s, v5603, "duplicate object key");
-let v5640 = ({ok:false,err:v5639});
-return v5640;
+let v6071 = v6070.val;
+let v6072 = rt_finish(v6069);
+let v6073 = v6072;
+let v6074 = module_fn_213(p_doc, v6035, v6073);
+if ((v6074>=0n)) {
+let v6076 = module_fn_214(p_s, v6040, "duplicate object key");
+let v6077 = ({ok:false,err:v6076});
+return v6077;
 }
-let v5641 = rt_concat(":", v5636);
-let v5642 = module_fn_198(v5598, v5641);
-let v5643 = rt_digits(v5629);
-rt_put(p_doc, v5642, v5643);
-let v5644 = module_fn_198(v5629, "key");
-rt_put(p_doc, v5644, v5636);
-let v5645 = module_fn_206(p_s, v5634);
-v5603 = v5645;
-let v5646 = rt_byteAt(p_s, v5603);
-if ((v5646!=58n)) {
-let v5648 = module_fn_205(p_s, v5603, "expected colon after key");
-let v5649 = ({ok:false,err:v5648});
-return v5649;
+let v6078 = rt_concat(":", v6073);
+let v6079 = module_fn_207(v6035, v6078);
+let v6080 = rt_digits(v6066);
+rt_put(p_doc, v6079, v6080);
+let v6081 = module_fn_207(v6066, "key");
+rt_put(p_doc, v6081, v6073);
+let v6082 = module_fn_215(p_s, v6071);
+v6040 = v6082;
+let v6083 = rt_byteAt(p_s, v6040);
+if ((v6083!=58n)) {
+let v6085 = module_fn_214(p_s, v6040, "expected colon after key");
+let v6086 = ({ok:false,err:v6085});
+return v6086;
 }
-let v5650 = rt_add(v5603, 1n);
-let v5651 = module_fn_206(p_s, v5650);
-v5603 = v5651;
+let v6087 = rt_add(v6040, 1n);
+let v6088 = module_fn_215(p_s, v6087);
+v6040 = v6088;
 }
-let v5652 = rt_digits(v5616);
-let v5653 = module_fn_198(v5598, v5652);
-let v5654 = rt_digits(v5629);
-rt_put(p_doc, v5653, v5654);
-let v5655 = rt_add(p_depth, 1n);
-let v5656 = module_fn_211(p_doc, p_s, v5603, v5655);
-if (!v5656.ok) {
-return ({ok:false,err:v5656.err});
+let v6089 = rt_digits(v6053);
+let v6090 = module_fn_207(v6035, v6089);
+let v6091 = rt_digits(v6066);
+rt_put(p_doc, v6090, v6091);
+let v6092 = rt_add(p_depth, 1n);
+let v6093 = module_fn_220(p_doc, p_s, v6040, v6092);
+if (!v6093.ok) {
+return ({ok:false,err:v6093.err});
 }
-let v5657 = v5656.val;
-let v5658 = module_fn_206(p_s, v5657);
-v5603 = v5658;
-let v5659 = rt_add(v5616, 1n);
-v5616 = v5659;
+let v6094 = v6093.val;
+let v6095 = module_fn_215(p_s, v6094);
+v6040 = v6095;
+let v6096 = rt_add(v6053, 1n);
+v6053 = v6096;
 }
-let v5660 = module_fn_198(v5598, "size");
-let v5661 = rt_digits(v5616);
-rt_put(p_doc, v5660, v5661);
-let v5662 = rt_add(v5603, 1n);
-let v5663 = ({ok:true,val:v5662});
-return v5663;
+let v6097 = module_fn_207(v6035, "size");
+let v6098 = rt_digits(v6053);
+rt_put(p_doc, v6097, v6098);
+let v6099 = rt_add(v6040, 1n);
+let v6100 = ({ok:true,val:v6099});
+return v6100;
 }
-if ((v5602==34n)) {
-let v5665 = rt_dictionary();
-let v5666 = v5665;
-let v5667 = module_fn_208(p_s, v5603, v5666);
-if (!v5667.ok) {
-return ({ok:false,err:v5667.err});
+if ((v6039==34n)) {
+let v6102 = rt_dictionary();
+let v6103 = v6102;
+let v6104 = module_fn_217(p_s, v6040, v6103);
+if (!v6104.ok) {
+return ({ok:false,err:v6104.err});
 }
-let v5668 = v5667.val;
-let v5669 = module_fn_198(v5598, "kind");
-rt_put(p_doc, v5669, "string");
-let v5670 = module_fn_198(v5598, "value");
-let v5671 = rt_finish(v5666);
-rt_put(p_doc, v5670, v5671);
-let v5672 = ({ok:true,val:v5668});
-return v5672;
+let v6105 = v6104.val;
+let v6106 = module_fn_207(v6035, "kind");
+rt_put(p_doc, v6106, "string");
+let v6107 = module_fn_207(v6035, "value");
+let v6108 = rt_finish(v6103);
+rt_put(p_doc, v6107, v6108);
+let v6109 = ({ok:true,val:v6105});
+return v6109;
 }
-let v5673 = (v5602==45n);
-if (!v5673) {
-let v5674 = module_fn_209(v5602);
-v5673 = v5674; }
-if (v5673) {
-let v5676 = module_fn_210(p_s, v5603);
-if (!v5676.ok) {
-return ({ok:false,err:v5676.err});
+let v6110 = (v6039==45n);
+if (!v6110) {
+let v6111 = module_fn_218(v6039);
+v6110 = v6111; }
+if (v6110) {
+let v6113 = module_fn_219(p_s, v6040);
+if (!v6113.ok) {
+return ({ok:false,err:v6113.err});
 }
-let v5677 = v5676.val;
-let v5678 = module_fn_198(v5598, "kind");
-rt_put(p_doc, v5678, "number");
-let v5679 = module_fn_198(v5598, "value");
-let v5680 = rt_cut(p_s, v5603, v5677);
-rt_put(p_doc, v5679, v5680);
-let v5681 = ({ok:true,val:v5677});
-return v5681;
+let v6114 = v6113.val;
+let v6115 = module_fn_207(v6035, "kind");
+rt_put(p_doc, v6115, "number");
+let v6116 = module_fn_207(v6035, "value");
+let v6117 = rt_cut(p_s, v6040, v6114);
+rt_put(p_doc, v6116, v6117);
+let v6118 = ({ok:true,val:v6114});
+return v6118;
 }
-let v5682 = "null";
-if ((v5602==116n)) {
-v5682 = "true";
-}
-else {
-if ((v5602==102n)) {
-v5682 = "false";
+let v6119 = "null";
+if ((v6039==116n)) {
+v6119 = "true";
 }
 else {
-if ((v5602!=110n)) {
-let v5686 = module_fn_205(p_s, v5603, "expected JSON value");
-let v5687 = ({ok:false,err:v5686});
-return v5687;
+if ((v6039==102n)) {
+v6119 = "false";
+}
+else {
+if ((v6039!=110n)) {
+let v6123 = module_fn_214(p_s, v6040, "expected JSON value");
+let v6124 = ({ok:false,err:v6123});
+return v6124;
 }
 }
 }
 while (true) {
-let v5688 = rt_sub(v5603, p_start);
-let v5689 = rt_bytes(v5682);
-if (!((v5688<v5689))) break;
-let v5691 = rt_byteAt(p_s, v5603);
-let v5692 = rt_sub(v5603, p_start);
-let v5693 = rt_byteAt(v5682, v5692);
-if ((v5691!=v5693)) {
-let v5695 = module_fn_205(p_s, v5603, "invalid literal");
-let v5696 = ({ok:false,err:v5695});
-return v5696;
+let v6125 = rt_sub(v6040, p_start);
+let v6126 = rt_bytes(v6119);
+if (!((v6125<v6126))) break;
+let v6128 = rt_byteAt(p_s, v6040);
+let v6129 = rt_sub(v6040, p_start);
+let v6130 = rt_byteAt(v6119, v6129);
+if ((v6128!=v6130)) {
+let v6132 = module_fn_214(p_s, v6040, "invalid literal");
+let v6133 = ({ok:false,err:v6132});
+return v6133;
 }
-let v5697 = rt_add(v5603, 1n);
-v5603 = v5697;
+let v6134 = rt_add(v6040, 1n);
+v6040 = v6134;
 }
-if ((v5602==110n)) {
-let v5699 = module_fn_198(v5598, "kind");
-rt_put(p_doc, v5699, "null");
+if ((v6039==110n)) {
+let v6136 = module_fn_207(v6035, "kind");
+rt_put(p_doc, v6136, "null");
 }
 else {
-let v5701 = module_fn_198(v5598, "kind");
-rt_put(p_doc, v5701, "bool");
+let v6138 = module_fn_207(v6035, "kind");
+rt_put(p_doc, v6138, "bool");
 }
-let v5702 = module_fn_198(v5598, "value");
-rt_put(p_doc, v5702, v5682);
-let v5703 = ({ok:true,val:v5603});
-return v5703;
+let v6139 = module_fn_207(v6035, "value");
+rt_put(p_doc, v6139, v6119);
+let v6140 = ({ok:true,val:v6040});
+return v6140;
 }
-function module_fn_212(p_s) {
-let v5706 = rt_dictionary();
-let v5707 = v5706;
-rt_put(v5707, "next", "0");
-let v5708 = module_fn_206(p_s, 0n);
-let v5709 = module_fn_211(v5707, p_s, v5708, 0n);
-if (!v5709.ok) {
-return ({ok:false,err:v5709.err});
+function module_fn_221(p_s) {
+let v6143 = rt_dictionary();
+let v6144 = v6143;
+rt_put(v6144, "next", "0");
+let v6145 = module_fn_215(p_s, 0n);
+let v6146 = module_fn_220(v6144, p_s, v6145, 0n);
+if (!v6146.ok) {
+return ({ok:false,err:v6146.err});
 }
-let v5710 = v5709.val;
-let v5711 = module_fn_206(p_s, v5710);
-let v5712 = v5711;
-let v5713 = rt_bytes(p_s);
-if ((v5712!=v5713)) {
-let v5715 = module_fn_205(p_s, v5712, "unexpected trailing data");
-let v5716 = ({ok:false,err:v5715});
-return v5716;
+let v6147 = v6146.val;
+let v6148 = module_fn_215(p_s, v6147);
+let v6149 = v6148;
+let v6150 = rt_bytes(p_s);
+if ((v6149!=v6150)) {
+let v6152 = module_fn_214(p_s, v6149, "unexpected trailing data");
+let v6153 = ({ok:false,err:v6152});
+return v6153;
 }
-let v5717 = ({ok:true,val:v5707});
-return v5717;
+let v6154 = ({ok:true,val:v6144});
+return v6154;
 }
-function module_fn_213(p_s) {
-let v5720 = rt_dictionary();
-let v5721 = v5720;
-let v5722 = "0123456789abcdef";
-rt_pushText(v5721, "\"");
-let v5723 = 0n;
-let v5724 = 0n;
+function module_fn_222(p_s) {
+let v6157 = rt_dictionary();
+let v6158 = v6157;
+let v6159 = "0123456789abcdef";
+rt_pushText(v6158, "\"");
+let v6160 = 0n;
+let v6161 = 0n;
 while (true) {
-let v5725 = rt_bytes(p_s);
-if (!((v5723<v5725))) break;
-let v5727 = rt_byteAt(p_s, v5723);
-let v5728 = v5727;
-let v5729 = (v5728==34n);
-if (!v5729) {
-v5729 = (v5728==92n); }
-let v5730 = v5729;
-if (!v5730) {
-v5730 = (v5728<32n); }
-if (v5730) {
-let v5732 = rt_cut(p_s, v5724, v5723);
-rt_pushText(v5721, v5732);
-rt_pushText(v5721, "\\");
-if ((v5728==10n)) {
-rt_pushText(v5721, "n");
+let v6162 = rt_bytes(p_s);
+if (!((v6160<v6162))) break;
+let v6164 = rt_byteAt(p_s, v6160);
+let v6165 = v6164;
+let v6166 = (v6165==34n);
+if (!v6166) {
+v6166 = (v6165==92n); }
+let v6167 = v6166;
+if (!v6167) {
+v6167 = (v6165<32n); }
+if (v6167) {
+let v6169 = rt_cut(p_s, v6161, v6160);
+rt_pushText(v6158, v6169);
+rt_pushText(v6158, "\\");
+if ((v6165==10n)) {
+rt_pushText(v6158, "n");
 }
 else {
-if ((v5728==13n)) {
-rt_pushText(v5721, "r");
+if ((v6165==13n)) {
+rt_pushText(v6158, "r");
 }
 else {
-if ((v5728==9n)) {
-rt_pushText(v5721, "t");
+if ((v6165==9n)) {
+rt_pushText(v6158, "t");
 }
 else {
-if ((v5728<32n)) {
-rt_pushText(v5721, "u00");
-let v5737 = rt_div(v5728, 16n);
-let v5738 = rt_div(v5728, 16n);
-let v5739 = rt_add(v5738, 1n);
-let v5740 = rt_cut(v5722, v5737, v5739);
-rt_pushText(v5721, v5740);
-let v5741 = rt_rem(v5728, 16n);
-let v5742 = rt_rem(v5728, 16n);
-let v5743 = rt_add(v5742, 1n);
-let v5744 = rt_cut(v5722, v5741, v5743);
-rt_pushText(v5721, v5744);
+if ((v6165<32n)) {
+rt_pushText(v6158, "u00");
+let v6174 = rt_div(v6165, 16n);
+let v6175 = rt_div(v6165, 16n);
+let v6176 = rt_add(v6175, 1n);
+let v6177 = rt_cut(v6159, v6174, v6176);
+rt_pushText(v6158, v6177);
+let v6178 = rt_rem(v6165, 16n);
+let v6179 = rt_rem(v6165, 16n);
+let v6180 = rt_add(v6179, 1n);
+let v6181 = rt_cut(v6159, v6178, v6180);
+rt_pushText(v6158, v6181);
 }
 else {
-let v5746 = rt_scalarText(v5728);
-rt_pushText(v5721, v5746);
+let v6183 = rt_scalarText(v6165);
+rt_pushText(v6158, v6183);
 }
 }
 }
 }
-let v5747 = rt_add(v5723, 1n);
-v5724 = v5747;
+let v6184 = rt_add(v6160, 1n);
+v6161 = v6184;
 }
-let v5748 = rt_add(v5723, 1n);
-v5723 = v5748;
+let v6185 = rt_add(v6160, 1n);
+v6160 = v6185;
 }
-let v5749 = rt_cut(p_s, v5724, v5723);
-rt_pushText(v5721, v5749);
-rt_pushText(v5721, "\"");
-let v5750 = rt_finish(v5721);
-return v5750;
+let v6186 = rt_cut(p_s, v6161, v6160);
+rt_pushText(v6158, v6186);
+rt_pushText(v6158, "\"");
+let v6187 = rt_finish(v6158);
+return v6187;
 }
-function module_fn_214(p_doc, p_id, p_start, p_end) {
+function module_fn_223(p_doc, p_id, p_start, p_end) {
 if ((p_start==p_end)) {
-let v5754 = [];
-return v5754;
+let v6191 = [];
+return v6191;
 }
-let v5755 = rt_add(p_start, 1n);
-if ((v5755==p_end)) {
-let v5757 = [p_start];
-return v5757;
+let v6192 = rt_add(p_start, 1n);
+if ((v6192==p_end)) {
+let v6194 = [p_start];
+return v6194;
 }
-let v5758 = rt_sub(p_end, p_start);
-let v5759 = rt_div(v5758, 2n);
-let v5760 = rt_add(p_start, v5759);
-let v5761 = v5760;
-let v5762 = module_fn_214(p_doc, p_id, p_start, v5761);
-let v5763 = v5762;
-let v5764 = module_fn_214(p_doc, p_id, v5761, p_end);
-let v5765 = v5764;
-let v5766 = 0n;
-let v5767 = 0n;
-let v5768 = [];
-let v5769 = v5768;
+let v6195 = rt_sub(p_end, p_start);
+let v6196 = rt_div(v6195, 2n);
+let v6197 = rt_add(p_start, v6196);
+let v6198 = v6197;
+let v6199 = module_fn_223(p_doc, p_id, p_start, v6198);
+let v6200 = v6199;
+let v6201 = module_fn_223(p_doc, p_id, v6198, p_end);
+let v6202 = v6201;
+let v6203 = 0n;
+let v6204 = 0n;
+let v6205 = [];
+let v6206 = v6205;
 while (true) {
-let v5770 = rt_len(v5763);
-let v5771 = (v5766<v5770);
-if (!v5771) {
-let v5772 = rt_len(v5765);
-v5771 = (v5767<v5772); }
-if (!(v5771)) break;
-let v5774 = rt_len(v5765);
-let v5775 = (v5767==v5774);
-if (!v5775) {
-let v5776 = rt_len(v5763);
-let v5777 = (v5766<v5776);
-if (v5777) {
-let v5778 = rt_index(v5763, v5766);
-let v5779 = module_fn_203(p_doc, p_id, v5778);
-let v5780 = rt_index(v5765, v5767);
-let v5781 = module_fn_203(p_doc, p_id, v5780);
-let v5782 = rt_compareText(v5779, v5781);
-v5777 = (v5782<0n); }
-v5775 = v5777; }
-if (v5775) {
-let v5784 = rt_index(v5763, v5766);
-let v5785 = rt_append(v5769, v5784);
-v5769 = v5785;
-let v5786 = rt_add(v5766, 1n);
-v5766 = v5786;
+let v6207 = rt_len(v6200);
+let v6208 = (v6203<v6207);
+if (!v6208) {
+let v6209 = rt_len(v6202);
+v6208 = (v6204<v6209); }
+if (!(v6208)) break;
+let v6211 = rt_len(v6202);
+let v6212 = (v6204==v6211);
+if (!v6212) {
+let v6213 = rt_len(v6200);
+let v6214 = (v6203<v6213);
+if (v6214) {
+let v6215 = rt_index(v6200, v6203);
+let v6216 = module_fn_212(p_doc, p_id, v6215);
+let v6217 = rt_index(v6202, v6204);
+let v6218 = module_fn_212(p_doc, p_id, v6217);
+let v6219 = rt_compareText(v6216, v6218);
+v6214 = (v6219<0n); }
+v6212 = v6214; }
+if (v6212) {
+let v6221 = rt_index(v6200, v6203);
+let v6222 = rt_append(v6206, v6221);
+v6206 = v6222;
+let v6223 = rt_add(v6203, 1n);
+v6203 = v6223;
 }
 else {
-let v5788 = rt_index(v5765, v5767);
-let v5789 = rt_append(v5769, v5788);
-v5769 = v5789;
-let v5790 = rt_add(v5767, 1n);
-v5767 = v5790;
+let v6225 = rt_index(v6202, v6204);
+let v6226 = rt_append(v6206, v6225);
+v6206 = v6226;
+let v6227 = rt_add(v6204, 1n);
+v6204 = v6227;
 }
 }
-return v5769;
+return v6206;
 }
-function module_fn_215(p_doc, p_id, p_out, p_depth) {
-let v5793 = module_fn_199(p_doc, p_id);
-let v5794 = v5793;
-let v5795 = rt_eq(v5794, "array");
-if (!v5795) {
-v5795 = rt_eq(v5794, "object"); }
-if (v5795) {
+function module_fn_224(p_doc, p_id, p_out, p_depth) {
+let v6230 = module_fn_208(p_doc, p_id);
+let v6231 = v6230;
+let v6232 = rt_eq(v6231, "array");
+if (!v6232) {
+v6232 = rt_eq(v6231, "object"); }
+if (v6232) {
 if ((p_depth>=64n)) {
-let v5798 = ({ok:false,err:"JSON nesting exceeds 64 containers"});
-return v5798;
+let v6235 = ({ok:false,err:"JSON nesting exceeds 64 containers"});
+return v6235;
 }
-let v5799 = rt_eq(v5794, "object");
-let v5800 = [];
-let v5801 = v5800;
-if (v5799) {
-let v5803 = module_fn_201(p_doc, p_id);
-let v5804 = module_fn_214(p_doc, p_id, 0n, v5803);
-v5801 = v5804;
+let v6236 = rt_eq(v6231, "object");
+let v6237 = [];
+let v6238 = v6237;
+if (v6236) {
+let v6240 = module_fn_210(p_doc, p_id);
+let v6241 = module_fn_223(p_doc, p_id, 0n, v6240);
+v6238 = v6241;
 rt_pushText(p_out, "{");
 }
 else {
 rt_pushText(p_out, "[");
 }
-let v5806 = 0n;
+let v6243 = 0n;
 while (true) {
-let v5807 = module_fn_201(p_doc, p_id);
-if (!((v5806<v5807))) break;
-if ((v5806>0n)) {
+let v6244 = module_fn_210(p_doc, p_id);
+if (!((v6243<v6244))) break;
+if ((v6243>0n)) {
 rt_pushText(p_out, ",");
 }
-let v5810 = v5806;
-if (v5799) {
-let v5812 = rt_index(v5801, v5806);
-v5810 = v5812;
-let v5813 = module_fn_203(p_doc, p_id, v5810);
-let v5814 = module_fn_213(v5813);
-rt_pushText(p_out, v5814);
+let v6247 = v6243;
+if (v6236) {
+let v6249 = rt_index(v6238, v6243);
+v6247 = v6249;
+let v6250 = module_fn_212(p_doc, p_id, v6247);
+let v6251 = module_fn_222(v6250);
+rt_pushText(p_out, v6251);
 rt_pushText(p_out, ":");
 }
-let v5815 = module_fn_202(p_doc, p_id, v5810);
-let v5816 = rt_add(p_depth, 1n);
-let v5817 = module_fn_215(p_doc, v5815, p_out, v5816);
-if (!v5817.ok) {
-return ({ok:false,err:v5817.err});
+let v6252 = module_fn_211(p_doc, p_id, v6247);
+let v6253 = rt_add(p_depth, 1n);
+let v6254 = module_fn_224(p_doc, v6252, p_out, v6253);
+if (!v6254.ok) {
+return ({ok:false,err:v6254.err});
 }
-let v5818 = v5817.val;
-let v5819 = rt_add(v5806, 1n);
-v5806 = v5819;
+let v6255 = v6254.val;
+let v6256 = rt_add(v6243, 1n);
+v6243 = v6256;
 }
-if (v5799) {
+if (v6236) {
 rt_pushText(p_out, "}");
 }
 else {
@@ -10518,668 +11305,668 @@ rt_pushText(p_out, "]");
 }
 }
 else {
-if (rt_eq(v5794, "string")) {
-let v5823 = module_fn_200(p_doc, p_id);
-let v5824 = module_fn_213(v5823);
-rt_pushText(p_out, v5824);
+if (rt_eq(v6231, "string")) {
+let v6260 = module_fn_209(p_doc, p_id);
+let v6261 = module_fn_222(v6260);
+rt_pushText(p_out, v6261);
 }
 else {
-let v5825 = rt_eq(v5794, "number");
-if (!v5825) {
-v5825 = rt_eq(v5794, "bool"); }
-let v5826 = v5825;
-if (!v5826) {
-v5826 = rt_eq(v5794, "null"); }
-if (v5826) {
-let v5828 = module_fn_200(p_doc, p_id);
-rt_pushText(p_out, v5828);
+let v6262 = rt_eq(v6231, "number");
+if (!v6262) {
+v6262 = rt_eq(v6231, "bool"); }
+let v6263 = v6262;
+if (!v6263) {
+v6263 = rt_eq(v6231, "null"); }
+if (v6263) {
+let v6265 = module_fn_209(p_doc, p_id);
+rt_pushText(p_out, v6265);
 }
 else {
-let v5830 = ({ok:false,err:"invalid JSON node"});
-return v5830;
+let v6267 = ({ok:false,err:"invalid JSON node"});
+return v6267;
 }
 }
 }
-let v5831 = ({ok:true,val:true});
-return v5831;
+let v6268 = ({ok:true,val:true});
+return v6268;
 }
-function module_fn_216(p_doc) {
-let v5834 = rt_dictionary();
-let v5835 = v5834;
-let v5836 = module_fn_215(p_doc, 0n, v5835, 0n);
-if (!v5836.ok) {
-return ({ok:false,err:v5836.err});
+function module_fn_225(p_doc) {
+let v6271 = rt_dictionary();
+let v6272 = v6271;
+let v6273 = module_fn_224(p_doc, 0n, v6272, 0n);
+if (!v6273.ok) {
+return ({ok:false,err:v6273.err});
 }
-let v5837 = v5836.val;
-let v5838 = rt_finish(v5835);
-let v5839 = ({ok:true,val:v5838});
-return v5839;
+let v6274 = v6273.val;
+let v6275 = rt_finish(v6272);
+let v6276 = ({ok:true,val:v6275});
+return v6276;
 }
-function module_fn_217(p_doc, p_parent, p_key, p_tag, p_text) {
-let v5842 = module_fn_199(p_doc, p_parent);
-let v5843 = v5842;
-let v5844 = !rt_eq(v5843, "object");
-if (v5844) {
-v5844 = !rt_eq(v5843, "array"); }
-if (v5844) {
-let v5846 = ({ok:false,err:"expected container"});
-return v5846;
+function module_fn_226(p_doc, p_parent, p_key, p_tag, p_text) {
+let v6279 = module_fn_208(p_doc, p_parent);
+let v6280 = v6279;
+let v6281 = !rt_eq(v6280, "object");
+if (v6281) {
+v6281 = !rt_eq(v6280, "array"); }
+if (v6281) {
+let v6283 = ({ok:false,err:"expected container"});
+return v6283;
 }
-let v5847 = rt_eq(v5843, "object");
-if (v5847) {
-let v5848 = module_fn_204(p_doc, p_parent, p_key);
-v5847 = (v5848>=0n); }
-if (v5847) {
-let v5850 = ({ok:false,err:"duplicate object key"});
-return v5850;
+let v6284 = rt_eq(v6280, "object");
+if (v6284) {
+let v6285 = module_fn_213(p_doc, p_parent, p_key);
+v6284 = (v6285>=0n); }
+if (v6284) {
+let v6287 = ({ok:false,err:"duplicate object key"});
+return v6287;
 }
 if (rt_eq(p_tag, "number")) {
-let v5852 = module_fn_210(p_text, 0n);
-if (!v5852.ok) {
-return ({ok:false,err:v5852.err});
+let v6289 = module_fn_219(p_text, 0n);
+if (!v6289.ok) {
+return ({ok:false,err:v6289.err});
 }
-let v5853 = v5852.val;
-let v5854 = rt_bytes(p_text);
-if ((v5853!=v5854)) {
-let v5856 = ({ok:false,err:"invalid JSON number"});
-return v5856;
+let v6290 = v6289.val;
+let v6291 = rt_bytes(p_text);
+if ((v6290!=v6291)) {
+let v6293 = ({ok:false,err:"invalid JSON number"});
+return v6293;
 }
 }
 else {
 if (rt_eq(p_tag, "bool")) {
-let v5858 = !rt_eq(p_text, "true");
-if (v5858) {
-v5858 = !rt_eq(p_text, "false"); }
-if (v5858) {
-let v5860 = ({ok:false,err:"invalid JSON boolean"});
-return v5860;
+let v6295 = !rt_eq(p_text, "true");
+if (v6295) {
+v6295 = !rt_eq(p_text, "false"); }
+if (v6295) {
+let v6297 = ({ok:false,err:"invalid JSON boolean"});
+return v6297;
 }
 }
 else {
 if (rt_eq(p_tag, "null")) {
 if (!rt_eq(p_text, "null")) {
-let v5863 = ({ok:false,err:"expected null"});
-return v5863;
+let v6300 = ({ok:false,err:"expected null"});
+return v6300;
 }
 }
 else {
-let v5864 = !rt_eq(p_tag, "string");
-if (v5864) {
-v5864 = !rt_eq(p_tag, "array"); }
-let v5865 = v5864;
-if (v5865) {
-v5865 = !rt_eq(p_tag, "object"); }
-if (v5865) {
-let v5867 = ({ok:false,err:"invalid JSON type"});
-return v5867;
+let v6301 = !rt_eq(p_tag, "string");
+if (v6301) {
+v6301 = !rt_eq(p_tag, "array"); }
+let v6302 = v6301;
+if (v6302) {
+v6302 = !rt_eq(p_tag, "object"); }
+if (v6302) {
+let v6304 = ({ok:false,err:"invalid JSON type"});
+return v6304;
 }
 }
 }
 }
-let v5868 = rt_lookup(p_doc, "next");
-let v5869 = rt_number(v5868);
-let v5870 = v5869;
-let v5871 = rt_add(v5870, 1n);
-let v5872 = rt_digits(v5871);
-rt_put(p_doc, "next", v5872);
-let v5873 = module_fn_201(p_doc, p_parent);
-let v5874 = v5873;
-let v5875 = rt_digits(v5874);
-let v5876 = module_fn_198(p_parent, v5875);
-let v5877 = rt_digits(v5870);
-rt_put(p_doc, v5876, v5877);
-let v5878 = module_fn_198(p_parent, "size");
-let v5879 = rt_add(v5874, 1n);
-let v5880 = rt_digits(v5879);
-rt_put(p_doc, v5878, v5880);
-if (rt_eq(v5843, "object")) {
-let v5882 = rt_concat(":", p_key);
-let v5883 = module_fn_198(p_parent, v5882);
-let v5884 = rt_digits(v5870);
-rt_put(p_doc, v5883, v5884);
-let v5885 = module_fn_198(v5870, "key");
-rt_put(p_doc, v5885, p_key);
+let v6305 = rt_lookup(p_doc, "next");
+let v6306 = rt_number(v6305);
+let v6307 = v6306;
+let v6308 = rt_add(v6307, 1n);
+let v6309 = rt_digits(v6308);
+rt_put(p_doc, "next", v6309);
+let v6310 = module_fn_210(p_doc, p_parent);
+let v6311 = v6310;
+let v6312 = rt_digits(v6311);
+let v6313 = module_fn_207(p_parent, v6312);
+let v6314 = rt_digits(v6307);
+rt_put(p_doc, v6313, v6314);
+let v6315 = module_fn_207(p_parent, "size");
+let v6316 = rt_add(v6311, 1n);
+let v6317 = rt_digits(v6316);
+rt_put(p_doc, v6315, v6317);
+if (rt_eq(v6280, "object")) {
+let v6319 = rt_concat(":", p_key);
+let v6320 = module_fn_207(p_parent, v6319);
+let v6321 = rt_digits(v6307);
+rt_put(p_doc, v6320, v6321);
+let v6322 = module_fn_207(v6307, "key");
+rt_put(p_doc, v6322, p_key);
 }
-let v5886 = module_fn_198(v5870, "kind");
-rt_put(p_doc, v5886, p_tag);
-let v5887 = rt_eq(p_tag, "object");
-if (!v5887) {
-v5887 = rt_eq(p_tag, "array"); }
-if (v5887) {
-let v5889 = module_fn_198(v5870, "size");
-rt_put(p_doc, v5889, "0");
+let v6323 = module_fn_207(v6307, "kind");
+rt_put(p_doc, v6323, p_tag);
+let v6324 = rt_eq(p_tag, "object");
+if (!v6324) {
+v6324 = rt_eq(p_tag, "array"); }
+if (v6324) {
+let v6326 = module_fn_207(v6307, "size");
+rt_put(p_doc, v6326, "0");
 }
 else {
-let v5891 = module_fn_198(v5870, "value");
-rt_put(p_doc, v5891, p_text);
+let v6328 = module_fn_207(v6307, "value");
+rt_put(p_doc, v6328, p_text);
 }
-let v5892 = ({ok:true,val:v5870});
-return v5892;
+let v6329 = ({ok:true,val:v6307});
+return v6329;
 }
-function module_fn_218(p_doc, p_id, p_text) {
-let v5895 = module_fn_199(p_doc, p_id);
-if (!rt_eq(v5895, "string")) {
+function module_fn_227(p_doc, p_id, p_text) {
+let v6332 = module_fn_208(p_doc, p_id);
+if (!rt_eq(v6332, "string")) {
 return false;
 }
-let v5897 = module_fn_198(p_id, "value");
-rt_put(p_doc, v5897, p_text);
+let v6334 = module_fn_207(p_id, "value");
+rt_put(p_doc, v6334, p_text);
 return true;
 }
-function module_fn_219(p_s, p_i) {
-let v5900 = rt_byteAt(p_s, p_i);
-let v5901 = v5900;
-if ((v5901<128n)) {
-let v5903 = rt_add(p_i, 1n);
-return v5903;
+function module_fn_228(p_s, p_i) {
+let v6337 = rt_byteAt(p_s, p_i);
+let v6338 = v6337;
+if ((v6338<128n)) {
+let v6340 = rt_add(p_i, 1n);
+return v6340;
 }
-if ((v5901<224n)) {
-let v5905 = rt_add(p_i, 2n);
-return v5905;
+if ((v6338<224n)) {
+let v6342 = rt_add(p_i, 2n);
+return v6342;
 }
-if ((v5901<240n)) {
-let v5907 = rt_add(p_i, 3n);
-return v5907;
+if ((v6338<240n)) {
+let v6344 = rt_add(p_i, 3n);
+return v6344;
 }
-let v5908 = rt_add(p_i, 4n);
-return v5908;
+let v6345 = rt_add(p_i, 4n);
+return v6345;
 }
-function module_fn_220(p_s) {
-let v5911 = 0n;
-let v5912 = 0n;
+function module_fn_229(p_s) {
+let v6348 = 0n;
+let v6349 = 0n;
 while (true) {
-let v5913 = rt_bytes(p_s);
-if (!((v5911<v5913))) break;
-let v5915 = module_fn_219(p_s, v5911);
-v5911 = v5915;
-let v5916 = rt_add(v5912, 1n);
-v5912 = v5916;
+let v6350 = rt_bytes(p_s);
+if (!((v6348<v6350))) break;
+let v6352 = module_fn_228(p_s, v6348);
+v6348 = v6352;
+let v6353 = rt_add(v6349, 1n);
+v6349 = v6353;
 }
-return v5912;
+return v6349;
 }
-function module_fn_221(p_s, p_start, p_end) {
-let v5919 = (p_start<0n);
-if (!v5919) {
-v5919 = (p_end<p_start); }
-if (v5919) {
-let v5921 = ({ok:false,err:"invalid scalar range"});
-return v5921;
+function module_fn_230(p_s, p_start, p_end) {
+let v6356 = (p_start<0n);
+if (!v6356) {
+v6356 = (p_end<p_start); }
+if (v6356) {
+let v6358 = ({ok:false,err:"invalid scalar range"});
+return v6358;
 }
-let v5922 = 0n;
-let v5923 = 0n;
-let v5924 = 0n;
+let v6359 = 0n;
+let v6360 = 0n;
+let v6361 = 0n;
 while (true) {
-if (!((v5923<p_end))) break;
-let v5926 = rt_bytes(p_s);
-if ((v5922>=v5926)) {
-let v5928 = ({ok:false,err:"invalid scalar range"});
-return v5928;
+if (!((v6360<p_end))) break;
+let v6363 = rt_bytes(p_s);
+if ((v6359>=v6363)) {
+let v6365 = ({ok:false,err:"invalid scalar range"});
+return v6365;
 }
-let v5929 = module_fn_219(p_s, v5922);
-v5922 = v5929;
-let v5930 = rt_add(v5923, 1n);
-v5923 = v5930;
-if ((v5923==p_start)) {
-v5924 = v5922;
+let v6366 = module_fn_228(p_s, v6359);
+v6359 = v6366;
+let v6367 = rt_add(v6360, 1n);
+v6360 = v6367;
+if ((v6360==p_start)) {
+v6361 = v6359;
 }
 }
-let v5932 = rt_cut(p_s, v5924, v5922);
-let v5933 = ({ok:true,val:v5932});
-return v5933;
+let v6369 = rt_cut(p_s, v6361, v6359);
+let v6370 = ({ok:true,val:v6369});
+return v6370;
 }
-function module_fn_222(p_s, p_i) {
-let v5936 = (p_i<0n);
-if (!v5936) {
-let v5937 = rt_bytes(p_s);
-v5936 = (p_i>=v5937); }
-if (v5936) {
-let v5939 = ({ok:false,err:"invalid scalar index"});
-return v5939;
+function module_fn_231(p_s, p_i) {
+let v6373 = (p_i<0n);
+if (!v6373) {
+let v6374 = rt_bytes(p_s);
+v6373 = (p_i>=v6374); }
+if (v6373) {
+let v6376 = ({ok:false,err:"invalid scalar index"});
+return v6376;
 }
-let v5940 = rt_add(p_i, 1n);
-let v5941 = module_fn_221(p_s, p_i, v5940);
-return v5941;
+let v6377 = rt_add(p_i, 1n);
+let v6378 = module_fn_230(p_s, p_i, v6377);
+return v6378;
 }
-function module_fn_223(p_s) {
-let v5944 = rt_dictionary();
-let v5945 = v5944;
-let v5946 = rt_bytes(p_s);
-let v5947 = v5946;
+function module_fn_232(p_s) {
+let v6381 = rt_dictionary();
+let v6382 = v6381;
+let v6383 = rt_bytes(p_s);
+let v6384 = v6383;
 while (true) {
-if (!((v5947>0n))) break;
-let v5949 = rt_sub(v5947, 1n);
-let v5950 = v5949;
+if (!((v6384>0n))) break;
+let v6386 = rt_sub(v6384, 1n);
+let v6387 = v6386;
 while (true) {
-let v5951 = (v5950>0n);
-if (v5951) {
-let v5952 = rt_byteAt(p_s, v5950);
-v5951 = (v5952>=128n); }
-let v5953 = v5951;
-if (v5953) {
-let v5954 = rt_byteAt(p_s, v5950);
-v5953 = (v5954<192n); }
-if (!(v5953)) break;
-let v5956 = rt_sub(v5950, 1n);
-v5950 = v5956;
+let v6388 = (v6387>0n);
+if (v6388) {
+let v6389 = rt_byteAt(p_s, v6387);
+v6388 = (v6389>=128n); }
+let v6390 = v6388;
+if (v6390) {
+let v6391 = rt_byteAt(p_s, v6387);
+v6390 = (v6391<192n); }
+if (!(v6390)) break;
+let v6393 = rt_sub(v6387, 1n);
+v6387 = v6393;
 }
-let v5957 = rt_cut(p_s, v5950, v5947);
-rt_pushText(v5945, v5957);
-v5947 = v5950;
+let v6394 = rt_cut(p_s, v6387, v6384);
+rt_pushText(v6382, v6394);
+v6384 = v6387;
 }
-let v5958 = rt_finish(v5945);
-return v5958;
+let v6395 = rt_finish(v6382);
+return v6395;
 }
-function module_fn_224(p_s, p_i) {
-let v5961 = rt_byteAt(p_s, p_i);
-let v5962 = v5961;
-if ((v5962<128n)) {
-let v5964 = (v5962==32n);
-if (!v5964) {
-let v5965 = (v5962>=9n);
-if (v5965) {
-v5965 = (v5962<=13n); }
-v5964 = v5965; }
-return v5964;
+function module_fn_233(p_s, p_i) {
+let v6398 = rt_byteAt(p_s, p_i);
+let v6399 = v6398;
+if ((v6399<128n)) {
+let v6401 = (v6399==32n);
+if (!v6401) {
+let v6402 = (v6399>=9n);
+if (v6402) {
+v6402 = (v6399<=13n); }
+v6401 = v6402; }
+return v6401;
 }
-let v5966 = rt_add(p_i, 1n);
-let v5967 = rt_byteAt(p_s, v5966);
-let v5968 = v5967;
-let v5969 = rt_add(p_i, 2n);
-let v5970 = rt_byteAt(p_s, v5969);
-let v5971 = v5970;
-let v5972 = (v5962==194n);
-if (v5972) {
-let v5973 = (v5968==133n);
-if (!v5973) {
-v5973 = (v5968==160n); }
-v5972 = v5973; }
-let v5974 = v5972;
-if (!v5974) {
-let v5975 = (v5962==225n);
-if (v5975) {
-v5975 = (v5968==154n); }
-let v5976 = v5975;
-if (v5976) {
-v5976 = (v5971==128n); }
-v5974 = v5976; }
-let v5977 = v5974;
-if (!v5977) {
-let v5978 = (v5962==226n);
-if (v5978) {
-v5978 = (v5968==128n); }
-let v5979 = v5978;
-if (v5979) {
-let v5980 = (v5971>=128n);
-if (v5980) {
-v5980 = (v5971<=138n); }
-let v5981 = v5980;
-if (!v5981) {
-v5981 = (v5971==168n); }
-let v5982 = v5981;
-if (!v5982) {
-v5982 = (v5971==169n); }
-let v5983 = v5982;
-if (!v5983) {
-v5983 = (v5971==175n); }
-v5979 = v5983; }
-v5977 = v5979; }
-let v5984 = v5977;
-if (!v5984) {
-let v5985 = (v5962==226n);
-if (v5985) {
-v5985 = (v5968==129n); }
-let v5986 = v5985;
-if (v5986) {
-v5986 = (v5971==159n); }
-v5984 = v5986; }
-let v5987 = v5984;
-if (!v5987) {
-let v5988 = (v5962==227n);
-if (v5988) {
-v5988 = (v5968==128n); }
-let v5989 = v5988;
-if (v5989) {
-v5989 = (v5971==128n); }
-v5987 = v5989; }
-return v5987;
+let v6403 = rt_add(p_i, 1n);
+let v6404 = rt_byteAt(p_s, v6403);
+let v6405 = v6404;
+let v6406 = rt_add(p_i, 2n);
+let v6407 = rt_byteAt(p_s, v6406);
+let v6408 = v6407;
+let v6409 = (v6399==194n);
+if (v6409) {
+let v6410 = (v6405==133n);
+if (!v6410) {
+v6410 = (v6405==160n); }
+v6409 = v6410; }
+let v6411 = v6409;
+if (!v6411) {
+let v6412 = (v6399==225n);
+if (v6412) {
+v6412 = (v6405==154n); }
+let v6413 = v6412;
+if (v6413) {
+v6413 = (v6408==128n); }
+v6411 = v6413; }
+let v6414 = v6411;
+if (!v6414) {
+let v6415 = (v6399==226n);
+if (v6415) {
+v6415 = (v6405==128n); }
+let v6416 = v6415;
+if (v6416) {
+let v6417 = (v6408>=128n);
+if (v6417) {
+v6417 = (v6408<=138n); }
+let v6418 = v6417;
+if (!v6418) {
+v6418 = (v6408==168n); }
+let v6419 = v6418;
+if (!v6419) {
+v6419 = (v6408==169n); }
+let v6420 = v6419;
+if (!v6420) {
+v6420 = (v6408==175n); }
+v6416 = v6420; }
+v6414 = v6416; }
+let v6421 = v6414;
+if (!v6421) {
+let v6422 = (v6399==226n);
+if (v6422) {
+v6422 = (v6405==129n); }
+let v6423 = v6422;
+if (v6423) {
+v6423 = (v6408==159n); }
+v6421 = v6423; }
+let v6424 = v6421;
+if (!v6424) {
+let v6425 = (v6399==227n);
+if (v6425) {
+v6425 = (v6405==128n); }
+let v6426 = v6425;
+if (v6426) {
+v6426 = (v6408==128n); }
+v6424 = v6426; }
+return v6424;
 }
-function module_fn_225(p_s) {
-let v5992 = 0n;
+function module_fn_234(p_s) {
+let v6429 = 0n;
 while (true) {
-let v5993 = rt_bytes(p_s);
-let v5994 = (v5992<v5993);
-if (v5994) {
-let v5995 = module_fn_224(p_s, v5992);
-v5994 = v5995; }
-if (!(v5994)) break;
-let v5997 = module_fn_219(p_s, v5992);
-v5992 = v5997;
+let v6430 = rt_bytes(p_s);
+let v6431 = (v6429<v6430);
+if (v6431) {
+let v6432 = module_fn_233(p_s, v6429);
+v6431 = v6432; }
+if (!(v6431)) break;
+let v6434 = module_fn_228(p_s, v6429);
+v6429 = v6434;
 }
-let v5998 = v5992;
-let v5999 = v5992;
+let v6435 = v6429;
+let v6436 = v6429;
 while (true) {
-let v6000 = rt_bytes(p_s);
-if (!((v5998<v6000))) break;
-let v6002 = module_fn_219(p_s, v5998);
-let v6003 = v6002;
-let v6004 = module_fn_224(p_s, v5998);
-if ((!v6004)) {
-v5999 = v6003;
+let v6437 = rt_bytes(p_s);
+if (!((v6435<v6437))) break;
+let v6439 = module_fn_228(p_s, v6435);
+let v6440 = v6439;
+let v6441 = module_fn_233(p_s, v6435);
+if ((!v6441)) {
+v6436 = v6440;
 }
-v5998 = v6003;
+v6435 = v6440;
 }
-let v6006 = rt_cut(p_s, v5992, v5999);
-return v6006;
+let v6443 = rt_cut(p_s, v6429, v6436);
+return v6443;
 }
-function module_fn_226(p_s) {
-let v6009 = module_fn_225(p_s);
-return rt_eq(v6009, "");
+function module_fn_235(p_s) {
+let v6446 = module_fn_234(p_s);
+return rt_eq(v6446, "");
 }
-function module_fn_227(p_s, p_width, p_fill) {
-let v6012 = rt_dictionary();
-let v6013 = v6012;
-let v6014 = module_fn_220(p_s);
-let v6015 = v6014;
+function module_fn_236(p_s, p_width, p_fill) {
+let v6449 = rt_dictionary();
+let v6450 = v6449;
+let v6451 = module_fn_229(p_s);
+let v6452 = v6451;
 while (true) {
-if (!((v6015<p_width))) break;
-rt_pushText(v6013, p_fill);
-let v6017 = rt_add(v6015, 1n);
-v6015 = v6017;
+if (!((v6452<p_width))) break;
+rt_pushText(v6450, p_fill);
+let v6454 = rt_add(v6452, 1n);
+v6452 = v6454;
 }
-let v6018 = rt_finish(v6013);
-return v6018;
+let v6455 = rt_finish(v6450);
+return v6455;
 }
-function module_fn_228(p_s, p_width, p_fill) {
-let v6021 = module_fn_227(p_s, p_width, p_fill);
-let v6022 = rt_concat(v6021, p_s);
-return v6022;
+function module_fn_237(p_s, p_width, p_fill) {
+let v6458 = module_fn_236(p_s, p_width, p_fill);
+let v6459 = rt_concat(v6458, p_s);
+return v6459;
 }
-function module_fn_229(p_s, p_width, p_fill) {
-let v6025 = module_fn_227(p_s, p_width, p_fill);
-let v6026 = rt_concat(p_s, v6025);
-return v6026;
+function module_fn_238(p_s, p_width, p_fill) {
+let v6462 = module_fn_236(p_s, p_width, p_fill);
+let v6463 = rt_concat(p_s, v6462);
+return v6463;
 }
-function module_fn_230(p_s, p_i, p_target) {
-let v6029 = (p_i<0n);
-if (!v6029) {
-let v6030 = rt_bytes(p_s);
-let v6031 = rt_bytes(p_target);
-let v6032 = rt_sub(v6030, v6031);
-v6029 = (p_i>v6032); }
-if (v6029) {
+function module_fn_239(p_s, p_i, p_target) {
+let v6466 = (p_i<0n);
+if (!v6466) {
+let v6467 = rt_bytes(p_s);
+let v6468 = rt_bytes(p_target);
+let v6469 = rt_sub(v6467, v6468);
+v6466 = (p_i>v6469); }
+if (v6466) {
 return false;
 }
-let v6034 = 0n;
+let v6471 = 0n;
 while (true) {
-let v6035 = rt_bytes(p_target);
-if (!((v6034<v6035))) break;
-let v6037 = rt_add(p_i, v6034);
-let v6038 = rt_byteAt(p_s, v6037);
-let v6039 = rt_byteAt(p_target, v6034);
-if ((v6038!=v6039)) {
+let v6472 = rt_bytes(p_target);
+if (!((v6471<v6472))) break;
+let v6474 = rt_add(p_i, v6471);
+let v6475 = rt_byteAt(p_s, v6474);
+let v6476 = rt_byteAt(p_target, v6471);
+if ((v6475!=v6476)) {
 return false;
 }
-let v6041 = rt_add(v6034, 1n);
-v6034 = v6041;
+let v6478 = rt_add(v6471, 1n);
+v6471 = v6478;
 }
 return true;
 }
-function module_fn_231(p_s, p_target) {
-let v6044 = 0n;
+function module_fn_240(p_s, p_target) {
+let v6481 = 0n;
 while (true) {
-let v6045 = rt_bytes(p_s);
-if (!((v6044<=v6045))) break;
-let v6047 = module_fn_230(p_s, v6044, p_target);
-if (v6047) {
-return v6044;
+let v6482 = rt_bytes(p_s);
+if (!((v6481<=v6482))) break;
+let v6484 = module_fn_239(p_s, v6481, p_target);
+if (v6484) {
+return v6481;
 }
-let v6049 = module_fn_219(p_s, v6044);
-v6044 = v6049;
+let v6486 = module_fn_228(p_s, v6481);
+v6481 = v6486;
 }
-let v6050 = rt_neg(1n);
-return v6050;
+let v6487 = rt_neg(1n);
+return v6487;
 }
-function module_fn_232(p_s, p_target) {
-let v6053 = module_fn_231(p_s, p_target);
-let v6054 = v6053;
-if ((v6054<0n)) {
-let v6056 = ({ok:false,err:"delimiter not found"});
-return v6056;
+function module_fn_241(p_s, p_target) {
+let v6490 = module_fn_240(p_s, p_target);
+let v6491 = v6490;
+if ((v6491<0n)) {
+let v6493 = ({ok:false,err:"delimiter not found"});
+return v6493;
 }
-let v6057 = rt_cut(p_s, 0n, v6054);
-let v6058 = ({ok:true,val:v6057});
-return v6058;
+let v6494 = rt_cut(p_s, 0n, v6491);
+let v6495 = ({ok:true,val:v6494});
+return v6495;
 }
-function module_fn_233(p_s, p_target) {
-let v6061 = module_fn_231(p_s, p_target);
-let v6062 = v6061;
-if ((v6062<0n)) {
-let v6064 = ({ok:false,err:"delimiter not found"});
-return v6064;
+function module_fn_242(p_s, p_target) {
+let v6498 = module_fn_240(p_s, p_target);
+let v6499 = v6498;
+if ((v6499<0n)) {
+let v6501 = ({ok:false,err:"delimiter not found"});
+return v6501;
 }
-let v6065 = rt_bytes(p_target);
-let v6066 = rt_add(v6062, v6065);
-let v6067 = rt_bytes(p_s);
-let v6068 = rt_cut(p_s, v6066, v6067);
-let v6069 = ({ok:true,val:v6068});
-return v6069;
+let v6502 = rt_bytes(p_target);
+let v6503 = rt_add(v6499, v6502);
+let v6504 = rt_bytes(p_s);
+let v6505 = rt_cut(p_s, v6503, v6504);
+let v6506 = ({ok:true,val:v6505});
+return v6506;
 }
-function module_fn_234(p_t) {
-let v6072 = rt_hasKey(p_t, "length");
-if ((!v6072)) {
+function module_fn_243(p_t) {
+let v6509 = rt_hasKey(p_t, "length");
+if ((!v6509)) {
 return 0n;
 }
-let v6074 = rt_lookup(p_t, "length");
-let v6075 = rt_number(v6074);
-return v6075;
+let v6511 = rt_lookup(p_t, "length");
+let v6512 = rt_number(v6511);
+return v6512;
 }
-function module_fn_235(p_t, p_value) {
-let v6078 = module_fn_234(p_t);
-let v6079 = v6078;
-let v6080 = rt_digits(v6079);
-rt_put(p_t, v6080, p_value);
-let v6081 = rt_add(v6079, 1n);
-let v6082 = rt_digits(v6081);
-rt_put(p_t, "length", v6082);
+function module_fn_244(p_t, p_value) {
+let v6515 = module_fn_243(p_t);
+let v6516 = v6515;
+let v6517 = rt_digits(v6516);
+rt_put(p_t, v6517, p_value);
+let v6518 = rt_add(v6516, 1n);
+let v6519 = rt_digits(v6518);
+rt_put(p_t, "length", v6519);
 }
-function module_fn_236(p_t, p_i) {
-let v6085 = rt_digits(p_i);
-let v6086 = rt_lookup(p_t, v6085);
-return v6086;
+function module_fn_245(p_t, p_i) {
+let v6522 = rt_digits(p_i);
+let v6523 = rt_lookup(p_t, v6522);
+return v6523;
 }
-function module_fn_237(p_s, p_separator) {
-let v6089 = rt_dictionary();
-let v6090 = v6089;
-let v6091 = 0n;
-let v6092 = 0n;
+function module_fn_246(p_s, p_separator) {
+let v6526 = rt_dictionary();
+let v6527 = v6526;
+let v6528 = 0n;
+let v6529 = 0n;
 while (true) {
-let v6093 = rt_bytes(p_s);
-if (!((v6091<v6093))) break;
+let v6530 = rt_bytes(p_s);
+if (!((v6528<v6530))) break;
 if (rt_eq(p_separator, "")) {
-let v6096 = module_fn_219(p_s, v6091);
-let v6097 = v6096;
-let v6098 = rt_cut(p_s, v6091, v6097);
-module_fn_235(v6090, v6098);
-v6091 = v6097;
+let v6533 = module_fn_228(p_s, v6528);
+let v6534 = v6533;
+let v6535 = rt_cut(p_s, v6528, v6534);
+module_fn_244(v6527, v6535);
+v6528 = v6534;
 }
 else {
-let v6099 = module_fn_230(p_s, v6091, p_separator);
-if (v6099) {
-let v6101 = rt_cut(p_s, v6092, v6091);
-module_fn_235(v6090, v6101);
-let v6102 = rt_bytes(p_separator);
-let v6103 = rt_add(v6091, v6102);
-v6091 = v6103;
-v6092 = v6091;
+let v6536 = module_fn_239(p_s, v6528, p_separator);
+if (v6536) {
+let v6538 = rt_cut(p_s, v6529, v6528);
+module_fn_244(v6527, v6538);
+let v6539 = rt_bytes(p_separator);
+let v6540 = rt_add(v6528, v6539);
+v6528 = v6540;
+v6529 = v6528;
 }
 else {
-let v6105 = module_fn_219(p_s, v6091);
-v6091 = v6105;
+let v6542 = module_fn_228(p_s, v6528);
+v6528 = v6542;
 }
 }
 }
 if (!rt_eq(p_separator, "")) {
-let v6107 = rt_cut(p_s, v6092, v6091);
-module_fn_235(v6090, v6107);
+let v6544 = rt_cut(p_s, v6529, v6528);
+module_fn_244(v6527, v6544);
 }
-return v6090;
+return v6527;
 }
-function module_fn_238(p_s) {
-let v6110 = rt_dictionary();
-let v6111 = v6110;
-let v6112 = 0n;
+function module_fn_247(p_s) {
+let v6547 = rt_dictionary();
+let v6548 = v6547;
+let v6549 = 0n;
 while (true) {
-let v6113 = rt_bytes(p_s);
-if (!((v6112<v6113))) break;
-let v6115 = module_fn_224(p_s, v6112);
-if (v6115) {
-let v6117 = module_fn_219(p_s, v6112);
-v6112 = v6117;
+let v6550 = rt_bytes(p_s);
+if (!((v6549<v6550))) break;
+let v6552 = module_fn_233(p_s, v6549);
+if (v6552) {
+let v6554 = module_fn_228(p_s, v6549);
+v6549 = v6554;
 }
 else {
-let v6119 = v6112;
+let v6556 = v6549;
 while (true) {
-let v6120 = rt_bytes(p_s);
-let v6121 = (v6112<v6120);
-if (v6121) {
-let v6122 = module_fn_224(p_s, v6112);
-v6121 = (!v6122); }
-if (!(v6121)) break;
-let v6124 = module_fn_219(p_s, v6112);
-v6112 = v6124;
+let v6557 = rt_bytes(p_s);
+let v6558 = (v6549<v6557);
+if (v6558) {
+let v6559 = module_fn_233(p_s, v6549);
+v6558 = (!v6559); }
+if (!(v6558)) break;
+let v6561 = module_fn_228(p_s, v6549);
+v6549 = v6561;
 }
-let v6125 = rt_cut(p_s, v6119, v6112);
-module_fn_235(v6111, v6125);
+let v6562 = rt_cut(p_s, v6556, v6549);
+module_fn_244(v6548, v6562);
 }
 }
-return v6111;
+return v6548;
 }
-function module_fn_239(p_s) {
-let v6128 = rt_dictionary();
-let v6129 = v6128;
-let v6130 = 0n;
-let v6131 = 0n;
+function module_fn_248(p_s) {
+let v6565 = rt_dictionary();
+let v6566 = v6565;
+let v6567 = 0n;
+let v6568 = 0n;
 while (true) {
-let v6132 = rt_bytes(p_s);
-if (!((v6131<v6132))) break;
-let v6134 = rt_byteAt(p_s, v6131);
-if ((v6134==10n)) {
-let v6136 = v6131;
-let v6137 = (v6131>v6130);
-if (v6137) {
-let v6138 = rt_sub(v6131, 1n);
-let v6139 = rt_byteAt(p_s, v6138);
-v6137 = (v6139==13n); }
-if (v6137) {
-let v6141 = rt_sub(v6136, 1n);
-v6136 = v6141;
+let v6569 = rt_bytes(p_s);
+if (!((v6568<v6569))) break;
+let v6571 = rt_byteAt(p_s, v6568);
+if ((v6571==10n)) {
+let v6573 = v6568;
+let v6574 = (v6568>v6567);
+if (v6574) {
+let v6575 = rt_sub(v6568, 1n);
+let v6576 = rt_byteAt(p_s, v6575);
+v6574 = (v6576==13n); }
+if (v6574) {
+let v6578 = rt_sub(v6573, 1n);
+v6573 = v6578;
 }
-let v6142 = rt_cut(p_s, v6130, v6136);
-module_fn_235(v6129, v6142);
-let v6143 = rt_add(v6131, 1n);
-v6130 = v6143;
+let v6579 = rt_cut(p_s, v6567, v6573);
+module_fn_244(v6566, v6579);
+let v6580 = rt_add(v6568, 1n);
+v6567 = v6580;
 }
-let v6144 = rt_add(v6131, 1n);
-v6131 = v6144;
+let v6581 = rt_add(v6568, 1n);
+v6568 = v6581;
 }
-if ((v6130<v6131)) {
-let v6146 = rt_cut(p_s, v6130, v6131);
-module_fn_235(v6129, v6146);
+if ((v6567<v6568)) {
+let v6583 = rt_cut(p_s, v6567, v6568);
+module_fn_244(v6566, v6583);
 }
-return v6129;
+return v6566;
 }
-function module_fn_240(p_t, p_separator) {
-let v6149 = rt_dictionary();
-let v6150 = v6149;
-let v6151 = 0n;
+function module_fn_249(p_t, p_separator) {
+let v6586 = rt_dictionary();
+let v6587 = v6586;
+let v6588 = 0n;
 while (true) {
-let v6152 = module_fn_234(p_t);
-if (!((v6151<v6152))) break;
-if ((v6151>0n)) {
-rt_pushText(v6150, p_separator);
+let v6589 = module_fn_243(p_t);
+if (!((v6588<v6589))) break;
+if ((v6588>0n)) {
+rt_pushText(v6587, p_separator);
 }
-let v6155 = module_fn_236(p_t, v6151);
-rt_pushText(v6150, v6155);
-let v6156 = rt_add(v6151, 1n);
-v6151 = v6156;
+let v6592 = module_fn_245(p_t, v6588);
+rt_pushText(v6587, v6592);
+let v6593 = rt_add(v6588, 1n);
+v6588 = v6593;
 }
-let v6157 = rt_finish(v6150);
-return v6157;
+let v6594 = rt_finish(v6587);
+return v6594;
 }
-function module_fn_241(p_s, p_target, p_replacement) {
-let v6160 = module_fn_237(p_s, p_target);
-let v6161 = module_fn_240(v6160, p_replacement);
-let v6162 = v6161;
+function module_fn_250(p_s, p_target, p_replacement) {
+let v6597 = module_fn_246(p_s, p_target);
+let v6598 = module_fn_249(v6597, p_replacement);
+let v6599 = v6598;
 if (!rt_eq(p_target, "")) {
-return v6162;
+return v6599;
 }
 if (rt_eq(p_s, "")) {
 return p_replacement;
 }
-let v6165 = rt_concat(p_replacement, v6162);
-let v6166 = rt_concat(v6165, p_replacement);
-return v6166;
+let v6602 = rt_concat(p_replacement, v6599);
+let v6603 = rt_concat(v6602, p_replacement);
+return v6603;
 }
-function module_fn_242(p_s, p_target) {
+function module_fn_251(p_s, p_target) {
 if (rt_eq(p_target, "")) {
-let v6170 = module_fn_220(p_s);
-let v6171 = rt_add(v6170, 1n);
-return v6171;
+let v6607 = module_fn_229(p_s);
+let v6608 = rt_add(v6607, 1n);
+return v6608;
 }
-let v6172 = module_fn_237(p_s, p_target);
-let v6173 = module_fn_234(v6172);
-let v6174 = rt_sub(v6173, 1n);
-return v6174;
+let v6609 = module_fn_246(p_s, p_target);
+let v6610 = module_fn_243(v6609);
+let v6611 = rt_sub(v6610, 1n);
+return v6611;
 }
-function module_fn_243(p_s, p_upperCase) {
-let v6177 = rt_dictionary();
-let v6178 = v6177;
-let v6179 = 0n;
+function module_fn_252(p_s, p_upperCase) {
+let v6614 = rt_dictionary();
+let v6615 = v6614;
+let v6616 = 0n;
 while (true) {
-let v6180 = rt_bytes(p_s);
-if (!((v6179<v6180))) break;
-let v6182 = rt_byteAt(p_s, v6179);
-let v6183 = v6182;
-let v6184 = module_fn_219(p_s, v6179);
-let v6185 = v6184;
-let v6186 = p_upperCase;
-if (v6186) {
-v6186 = (v6183>=97n); }
-let v6187 = v6186;
-if (v6187) {
-v6187 = (v6183<=122n); }
-if (v6187) {
-let v6189 = rt_sub(v6183, 32n);
-let v6190 = rt_scalarText(v6189);
-rt_pushText(v6178, v6190);
+let v6617 = rt_bytes(p_s);
+if (!((v6616<v6617))) break;
+let v6619 = rt_byteAt(p_s, v6616);
+let v6620 = v6619;
+let v6621 = module_fn_228(p_s, v6616);
+let v6622 = v6621;
+let v6623 = p_upperCase;
+if (v6623) {
+v6623 = (v6620>=97n); }
+let v6624 = v6623;
+if (v6624) {
+v6624 = (v6620<=122n); }
+if (v6624) {
+let v6626 = rt_sub(v6620, 32n);
+let v6627 = rt_scalarText(v6626);
+rt_pushText(v6615, v6627);
 }
 else {
-let v6191 = (!p_upperCase);
-if (v6191) {
-v6191 = (v6183>=65n); }
-let v6192 = v6191;
-if (v6192) {
-v6192 = (v6183<=90n); }
-if (v6192) {
-let v6194 = rt_add(v6183, 32n);
-let v6195 = rt_scalarText(v6194);
-rt_pushText(v6178, v6195);
+let v6628 = (!p_upperCase);
+if (v6628) {
+v6628 = (v6620>=65n); }
+let v6629 = v6628;
+if (v6629) {
+v6629 = (v6620<=90n); }
+if (v6629) {
+let v6631 = rt_add(v6620, 32n);
+let v6632 = rt_scalarText(v6631);
+rt_pushText(v6615, v6632);
 }
 else {
-let v6197 = rt_cut(p_s, v6179, v6185);
-rt_pushText(v6178, v6197);
+let v6634 = rt_cut(p_s, v6616, v6622);
+rt_pushText(v6615, v6634);
 }
 }
-v6179 = v6185;
+v6616 = v6622;
 }
-let v6198 = rt_finish(v6178);
-return v6198;
+let v6635 = rt_finish(v6615);
+return v6635;
 }
-function module_fn_244(p_s) {
-let v6201 = module_fn_243(p_s, true);
-return v6201;
+function module_fn_253(p_s) {
+let v6638 = module_fn_252(p_s, true);
+return v6638;
 }
-function module_fn_245(p_s) {
-let v6204 = module_fn_243(p_s, false);
-return v6204;
+function module_fn_254(p_s) {
+let v6641 = module_fn_252(p_s, false);
+return v6641;
 }
 reset(); g_main();

@@ -1,6 +1,6 @@
 import {readFileSync} from "node:fs";
 
-export const version="0.1.0-beta.4-dev";
+export const version="1.0.0-testing.0";
 
 // All source entries below are UTF-8 text. Git checkout line endings
 // must not change their identity on another build host.

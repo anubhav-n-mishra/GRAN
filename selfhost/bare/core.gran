@@ -5,7 +5,7 @@
 fn setup(stack: Int) {
     store(state()+8,state()+4096);
     store(state()+16,state()+65536);
-    store(state()+24,2097152);
+    store(state()+24,524288);
     arguments(stack);
 }
 fn stop(status: Int) { terminate(status); }
@@ -42,15 +42,32 @@ fn bin(size: Int) -> Int {
     while cap<size { cap*=2; slot+=8; }
     return slot;
 }
+// Never discard a header or a page shared with an adjacent block.
+fn interior(block: Int,size: Int,restore: Bool) {
+    if size<131072 { return; }
+    let start=(block+32+4095)/4096*4096;
+    let n=(block+size)/4096*4096-start;
+    if restore { commit(start,n); }
+    else { discard(start,n); }
+}
 fn alloc(bytes: Int, kind: Int) -> Int {
     if bytes<0 || bytes>1073741792 { rt_fail(ptr("allocation too large")); }
     var size=64;
     var slot=state()+256;
     while size<bytes+32 { size*=2; slot+=8; }
-    store(state()+24,load(state()+24)-size);
+    // Round large requests to pages within the original bin. Find a
+    // fitting block and keep its actual extent for the linear sweep.
+    if size>65536 { size=(bytes+32+65535)/65536*65536; }
     var block=load(slot);
+    while block!=0 && load(block)<size {
+        slot=block+16;
+        block=load(slot);
+    }
+    if block!=0 { size=load(block); }
+    store(state()+24,load(state()+24)-size);
     if block!=0 {
         store(slot,load(block+16));
+        if size>=131072 { interior(block,size,true); }
         clear(block+32,bytes);
     } else {
         block=load(state()+8);
@@ -143,13 +160,14 @@ fn rt_collect() {
                 store(cursor+8,-1);
                 store(cursor+16,load(slot));
                 store(slot,cursor);
+                if size>=131072 { interior(cursor,size,false); }
             }
         }
         cursor+=size;
     }
     // A batch of new allocations, including recycled blocks, triggers the
     // next traversal. Reused pages stay available for subsequent requests.
-    store(state()+24,2097152+live/2);
+    store(state()+24,524288+live/2);
 }
 fn rt_enter(bp: Int, tags: Int, args: Int) -> Int {
     let slots=lengthZ(tags);
@@ -385,7 +403,10 @@ fn rt_append(xs: Int,v: Int) -> Int {
     let n=load(xs+8);
     var buf=load(xs);
     if buf==0 || n!=load(buf) || n==load(buf+8) {
-        let capacity=n*2+8;
+        var capacity=n*2+8;
+        // Reduce unused space for large lists while retaining geometric
+        // growth. Fill the last committed page including both headers.
+        if n>=65536 { capacity=(n+n/4+6+8191)/8192*8192-6; }
         let next=alloc(16+capacity*8,0);
         if n!=0 { copy(next+16,buf+16,n*8); }
         store(next+8,capacity);
@@ -393,9 +414,121 @@ fn rt_append(xs: Int,v: Int) -> Int {
     }
     store(buf+16+n*8,v);
     store(buf,n+1);
-    let result=rt_empty(load(xs+16));
+    // The common recycled list header has a fixed size. Pop it directly
+    // without scanning size classes or clearing fields we fully replace.
+    var result=load(state()+256);
+    if result==0 { result=rt_empty(load(xs+16)); }
+    else {
+        store(state()+256,load(result+16));
+        store(state()+24,load(state()+24)-64);
+        store(result+8,2);
+        store(result+16,0);
+        store(result+24,24);
+        result+=32;
+        store(result+16,load(xs+16));
+    }
     store(result,buf);
     store(result+8,n+1);
+    return result;
+}
+// Sort a private copy. Only the left half of each merge needs scratch
+// space, since the write cursor cannot pass the unread right cursor.
+fn sortWords(data: Int,n: Int,tmp: Int) {
+    if n<=16 {
+        var p=data+8;
+        while p<data+n*8 {
+            let x=load(p);
+            var dest=p;
+            while dest>data && load(dest-8)>x {
+                store(dest,load(dest-8));
+                dest-=8;
+            }
+            store(dest,x);
+            p+=8;
+        }
+        return;
+    }
+    let half=n/2;
+    var right=data+half*8;
+    sortWords(data,half,tmp);
+    sortWords(right,n-half,tmp);
+    if load(right-8)<=load(right) { return; }
+    copy(tmp,data,half*8);
+    var left=tmp;
+    var out=data;
+    let mid=tmp+half*8;
+    let end=data+n*8;
+    while left<mid && right<end {
+        if load(left)<=load(right) {
+            store(out,load(left));
+            left+=8;
+        } else {
+            store(out,load(right));
+            right+=8;
+        }
+        out+=8;
+    }
+    if left<mid { copy(out,left,mid-left); }
+}
+// Stable LSD radix passes over little-endian words. Offset the high
+// byte by 128 so negative words come first. Uniform digits need no pass.
+fn radixWords(data: Int,n: Int) {
+    let counters=alloc(2048,0);
+    let scratch=alloc(n*8,0);
+    var src=data;
+    var dst=scratch;
+    var digit=0;
+    while digit<8 {
+        clear(counters,2048);
+        var p=src+digit;
+        let limit=src+n*8;
+        while p<limit {
+            let counter=counters+octet(p)*8;
+            store(counter,load(counter)+1);
+            p+=8;
+        }
+        if load(counters+octet(src+digit)*8)!=n {
+            var pos=dst;
+            var j=0;
+            if digit==7 { j=128; }
+            var remaining=256;
+            while remaining>0 {
+                let counter=counters+j*8;
+                let count=load(counter);
+                store(counter,pos);
+                pos+=count*8;
+                j+=1;
+                if j==256 { j=0; }
+                remaining-=1;
+            }
+            p=src;
+            while p<limit {
+                let counter=counters+octet(p+digit)*8;
+                let target=load(counter);
+                store(target,load(p));
+                store(counter,target+8);
+                p+=8;
+            }
+            let previous=src;
+            src=dst;
+            dst=previous;
+        }
+        digit+=1;
+    }
+    if src!=data { copy(data,src,n*8); }
+}
+fn rt_sortedInts(xs: Int) -> Int {
+    let n=load(xs+8);
+    if n<2 { return xs; }
+    let result=rt_empty(105);
+    let buf=alloc(16+n*8,0);
+    store(buf,n);
+    store(buf+8,n);
+    copy(buf+16,load(xs)+16,n*8);
+    if n>=4096 { radixWords(buf+16,n); }
+    else { sortWords(buf+16,n,alloc(n/2*8,0)); }
+    store(result,buf);
+    store(result+8,n);
     return result;
 }
 fn rt_argument(n: Int) -> Int {
@@ -412,6 +545,10 @@ fn valid(p: Int) -> Bool {
     let n=rt_bytes(p);
     var i=0;
     while i<n {
+        // SSE2 accepts only 16 positive signed bytes, excluding NUL
+        // and all non-ASCII. Resume scalar validation at the first miss.
+        while i+16<=n && asciiMask(p+i)==65535 { i+=16; }
+        if i==n { return true; }
         let c=octet(p+i);
         if c==0 { return false; }
         i+=1;
@@ -439,17 +576,43 @@ fn read(status: Int,path: Int,input: Int,binary: Bool,limit: Int) -> Int {
         rt_put(status,ptr("error"),rt_concat(ptr("cannot read "),path));
         return empty;
     }
-    let buf=alloc(16384,0);
+    var buf=0;
     let builder=rt_dictionary();
+    // Size is only a hint. Preserve short reads, growth, pipes and limits.
+    if input==0 {
+        let hint=fileHint(fd);
+        if hint>0 && hint<=limit && hint<=67108864 {
+            let storage=text(hint);
+            store(storage-8,0);
+            store(builder+24,storage); store(builder+40,hint+1);
+        }
+    }
     var done=false;
     while !done {
-        let n=readSome(fd,buf,16384);
+        let used=load(builder+32);
+        let available=load(builder+40)-1-used;
+        var target=0;
+        var request=16384;
+        if available>0 && used<limit {
+            target=load(builder+24)+used;
+            request=available;
+            if request>limit-used { request=limit-used; }
+            if request>1048576 { request=1048576; }
+        } else {
+            if buf==0 { buf=alloc(16384,0); }
+            target=buf;
+        }
+        let n=readSome(fd,target,request);
         if n<=0 {
             done=true;
             if n<0 { rt_put(status,ptr("error"),rt_concat(ptr("cannot read "),path)); }
         } else if n>limit-load(builder+32) {
             done=true;
             rt_put(status,ptr("error"),rt_concat(ptr("oversized file "),path));
+        } else if available>0 && used<limit {
+            storeByte(target+n,0);
+            store(load(builder+24)-8,used+n);
+            store(builder+32,used+n);
         } else { extend(builder,buf,n); }
     }
     if input==0 { closeFile(fd); }

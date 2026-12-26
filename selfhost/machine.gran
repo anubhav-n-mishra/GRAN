@@ -29,10 +29,71 @@ fn constant(t: Table, id: Str, quoted: Str) {
     line(t,concat(".asciz ",quoted));
     line(t,".popsection");
 }
+// Reserve RBX and R12..R14 for mutable Int locals in synchronous
+// managed code. They never hold GC roots or cross a suspension.
+fn integerLocal(t: Table) -> Str {
+    if hasKey(t,"freestanding") && lookup(t,"suspends")=="" {
+        let id=concat(lookup(t,"frame64"),"_locals");
+        let count=lookup(t,id);
+        if count=="" { put(t,id,"1"); return "$3"; }
+        if count=="1" { put(t,id,"2"); return "$4"; }
+        if count=="2" { put(t,id,"3"); return "$5"; }
+        if count=="3" { put(t,id,"4"); return "$6"; }
+    }
+    return slot(t,"Int");
+}
+fn registerOperand(t: Table, value: Str, opcode: Str, field: Int, high: Bool) {
+    var rex=72;
+    if value!="$3" { rex+=1; }
+    if high { rex+=4; }
+    let mode=192+8*field+byteAt(value,1)-48;
+    image::write(t,cat(image::pair(rex),opcode,image::pair(mode)));
+}
+fn operand(t: Table, value: Str, op: Str) {
+    if byteAt(value,0)==35 {
+        var code="4805";
+        if op=="2b" { code="482d"; }
+        if op=="3b" { code="483d"; }
+        if op=="0faf" { code="4869c0"; }
+        image::write(t,concat(code,cut(value,1,9)));
+        return;
+    }
+    if byteAt(value,0)==36 { registerOperand(t,value,op,0,false); }
+    else { image::write(t,cat(concat("48",op),"85",image::disp(value))); }
+}
 fn access(t: Table, value: Str, r: Str, load: Bool) {
     if !binary(t) {
         if load { line(t,cat(cat("movq ",value,","),r,"")); }
         else { line(t,cat(cat("movq ",r,","),value,"")); }
+        return;
+    }
+    // A just-stored result is still in RAX until another instruction
+    // or a control-flow join. Forward it without a stack round trip.
+    if load && value==lookup(t,"raxSlot") && lookup(t,"raxEnd")==lookup(t,"pc64") {
+        if r=="%rax" { return; }
+        if r=="%rdi" { image::write(t,"4889c7"); return; }
+        if r=="%rsi" { image::write(t,"4889c6"); return; }
+    }
+    if byteAt(value,0)==35 {
+        var imm="b8";
+        if r=="%rcx" { imm="b9"; }
+        if r=="%rdx" { imm="ba"; }
+        if r=="%rdi" { imm="bf"; }
+        if r=="%rsi" { imm="be"; }
+        if r=="%r8" { imm="41b8"; }
+        if r=="%r9" { imm="41b9"; }
+        image::write(t,concat(imm,cut(value,1,9)));
+        return;
+    }
+    if byteAt(value,0)==36 {
+        var field=0;
+        if r=="%rcx" || r=="%r9" { field=1; }
+        if r=="%rdx" { field=2; }
+        if r=="%rdi" { field=7; }
+        if r=="%rsi" { field=6; }
+        var opcode="89";
+        if load { opcode="8b"; }
+        registerOperand(t,value,opcode,field,r=="%r8" || r=="%r9");
         return;
     }
     var prefix="48";
@@ -46,6 +107,10 @@ fn access(t: Table, value: Str, r: Str, load: Bool) {
     if r=="%r8" { prefix="4c"; }
     if r=="%r9" { prefix="4c"; suffix="8d"; }
     image::write(t,concat(cat(prefix,op,suffix),image::disp(value)));
+    if !load && r=="%rax" {
+        put(t,"raxEnd",lookup(t,"pc64"));
+        put(t,"raxSlot",value);
+    }
 }
 fn label(t: Table) -> Str { return concat(".L",fresh(t)); }
 fn place(t: Table, name: Str) {
@@ -91,6 +156,11 @@ fn keep(t: Table, k: Str) -> Expr {
     return Expr(k,dest);
 }
 fn literal(t: Table, k: Str, value: Str) -> Expr {
+    // # + little-endian imm32 + decimal payload. Materialize only at use.
+    if k=="Int" && (hasKey(t,"freestanding") || hasKey(t,"raw")) && bytes(value)<=10 && byteAt(value,0)>=48 && byteAt(value,0)<=57 {
+        let num=number(value);
+        if num<=2147483647 { return Expr(k,cat("#",image::little(num,4),value)); }
+    }
     if k=="Str" {
         let text=label(t);
         constant(t,text,value);
@@ -104,7 +174,66 @@ fn literal(t: Table, k: Str, value: Str) -> Expr {
     }
     return keep(t,k);
 }
+fn smallConstant(t: Table, slotName: Str) -> Int {
+    if byteAt(slotName,0)!=35 { return 0; }
+    return number(cut(slotName,9,bytes(slotName)));
+}
+// Signed remainder by a positive constant. For 2^k < d < 2^(k+1)
+// compute ceil(2^(64+k)/d) - 2^64 by long division without overflow.
+// The reciprocal rounds upward by <1 unit, so the error for |x| <=
+// 2^63 is below 1/d. Correct the negative quotient toward zero.
+fn remainder(t: Table, input: Str, d: Int) -> Expr {
+    var k=0;
+    var power=1;
+    while power*2<=d { power*=2; k+=1; }
+    access(t,input,"%rdi",true);
+    if power==d {
+        image::write(t,cat("4889f848c1f83f4825",image::little(d-1,4),"4889c14801f84825"));
+        image::write(t,concat(image::little(d-1,4),"4829c8"));
+    } else {
+        var r=d-power;
+        var q=0;
+        var i=0;
+        while i<63 {
+            r*=2; q*=2;
+            if r>=d { r-=d; q+=1; }
+            i+=1;
+        }
+        // A one-bit shorter reciprocal needs no high-word adjustment
+        // when its rounding error r/d is small enough.
+        if r<power {
+            let magic=9223372036854775807-q+1;
+            image::write(t,cat("48b8",image::little(magic,8),"48f7ef48c1fa"));
+            image::write(t,image::little(k-1,1));
+        } else {
+            q=q*2+r*2/d;
+            image::write(t,cat("48b8",image::little(-q,8),"48f7ef4801fa48c1fa"));
+            image::write(t,image::little(k,1));
+        }
+        image::write(t,"4889f848c1e83f4801c2");
+        if d==power*2-1 {
+            // x - q*(2^n-1) = (x+q) - (q<<n), modulo one word.
+            image::write(t,cat("488d041748c1e2",image::little(k+1,1),"4829d0"));
+        } else {
+            image::write(t,cat("4869d2",image::little(d,4),"4889f84829d0"));
+        }
+    }
+    return keep(t,"Int");
+}
 fn test(t: Table, value: Str, branch: Str, target: Str) {
+    if binary(t) && lookup(t,"flagsEnd")==lookup(t,"pc64") && lookup(t,"raxSlot")==value && branch=="je " {
+        // This guard consumes the comparison exactly once. Discard
+        // SETcc, MOVZX and the stack spill in the current fixup chunk.
+        let chunk=lookup(t,"chunk");
+        let start=lookup(t,"flagsStart");
+        let size=number(lookup(t,"pc64"))-number(start);
+        put(t,"chunk",cut(chunk,0,bytes(chunk)-size*2));
+        put(t,"pc64",start);
+        put(t,"flagsEnd","");
+        put(t,"raxSlot","");
+        image::fix(t,concat("0f",lookup(t,"flagsFalse")),target,true);
+        return;
+    }
     line(t,concat("cmpq $0,",value));
     if binary(t) { image::write(t,cat("4883bd",image::disp(value),"00")); }
     machine::branch(t,branch,target);
@@ -121,11 +250,37 @@ fn enter(t: Table, name: Str) {
 }
 fn prologue(t: Table, id: Str) {
     code(t,"pushq %rbp\nmovq %rsp,%rbp","554889e5");
-    if binary(t) { image::fix(t,"4881ec",concat(id,"_size"),false); }
+    if binary(t) {
+        if lookup(t,"imageOS")=="--windows-x64" && (hasKey(t,"freestanding") || hasKey(t,"raw")) {
+            // eax = frame bytes. Walk the stack in page increments, touching
+            // each page before proceeding so Windows can move its guard.
+            image::fix(t,"b8",concat(id,"_size"),false);
+            image::write(t,"3d0010000072114881ec001000008504242d00100000ebe84829c4850424");
+        } else { image::fix(t,"4881ec",concat(id,"_size"),false); }
+    }
     line(t,cat("subq $",id,"_size,%rsp"));
+}
+fn pollHeap(t: Table) {
+    if hasKey(t,"freestanding") {
+        // r15 owns the arena. A positive allocation budget skips collection.
+        image::write(t,"49837f18007f05");
+    }
+    branch(t,"call ","gran_collect");
 }
 fn activate(t: Table, count: Int) {
     if hasKey(t,"raw") { return; }
+    if hasKey(t,"freestanding") && lookup(t,"suspends")=="" {
+        let id=lookup(t,"frame64");
+        put(t,concat(id,"_args"),digits(count));
+        address(t,concat(id,"_map"),"%rsi");
+        // Publish the frame and zero only the area below the arguments.
+        image::write(t,"488975f849892f4889e731c0");
+        image::fix(t,"b9",concat(id,"_clear"),false);
+        image::write(t,"f348ab");
+        pollHeap(t);
+        image::write(t,"53415441554156");
+        return;
+    }
     code(t,"movq %rbp,%rdi","4889ef");
     address(t,concat(lookup(t,"frame64"),"_map"),"%rsi");
     code(t,cat("movq $",digits(count),",%rdx"),concat("ba",image::little(count,4)));
@@ -167,6 +322,12 @@ fn pause(t: Table, job: Expr, k: Str) -> Expr {
     return keep(t,k);
 }
 fn leave(t: Table, value: Str) {
+    if hasKey(t,"freestanding") && lookup(t,"suspends")=="" {
+        image::write(t,"488b4500498907");
+        if value!="" { access(t,value,"%rax",true); }
+        image::write(t,"415e415d415c5bc9c3");
+        return;
+    }
     if hasKey(t,"raw") {
         if value!="" { access(t,value,"%rax",true); }
         image::write(t,"c9c3");
@@ -185,6 +346,10 @@ fn leave(t: Table, value: Str) {
 fn end(t: Table) {
     let id=lookup(t,"frame64");
     let tags=lookup(t,"slots64");
+    if hasKey(t,concat(id,"_args")) {
+        let n=number(lookup(t,concat(id,"_args")));
+        image::define(t,concat(id,"_clear"),digits((bytes(tags)+2)/2*2-1-n));
+    }
     line(t,cat(cat(".set ",id,"_size,"),digits((bytes(tags)+2)/2*16),""));
     if binary(t) { image::define(t,concat(id,"_size"),digits((bytes(tags)+2)/2*16)); }
     if hasKey(t,"raw") { return; }
@@ -210,7 +375,63 @@ fn arguments(t: Table, values: Str, record: Bool) {
     }
 }
 fn invoke(t: Table, k: Str, symbol: Str, values: Str) -> Expr {
+    if (hasKey(t,"freestanding") || hasKey(t,"raw")) && (symbol=="gran_add" || symbol=="gran_sub" || symbol=="gran_mul") {
+        let split=image::seek(values,0,44);
+        let left=cut(values,0,split);
+        let right=cut(values,split+2,bytes(values));
+        var op="03";
+        if symbol=="gran_sub" { op="2b"; }
+        if symbol=="gran_mul" { op="0faf"; }
+        if symbol!="gran_sub" && lookup(t,"raxSlot")==right && lookup(t,"raxEnd")==lookup(t,"pc64") {
+            operand(t,left,op);
+        } else {
+            access(t,left,"%rax",true);
+            operand(t,right,op);
+        }
+        image::fix(t,"0f80","trapOverflow",true);
+        return keep(t,k);
+    }
+    if lookup(t,"lengthSource")!="" {
+        let source=lookup(t,"lengthSource");
+        let length=lookup(t,"lengthSlot");
+        if symbol=="gran_bytes" && values==source { return Expr("Int",length); }
+        if symbol=="gran_byteAt" && cut(values,0,image::seek(values,0,44))==source {
+            arguments(t,values,false);
+            // Unsigned comparison rejects both negative and past-end indices.
+            image::write(t,concat("483bb5",image::disp(length)));
+            image::write(t,"48c7c0ffffffff73040fb60437");
+            return keep(t,k);
+        }
+    }
     arguments(t,values,false);
+    if hasKey(t,"freestanding") || hasKey(t,"raw") {
+        if symbol=="gran_bytes" || symbol=="gran_byteAt" {
+            let slow=label(t);
+            let done=label(t);
+            // Only managed strings carry a length. Literals use lengthZ.
+            image::write(t,"498d87001000004839c7");
+            image::fix(t,"0f82",slow,true);
+            image::write(t,"493b7f08");
+            image::fix(t,"0f83",slow,true);
+            image::write(t,"488b47f8");
+            if symbol=="gran_byteAt" {
+                image::write(t,"4839c648c7c0ffffffff73040fb60437");
+            }
+            image::fix(t,"e9",done,true);
+            place(t,slow);
+            branch(t,"call ",symbol);
+            place(t,done);
+            return keep(t,k);
+        }
+        if symbol=="gran_len" { image::write(t,"488b4708"); return keep(t,k); }
+    }
+    if hasKey(t,"raw") {
+        if symbol=="g_store" { image::write(t,"488937"); return keep(t,k); }
+        if symbol=="g_storeByte" { image::write(t,"408837"); return keep(t,k); }
+        if symbol=="g_state" { image::write(t,"4c89f8"); return keep(t,k); }
+        if symbol=="g_load" { image::write(t,"488b07"); return keep(t,k); }
+        if symbol=="g_octet" { image::write(t,"0fb607"); return keep(t,k); }
+    }
     branch(t,"call ",symbol);
     if k=="Bool" || k=="Byte" { code(t,"movzbq %al,%rax","480fb6c0"); }
     return keep(t,k);
@@ -251,7 +472,7 @@ fn compare(t: Table, op: Str, a: Expr, b: Expr) -> Expr {
     } else {
         let signed=a.kind=="Int";
         access(t,a.code,"%rax",true);
-        if binary(t) { image::write(t,concat("483b85",image::disp(b.code))); }
+        if binary(t) { operand(t,b.code,"3b"); }
         line(t,cat("cmpq ",b.code,",%rax"));
         if op=="!=" { condition="ne"; }
         if op=="<" { condition="b"; if signed { condition="l"; } }
@@ -270,7 +491,14 @@ fn compare(t: Table, op: Str, a: Expr, b: Expr) -> Expr {
         if condition=="le" { op="9e"; }
         if condition=="g" { op="9f"; }
         if condition=="ge" { op="9d"; }
+        put(t,"flagsStart",lookup(t,"pc64"));
         image::write(t,cat("0f",op,"c0480fb6c0"));
+        // SETcc, MOVZX and the spill all preserve the comparison flags.
+        let saved=keep(t,"Bool");
+        put(t,"flagsEnd",lookup(t,"pc64"));
+        let cc=image::seek("0123456789abcdef",0,byteAt(op,1));
+        put(t,"flagsFalse",image::pair(128+cc+1-2*(cc%2)));
+        return saved;
     }
     line(t,cat("set",condition," %al\nmovzbq %al,%rax"));
     return keep(t,"Bool");

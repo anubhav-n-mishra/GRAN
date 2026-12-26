@@ -38,6 +38,7 @@ fn primitives(t: Table) {
     intrinsic(t,"ptr",1,"4889f8c3");
     intrinsic(t,"state",0,"4c89f8c3");
     intrinsic(t,"load",1,"488b07c3");
+    intrinsic(t,"asciiMask",1,"f30f6f07660fefc9660f64c1660fd7c0c3");
     intrinsic(t,"octet",1,"0fb607c3");
     intrinsic(t,"store",2,"488937c3");
     intrinsic(t,"storeByte",2,"408837c3");
@@ -66,6 +67,11 @@ fn primitives(t: Table) {
     instruction(t,"apply","4889f84889f7488b7010ff6008");
     instruction(t,"not","4889f883f001c3");
     instruction(t,"magnitude","4889f848f7d8480f48c7c3");
+    // Inlined arithmetic branches from an aligned caller, unlike the
+    // out-of-line helpers which already have a return address.
+    image::mark(t,"trapOverflow");
+    image::fix(t,"e8","g_overflow",true);
+    image::write(t,"0f0b");
     checked(t,"add","4889f84801f0","0f80");
     checked(t,"sub","4889f84829f0","0f80");
     checked(t,"neg","4889f848f7d8","0f80");
@@ -89,6 +95,7 @@ fn linuxCall(t: Table, name: Str, count: Int, number: Int) {
 }
 fn linux(t: Table) {
     linuxCall(t,"sysMap",6,9);
+    linuxCall(t,"sysAdvise",3,28);
     linuxCall(t,"sysUnmap",2,11);
     linuxCall(t,"sysExit",1,60);
     linuxCall(t,"sysRead",3,0);
@@ -98,6 +105,7 @@ fn linux(t: Table) {
     linuxCall(t,"sysReadlink",3,89);
     linuxCall(t,"sysUnlink",1,87);
     linuxCall(t,"sysLstat",2,6);
+    linuxCall(t,"sysFstat",2,5);
     linuxCall(t,"sysMkdir",2,83);
     linuxCall(t,"sysChdir",1,80);
     linuxCall(t,"sysRename",2,82);
@@ -153,6 +161,7 @@ fn windows(t: Table) {
     win(t,"GetStdHandle",1);
     win(t,"WriteFile",5);
     win(t,"ReadFile",5);
+    win(t,"GetFileSizeEx",2);
     win(t,"GetCommandLineW",0);
     win(t,"GetModuleFileNameW",3);
     win(t,"MultiByteToWideChar",6);
@@ -184,8 +193,8 @@ fn windows(t: Table) {
     intrinsic(t,"startProcess",3,"4883ec58488974244048895424484889f931d24531c04531c948c744242001000000488954242848895424304889542438");
     image::fix(t,"ff15",concat("iat",index),true);
     image::write(t,"4883c458c3");
+    win(t,"VirtualFree",3);
     if hasKey(t,"fetchHost") {
-        win(t,"VirtualFree",3);
         win(t,"GetSystemTimeAsFileTime",1);
         win(t,"GetEnvironmentVariableW",3);
         intrinsic(t,"requestEntry",0,"488d0501000000c3575641574889cf4c8b7f28");
@@ -264,8 +273,8 @@ fn pe(t: Table, out: Table) -> Str {
     pushText(h,"06000000000000000600000000000000");
     pushText(h,word(base+page(dataSize)));
     pushText(h,"000200000000000003006001");
-    // Precommit stack so the normal GRAN frame prologue never skips a guard.
-    pushText(h,"0000000100000000000000010000000000001000000000000010000000000000");
+    // Reserve 16 MiB but commit 64 KiB. Large frames probe each guard page.
+    pushText(h,"0000000100000000000001000000000000001000000000000010000000000000");
     pushText(h,"00000000100000000000000000000000");
     pushText(h,concat(word(base),word((groups+1)*20)));
     pushText(h,image::little(0,24));
@@ -573,6 +582,7 @@ fn link(app: Table) -> Str {
     let t=dictionary();
     let win64=lookup(app,"imageOS")=="--windows-x64";
     put(t,"raw","yes");
+    if win64 { put(t,"imageOS","--windows-x64"); }
     put(t,"sourceRoot",lookup(app,"sourceRoot"));
     put(t,"machine","yes");
     put(t,"image","yes");

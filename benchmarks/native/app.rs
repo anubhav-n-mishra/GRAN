@@ -1,5 +1,13 @@
 const MOD: i64 = 2147483647;
 
+#[cfg(library_sort)]
+fn sorted(xs: &[i64]) -> Vec<i64> {
+    let mut out = xs.to_vec();
+    out.sort();
+    out
+}
+
+#[cfg(not(library_sort))]
 fn sorted(xs: &[i64]) -> Vec<i64> {
     if xs.len()<=1 {return xs.to_vec();}
     let mid=xs.len()/2;

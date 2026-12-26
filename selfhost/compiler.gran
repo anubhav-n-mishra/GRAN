@@ -367,6 +367,7 @@ fn standard(t: Table, name: Str, n: Int, host: Bool) -> Int {
         error(t, concat(name, " requires a native or Node target"));
     }
     if host { put(t,"io","yes"); }
+    if name=="lists" { put(t,"standardLists","yes"); }
     let path = cat("selfhost/std/", name, ".gran");
     lex(t, path, kit(t,path));
     put(t, key("module", name), "yes");
@@ -908,6 +909,42 @@ fn showTypes(types: Str) -> Str {
     }
     return cat("(", finish(out), ")");
 }
+// Only inline a closed arithmetic expression. The argument has already
+// been evaluated once and the original function still gets type checked.
+fn arithmeticBody(t: Table, name: Str, param: Str) -> Bool {
+    let body=lookup(t,key("body",name));
+    if body=="" || param=="" { return false; }
+    let start=number(body)+1;
+    if lookup(t,digits(start))!="return" { return false; }
+    var i=start+1;
+    while i<start+14 {
+        let w=lookup(t,digits(i));
+        if w==";" { return lookup(t,digits(i+1))=="}"; }
+        if w!=param && w!="+" && w!="-" && w!="*" && w!="/" && w!="%" {
+            if bytes(w)==0 { return false; }
+            var j=0;
+            while j<bytes(w) {
+                if byteAt(w,j)<48 || byteAt(w,j)>57 { return false; }
+                j+=1;
+            }
+        }
+        i+=1;
+    }
+    return false;
+}
+fn inlineArithmetic(t: Table, name: Str, param: Str, value: Str) -> Expr {
+    let pos=lookup(t,"pos");
+    let scope=lookup(t,"scope");
+    let mut=lookup(t,key("mut",value));
+    put(t,"scope",fresh(t));
+    bind(t,param,"Int",value,false);
+    put(t,"pos",digits(number(lookup(t,key("body",name)))+2));
+    let result=expression(t,1);
+    put(t,"pos",pos);
+    put(t,"scope",scope);
+    put(t,key("mut",value),mut);
+    return result;
+}
 fn call(t: Table, original: Str, receiver: Expr, token: Str) -> Expr {
     var params = "";
     var values = "";
@@ -1060,6 +1097,13 @@ fn call(t: Table, original: Str, receiver: Expr, token: Str) -> Expr {
         }
     }
     if x64(t) {
+        if hasKey(t,"freestanding") {
+            if name=="lists::sorted" && hasKey(t,"standardLists") { callee="gran_sortedInts"; }
+            if k=="Int" && params=="Int:" && lookup(t,"suspends")=="" && lookup(t,"lambda")=="" {
+                let param=lookup(t,key(key("param",name),"0"));
+                if arithmeticBody(t,name,param) { return inlineArithmetic(t,name,param,values); }
+            }
+        }
         if name=="resource" { put(t,"kitResource","yes"); }
         if name=="runtimeFree" {
             if hasKey(t,"freestanding") { return machine::literal(t,"Bool","true"); }
@@ -1359,6 +1403,10 @@ fn combine(t: Table, op: Str, a: Expr, b: Expr) -> Expr {
     if op == "/" { symbol = "div"; }
     if op == "%" { symbol = "rem"; }
     if a.kind != "Int" { symbol = cat(a.kind, "_", symbol); }
+    if symbol=="rem" && hasKey(t,"freestanding") {
+        let d=machine::smallConstant(t,b.code);
+        if d>=2 { return machine::remainder(t,a.code,d); }
+    }
     if x64(t) { return machine::invoke(t,a.kind,concat("gran_",symbol),cat(a.code,", ",b.code)); }
     return storeTemp(t, a.kind, cat(cat("rt_", symbol, "("), cat(a.code, ", ", b.code), ")"));
 }
@@ -1613,6 +1661,19 @@ fn debugPoint(t: Table) {
     let head = cat("rt_debug(\"",lookup(t,"debugFn"),"\",");
     emit(t,cat(cat(head,line,",{"),vars,"});"));
 }
+// Recognize a direct byte iteration guard. Cache the immutable source
+// by slot, so a shadowing declaration cannot inherit its length.
+fn cacheLength(t: Table) {
+    if !hasKey(t,"freestanding") || lookup(t,"suspends")!="" { return; }
+    let i=number(lookup(t,"pos"));
+    if lookup(t,digits(i+1))!="<" || lookup(t,digits(i+2))!="bytes" ||
+       lookup(t,digits(i+3))!="(" || lookup(t,digits(i+5))!=")" { return; }
+    let source=findBinding(t,lookup(t,digits(i+4)));
+    if source=="" || lookup(t,key("kind",source))!="Str" || lookup(t,key("mut",source))!="" { return; }
+    let length=machine::invoke(t,"Int","gran_bytes",source);
+    put(t,"lengthSource",source);
+    put(t,"lengthSlot",length.code);
+}
 fn statement(t: Table) -> Bool {
     if lookup(t,"debugFile") != "" { debugPoint(t); }
     var mark = "";
@@ -1630,11 +1691,14 @@ fn statement(t: Table) -> Bool {
     if accept(t, "while") {
         var top="";
         var exitLoop="";
+        let source=lookup(t,"lengthSource");
+        let length=lookup(t,"lengthSlot");
+        cacheLength(t);
         if x64(t) {
             top=machine::label(t);
             exitLoop=machine::label(t);
             machine::place(t,top);
-            if !hasKey(t,"raw") { machine::branch(t,"call ","gran_collect"); }
+            if !hasKey(t,"raw") { machine::pollHeap(t); }
         }
         emit(t, "while (true) {");
         if native(t) { emit(t, "rt_collect();"); }
@@ -1644,6 +1708,8 @@ fn statement(t: Table) -> Bool {
         emit(t, cat("if (!(", guard.code, ")) break;"));
         if x64(t) { machine::test(t,guard.code,"je ",exitLoop); }
         block(t);
+        put(t,"lengthSource",source);
+        put(t,"lengthSlot",length);
         if x64(t) { machine::branch(t,"jmp ",top); machine::place(t,exitLoop); }
         restoreRoots(t, mark);
         emit(t, "}");
@@ -1700,7 +1766,8 @@ fn statement(t: Table) -> Bool {
         if value.kind=="Unit" { error(t,"cannot bind a void call"); }
         var id = localSlot(t, value.kind, fresh(t));
         if x64(t) {
-            id=machine::slot(t,value.kind);
+            if mutable && value.kind=="Int" { id=machine::integerLocal(t); }
+            else { id=machine::slot(t,value.kind); }
             machine::move(t,value.code,id);
         }
         bind(t, name, value.kind, id, mutable);
@@ -1998,9 +2065,9 @@ fn projectTests(dir: Str, nativeTests: Bool) {
 fn main() {
     let command = argument(1);
     if command == "--version" {
-        if standaloneDriver() { print("GRAN self-hosted 0.1.0-beta.4-dev (standalone)"); }
-        else if runtimeFree() { print("GRAN self-hosted 0.1.0-beta.4-dev (freestanding)"); }
-        else { print("GRAN self-hosted 0.1.0-beta.4-dev"); }
+        if standaloneDriver() { print("GRAN self-hosted 1.0.0-testing.0 (standalone)"); }
+        else if runtimeFree() { print("GRAN self-hosted 1.0.0-testing.0 (freestanding)"); }
+        else { print("GRAN self-hosted 1.0.0-testing.0"); }
         return;
     }
     if command == "--help" || command == "" {

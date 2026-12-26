@@ -7,6 +7,14 @@ using I = std::int64_t;
 using List = std::vector<I>;
 constexpr I modulus = 2147483647;
 
+#ifdef LIBRARY_SORT
+#include <algorithm>
+List sorted(const List& xs, size_t start, size_t end) {
+    List out(xs.begin()+start, xs.begin()+end);
+    std::stable_sort(out.begin(), out.end());
+    return out;
+}
+#else
 List sorted(const List& xs, size_t start, size_t end) {
     if (start == end) return {};
     if (end-start == 1) return {xs[start]};
@@ -21,6 +29,7 @@ List sorted(const List& xs, size_t start, size_t end) {
     }
     return out;
 }
+#endif
 int main(int argc, char** argv) {
     if(argc != 3) return 1;
     std::string mode(argv[1]);

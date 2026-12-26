@@ -48,7 +48,11 @@ fn define(t: Table, name: Str, value: Str) {
     if hasKey(t,id) { fail(concat("duplicate x64 symbol ",name)); }
     put(t,id,value);
 }
-fn mark(t: Table, name: Str) { define(t,name,lookup(t,"pc64")); }
+fn mark(t: Table, name: Str) {
+    // A branch can enter with a different accumulator.
+    put(t,"raxSlot","");
+    define(t,name,lookup(t,"pc64"));
+}
 fn fix(t: Table, opcode: Str, symbol: Str, relative: Bool) {
     write(t,opcode);
     let index=lookup(t,"fixups");

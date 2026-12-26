@@ -148,3 +148,12 @@ fn joinRange(child: Int) -> Bool {
     while result== -4 { result=sysWait(child,status,0,0); }
     return result==child && load(status)==0;
 }
+
+fn fileHint(fd: Int) -> Int {
+    let stat=alloc(144,0);
+    if sysFstat(fd,stat)!=0 || octet(stat+25)/16!=8 { return 0; }
+    return load(stat+48);
+}
+
+// MADV_DONTNEED is advisory. A later write faults pages back in.
+fn discard(start: Int,n: Int) { sysAdvise(start,n,4); }

@@ -183,3 +183,13 @@ fn joinRange(handle: Int) -> Bool {
     CloseHandle(handle);
     return good;
 }
+
+fn fileHint(fd: Int) -> Int {
+    let n=state()+96;
+    if GetFileSizeEx(fd,n)==0 { return 0; }
+    return load(n);
+}
+
+// MEM_DECOMMIT keeps the address range reserved. The allocator commits
+// the interior again before a reused block is cleared.
+fn discard(start: Int,n: Int) { VirtualFree(start,n,16384); }

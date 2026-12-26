@@ -86,6 +86,11 @@ with tempfile.TemporaryDirectory(dir="target") as tmp:
         "Rust": ["rustc", "--target", "x86_64-pc-windows-gnu", "-C", "opt-level=3",
                  "-C", "strip=symbols", src/"app.rs"],
         "C++": ["g++", "-std=c++17", "-O3", "-static", "-s", src/"app.cpp"]}
+    library = "--library-sort" in sys.argv[2:]
+    if library:
+        commands["Rust"].extend(["--cfg", "library_sort"])
+        commands["C++"].append("-DLIBRARY_SORT")
+    results["sort_mode"] = "stable library copies" if library else "original applications"
     workloads = cases(base)
     results["expected"] = {k:v for k, (_, v) in workloads.items()}
     results["bytes"] = {}
@@ -109,4 +114,5 @@ with tempfile.TemporaryDirectory(dir="target") as tmp:
         results[task] = samples
         for lang, data in samples.items():
             print(task, lang, [median(col) for col in zip(*data)], flush=True)
-    (base.parent/"native-results.json").write_text(json.dumps(results, indent=2)+"\n", encoding="utf8")
+    report = "library-results.json" if library else "native-results.json"
+    (base.parent/report).write_text(json.dumps(results, indent=2)+"\n", encoding="utf8")

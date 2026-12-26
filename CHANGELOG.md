@@ -4,6 +4,7 @@
 
 ### Self-hosted 0.1.0-beta.4-dev
 
+- Reduced initial Windows stack commitment and native heap waste. Optimized checked integer loops, immutable string traversal, file validation and stable integer sorting. See the [native comparison](benchmarks/native/README.md).
 - Added [standalone compiler and application builds](docs/freestanding.md#exclude-optional-system-libraries) without SQLite or outbound DNS/HTTPS providers. Added `gran fetch PROJECT --from DIRECTORY` to verify and import offline packages.
 - Added [GRAN SQL](docs/gran-sql.md) with up to 32 tables, inner and left joins, typed columns, parameter binding and cross-table transactions. Older single-table files upgrade on committing a second table. The standalone task API uses a separate `.gsql` data file.
 - Added nonblocking IPv4 and IPv6 connections and writes, hostname and HTTPS jobs, concurrent Redis operations and an [async client](examples/portable_async_client.gran). Local Windows and Linux runtime checks passed.

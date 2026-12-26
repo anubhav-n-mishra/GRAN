@@ -40,6 +40,61 @@ try {
     run("build",join(root,"examples/portable_counter.gran"),"-o",counter);
     assert.equal(execFileSync(counter,[],options).trim(),"1");
     assert.equal(execFileSync(counter,[],options).trim(),"2");
+    // Check the constant-divisor paths against an independent signed oracle.
+    const divisors=[2,3,4,5,7,10,13,17,31,63,64,127,257,1000,65537,1234567891,2147483646,2147483647];
+    const values=[-9223372036854775808n,-9223372036854775807n,-4294967296n,-64n,-1n,0n,1n,64n,9223372036854775807n];
+    const literals=values.map(x=>x===values[0]?"(-9223372036854775807-1)":String(x));
+    src("signed.gran",`fn report(x:Int){`+divisors.map(d=>"print(x%"+d+");").join("")+
+        "} fn main(){"+literals.map(x=>"report("+x+");").join("")+"}");
+    assert.equal(run("run","signed.gran"),values.flatMap(x=>divisors.map(d=>x%BigInt(d))).join("\n"));
+    src("checked.gran","fn twice(x:Int)->Int{return x*2;} fn main(){print(twice(9223372036854775807));}");
+    assert.throws(()=>run("run","checked.gran"),/Int overflow/);
+    // A recursive frame larger than a page must grow past initial commitment.
+    src("frames.gran","fn depth(n:Int)->Int{var a=1;var b=2;var c=3;var d=4;"+
+        Array.from({length:600},(_,i)=>"let v"+i+"=n;").join("")+
+        "if n==0{return 0;} let r=depth(n-1);return r+a+b+c+d+v599;} fn main(){print(depth(32));}");
+    assert.equal(run("run","frames.gran"),"848");
+    const input=Array.from({length:513},(_,i)=>(i*103)%47-23);
+    src("sorted.gran","fn main(){let xs=["+input.join(",")+"]; let ys=lists::sorted(xs);"+
+        "var i=0;while i<len(ys){print(ys[i]);i+=1;} print(xs[0]);print(xs[1]);}");
+    assert.equal(run("run","sorted.gran"),[...input.slice().sort((a,b)=>a-b),...input.slice(0,2)].join("\n"));
+    // Large stable integer sort exercises signed byte ordering, duplicate
+    // keys, skipped digits, immutable prefixes and large block reuse.
+    src("large.gran",`fn main(){
+        var xs:List<Int>=[9223372036854775807,-9223372036854775807-1];
+        var i=0;
+        while i<80000 {xs=append(xs,(i*103)%4099-2049);i+=1;}
+        let alias=xs;
+        var round=0;
+        while round<6 {
+            let ys=lists::sorted(xs);
+            if ys[0]!= -9223372036854775807-1 || ys[80001]!=9223372036854775807 {fail("limits");}
+            i=1;
+            while i<len(ys) {if ys[i]<ys[i-1]{fail("order");} i+=1;}
+            round+=1;
+        }
+        print(alias[0]); print(alias[2]); print(len(alias));
+    }`);
+    assert.equal(run("run","large.gran"),"9223372036854775807\n-2049\n80002");
+    src("bounds.gran",`fn scan(s:Str){var i= -1;while i<bytes(s){
+        print(byteAt(s,i));print(byteAt(s,bytes(s)));i+=1;}}
+        fn main(){scan("ab");scan(concat("a","b"));var t="xyz";var i=0;
+        while i<bytes(t){print(byteAt(t,i));t="";i+=1;}}`);
+    assert.equal(run("run","bounds.gran"),[...Array(2).fill([-1,-1,97,-1,98,-1]).flat(),120].join("\n"));
+
+    // The ASCII fast path must fall back on any zero or high bit, even
+    // across SIMD, file-chunk and heap size-class boundaries.
+    src("text.gran",`fn main(){match files::read("input.txt"){
+        Ok(s)=>{print(bytes(s));},Err(e)=>{print("invalid");}}}`);
+    const reader=path("text"+ext);
+    run("build","text.gran","-o",reader);
+    for(const n of [0,15,16,31,16383,65537,131071]) {
+        for(const [tail,expected] of [[Buffer.from("é😀"),String(n+6)],
+            [Buffer.from([0,65]),"invalid"],[Buffer.from([0xf0,0x90]),"invalid"]]) {
+            src("input.txt",Buffer.concat([Buffer.alloc(n,65),tail]));
+            assert.equal(execFileSync(reader,[],options).trim(),expected);
+        }
+    }
     // Repeated allocations force collection while the suspended task owns
     // records, list elements, a dictionary and an immutable string snapshot.
     src("churn.gran", 'struct Box { text:Str } async fn churn()->Int { var i=0; let t=dictionary(); '+
