@@ -2,6 +2,8 @@
 
 **GRAN 1.0.0.0-testing is in development.** Expect bugs, unexpected errors and changes between builds. Use test projects and back up your data. [Report a problem](https://github.com/anubhav-n-mishra/GRAN/issues/new/choose) or [report a security issue privately](../SECURITY.md).
 
+For development builds, see [native desktop kits](native-host.md). The testing release below predates these installers.
+
 ## Terminal install on Windows, macOS or Linux
 
 Install [Node.js 24 or later with npm](https://nodejs.org/). Check `node --version` and `npm --version`. If you already have a `gran` command, check `Get-Command gran -All` in PowerShell or `command -v gran` on Unix. Choose one installation for your PATH.

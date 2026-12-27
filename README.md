@@ -12,6 +12,10 @@ A statically typed language for native applications, services and the browser. G
 > [!WARNING]
 > GRAN is still in development. This testing prerelease can produce incorrect results, compiler errors or unexpected crashes. Keep backups and use disposable test data. Please [open an issue](https://github.com/anubhav-n-mishra/GRAN/issues/new/choose) with a small example, expected and actual behavior, OS and `gran --version`. Report security problems [privately](SECURITY.md).
 
+## Development builds
+
+The [native desktop guide](docs/native-host.md) covers experimental offline installers for Windows, Linux and macOS on x64 and ARM64. These builds use a system C compiler for native programs and run without Node.js. They are separate from the published testing assets. The [browser storage guide](docs/browser.md#saving-across-tabs) explains the concurrent editing fix and one-time data migration.
+
 ## Run your first program
 
 Install Node.js 24 or newer with npm on Windows, macOS or Linux. This command installs the portable compiler from the GitHub release. It uses the npm version `1.0.0-testing.0` for the four-part release label.

@@ -2067,6 +2067,7 @@ fn main() {
     if command == "--version" {
         if standaloneDriver() { print("GRAN self-hosted 1.0.0-testing.0 (standalone)"); }
         else if runtimeFree() { print("GRAN self-hosted 1.0.0-testing.0 (freestanding)"); }
+        else if machineTarget()=="--native" { print("GRAN self-hosted 1.0.0-testing.0 (native host)"); }
         else { print("GRAN self-hosted 1.0.0-testing.0"); }
         return;
     }
@@ -2097,12 +2098,16 @@ fn main() {
         let target=machineTarget();
         if target=="" { fail("rebuild requires Windows or Linux x64"); }
         let context=dictionary();
-        put(context,"freestanding","yes");
+        if target!="--native" { put(context,"freestanding","yes"); }
         put(context,"compilerSources","yes");
         if strict { put(context,"standalone","yes"); }
         put(context,"sourceRoot",root);
         let entry="selfhost/compiler.gran";
-        saveHex(argument(flag+1),compile(entry,target,"",kit(context,entry),false,context));
+        if target=="--native" {
+            if strict { fail("--standalone requires the freestanding x64 compiler"); }
+            let code=compile(entry,target,"",kit(context,entry),false,context);
+            linkNative(argument(flag+1),concat("#define GRAN_NATIVE_HOST 1\n",code));
+        } else { saveHex(argument(flag+1),compile(entry,target,"",kit(context,entry),false,context)); }
         return;
     }
     if command=="init" || command=="lock" || command=="fetch" || command=="test" {
@@ -2220,6 +2225,7 @@ fn main() {
         else { saveHex(dest,output); }
         return;
     }
+    if command=="run" && mode=="--native" { runImage(output); return; }
     if command == "run" || command == "debug" { executeJS(output); return; }
     if mode == "--native" { linkNative(dest, output); } else { saveText(dest, output); }
 }

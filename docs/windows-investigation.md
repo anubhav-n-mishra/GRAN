@@ -76,3 +76,9 @@ The following measurements refer to the incident snapshot, before further develo
 The bytes identified by the recorded hash are reproducible from source. There is insufficient evidence to call it a false positive or to identify a malicious code path. Matching hashes are evidence of identity, not a safety verdict. No quarantined file was opened or restored in this investigation. No exclusions, signature changes or vendor submissions were made.
 
 A separate security reviewer should examine the historical source and signed provenance, if available. Obtain a verdict through [Microsoft Security Intelligence](https://www.microsoft.com/en-us/wdsi/filesubmission) with authorization to submit the relevant artifact. Record the case ID, verdict, any remediation and subsequent unchanged-suite result with normal protection enabled. Keep the release hold until the evidence supports lifting it.
+
+## Follow-up for the native desktop kits
+
+On 2026-12-26 at 16:45 UTC, the read-only review reported engine `1.1.26110.10`, intelligence `1.467.184.0`, antivirus and real-time protection enabled, and the same inactive, unexecuted historical threat. The newest matching record returned was 4594. A subsequent standard Defender custom scan reported no threats in the local `target/native` directory containing six native kit pairs. The Windows x64 hosted and freestanding installation checks passed under normal protection.
+
+This verifies the current local results only. No historical sample was restored, no exclusions were added and no sample was submitted. The original classification still needs a Microsoft verdict and independent review. The Windows release hold remains in effect.

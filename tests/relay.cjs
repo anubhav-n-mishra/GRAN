@@ -34,10 +34,12 @@ async function sharedBoard(browser) {
         await a.getByRole("button",{name:"Undo"}).click();
         await a.getByRole("status").filter({hasText:"Review the updated page"}).waitFor();
         await a.reload();
+        await a.locator(".card").first().waitFor();
         assert.equal(await a.locator(".card").count(),7);
         await Promise.all([add(a,"Card C"),add(b,"Card D")]);
         for (const page of [a,b]) {
             await page.reload();
+            await page.locator(".card").first().waitFor();
             assert.equal(await page.locator(".card").count(),9);
             for (const label of ["Card A","Card B","Card C","Card D"])
                 assert.equal(await page.getByText(label,{exact:true}).count(),1);
@@ -55,7 +57,7 @@ async function sharedBoard(browser) {
 
         const denied = await context.newPage();
         await denied.addInitScript(()=>{
-            Storage.prototype.setItem = ()=>{ throw new DOMException("Storage full","QuotaExceededError"); };
+            IDBObjectStore.prototype.put = ()=>{ throw new DOMException("Storage full","QuotaExceededError"); };
         });
         await denied.goto(url);
         await add(denied,"Local only");
@@ -63,18 +65,35 @@ async function sharedBoard(browser) {
         await add(denied,"Another local edit");
         assert.equal(await denied.getByText("Local only",{exact:true}).count(),1);
         await a.reload();
+        await a.locator(".card").first().waitFor();
         assert.equal(await a.getByText("Local only",{exact:true}).count(),0);
 
-        // Without a Web Lock, sequential saves still read the latest revision.
+        // Check the same interleaving with no Web Locks available.
         const fallback = await context.newPage();
         await fallback.addInitScript(()=>Object.defineProperty(navigator,"locks",{value:undefined}));
         await fallback.goto(url);
-        await add(a,"Before fallback");
-        await add(fallback,"After fallback");
+        await Promise.all([add(a,"Before fallback"),add(fallback,"After fallback")]);
         await a.reload();
         for (const label of ["Before fallback","After fallback"])
             await a.getByText(label,{exact:true}).waitFor();
 
+        // Every origin transaction must see the prior tab's committed
+        // revision even when the old localStorage snapshot stays stale.
+        const tabs=await Promise.all(Array.from({length:4},()=>context.newPage()));
+        for (const tab of tabs) {
+            await tab.addInitScript(()=>Object.defineProperty(navigator,"locks",{value:undefined}));
+        }
+        const shared=new URL("/race.html",url).href;
+        await a.evaluate(()=>localStorage.setItem("gran.ui.v1:/race.html","[]"));
+        await Promise.all(tabs.map(tab=>tab.goto(shared)));
+        for(let round=0;round<3;round++)
+            await Promise.all(tabs.map((tab,i)=>add(tab,"round "+round+" tab "+i)));
+        await tabs[0].reload();
+        await tabs[0].locator(".card").first().waitFor();
+        assert.equal(await tabs[0].locator(".card").count(),17);
+        for(let round=0;round<3;round++) for(let i=0;i<4;i++)
+            assert.equal(await tabs[0].getByText("round "+round+" tab "+i,{exact:true}).count(),1);
+        assert.equal(await tabs[0].evaluate(()=>localStorage.getItem("gran.ui.v1:/race.html")),"[]");
         // A malformed v1 snapshot should survive recovery for manual rescue.
         const corrupt = await context.newPage();
         const key = "gran.ui.v1:/corrupt.html";

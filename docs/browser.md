@@ -60,13 +60,15 @@ Labels, paths, keys, actions and event values are strings. Text goes into DOM te
 
 Use paths like `/active` or `/projects/42`. Generated routes start with a slash and accept ASCII letters, digits, underscores, slashes and hyphens. Compare the returned string in GRAN and handle unknown paths. Hash routes need no server rewrites.
 
-State is shared by components and stored as strings in localStorage under the current origin and pathname. Use distinct keys. Avoid secrets. Storage on file URLs varies by browser. Rendering is synchronous and rebuilds the view, so keep lists small.
+State is a map of strings scoped to the origin and URL pathname. Fragments share the same state. Use distinct keys and keep secrets out of browser storage. The view renders after storage initialization. Tests should wait for a visible element before counting rows.
 
 ### Saving across tabs
 
-Rebuild each copy of the page to use the updated runtime. When two tabs share storage, a change in one tab displays a notice in the other. Form submissions run against the latest saved state. Design form actions to accept their submitted text against that state. A stale button or checkbox refreshes the view and asks the user to try again. An unsent draft stays in the matching form.
+Rebuild and reload **all** copies before switching versions. For HTTP and HTTPS pages, the first visit imports the old `gran.ui.v1:` localStorage array into the `pages` store of IndexedDB database `gran.ui.v2`. Import leaves the old snapshot untouched. Older and newer pages do not sync. Export important data before upgrading or reverting.
 
-The runtime uses Web Locks where available to serialize updates for a page. Without locks, it compares the saved snapshot before writing. That fallback can detect a changed board but cannot guarantee simultaneous writes will both persist. Invalid saved data, disabled storage or a failed write switches the tab to memory-only mode and displays a warning. Copy unsaved work before closing or reloading. There is no server sync or backup.
+Each action reads the latest committed state and writes the result in one read-write transaction. Form submissions reapply the submitted text. A stale button or checkbox refreshes the view and prompts the user to retry. The runtime preserves unsent drafts. Rendering and queued network requests follow the commit. BroadcastChannel provides optional change notices. Correctness does not require Web Locks.
+
+If storage is blocked, malformed or full, a warning indicates that updates are local to this tab. Copy unsaved work before leaving. Direct `file:` pages use localStorage for single-tab use. Serve the application over HTTP for concurrent edits. There is no server backup.
 
 ## Generate and inspect JavaScript
 

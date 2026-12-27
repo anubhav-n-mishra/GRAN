@@ -7,9 +7,9 @@ import {sourceText} from "./kit-files.mjs";
 
 const archive=resolve(process.argv[2]||"");
 const file=basename(archive);
-const win=file==="GRAN-windows-x64.zip";
-if(!win && file!=="GRAN-linux-x64.tar.gz")
-    throw Error("Expected GRAN-windows-x64.zip or GRAN-linux-x64.tar.gz");
+const win=/^GRAN-windows-(x64|arm64)\.zip$/.test(file);
+if(!win && !/^GRAN-(linux|macos)-(x64|arm64)\.tar\.gz$/.test(file))
+    throw Error("Expected a native GRAN platform archive");
 const sha=createHash("sha256").update(readFileSync(archive)).digest("hex");
 const target=join(dirname(archive),win?"Install-GRAN.ps1":"install-gran.sh");
 let script=sourceText(new URL(win?"./install.ps1":"./install.sh",import.meta.url));
