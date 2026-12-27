@@ -2077,7 +2077,6 @@ fn main() {
     if command == "--version" {
         if standaloneDriver() { print("GRAN self-hosted 1.0.0-testing.0 (standalone)"); }
         else if runtimeFree() { print("GRAN self-hosted 1.0.0-testing.0 (freestanding)"); }
-        else if machineTarget()=="--native" { print("GRAN self-hosted 1.0.0-testing.0 (native host)"); }
         else { print("GRAN self-hosted 1.0.0-testing.0"); }
         return;
     }
@@ -2089,9 +2088,9 @@ fn main() {
         print("gran build DIR -o OUTPUT [--embed NAME FILE]");
         print("gran build --fullstack DIR -o OUTPUT");
         print("Desktop targets: --linux-arm64 --windows-arm64 --macos-arm64 --macos-x64 --linux-x64 --windows-x64");
-        print("gran build --freestanding [--standalone] [--linux-x64|--windows-x64] FILE -o OUTPUT");
+        print("gran build --freestanding [--standalone] [TARGET] FILE -o OUTPUT");
         print("--standalone excludes SQLite, outbound DNS and HTTPS. Local HTTPS listeners are supported.");
-        if runtimeFree() { print("gran build [--native|--web|--windows-x64|--linux-x64] FILE.gran -o OUTPUT"); }
+        if runtimeFree() { print("gran build [--native|--web|TARGET] FILE.gran -o OUTPUT"); }
         else { print("gran build [--js|--web|--c|--native|--elf-x64-linux|--asm-x64-linux|--linux-x64|--windows-x64] FILE.gran -o OUTPUT [--css FILE]"); }
         return;
     }
@@ -2109,16 +2108,12 @@ fn main() {
         let target=machineTarget();
         if target=="" { fail("rebuild requires a native desktop target"); }
         let context=dictionary();
-        if target!="--native" { put(context,"freestanding","yes"); }
+        put(context,"freestanding","yes");
         put(context,"compilerSources","yes");
         if strict { put(context,"standalone","yes"); }
         put(context,"sourceRoot",root);
         let entry="selfhost/compiler.gran";
-        if target=="--native" {
-            if strict { fail("--standalone requires the freestanding x64 compiler"); }
-            let code=compile(entry,target,"",kit(context,entry),false,context);
-            linkNative(argument(flag+1),concat("#define GRAN_NATIVE_HOST 1\n",code));
-        } else { saveHex(argument(flag+1),compile(entry,target,"",kit(context,entry),false,context)); }
+        saveHex(argument(flag+1),compile(entry,target,"",kit(context,entry),false,context));
         return;
     }
     if command=="init" || command=="lock" || command=="fetch" || command=="test" {

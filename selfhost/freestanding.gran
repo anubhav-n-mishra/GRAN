@@ -411,7 +411,12 @@ fn dynamicElf(t: Table,out: Table) -> Str {
     if !hasKey(t,"clientHelper") && machineTarget()=="--linux-x64" && hostKind("/lib/ld-musl-x86_64.so.1")!="" && hostKind("/lib64/ld-linux-x86-64.so.2")=="" {
         loader="/lib/ld-musl-x86_64.so.1";
     }
-    if hasKey(t,"arm") { loader="/lib/ld-linux-aarch64.so.1"; }
+    if hasKey(t,"arm") {
+        loader="/lib/ld-linux-aarch64.so.1";
+        if !hasKey(t,"clientHelper") && machineTarget()=="--linux-arm64" && hostKind("/lib/ld-musl-aarch64.so.1")!="" && hostKind(loader)=="" {
+            loader="/lib/ld-musl-aarch64.so.1";
+        }
+    }
     pushText(h,pad(ascii(loader),56));
     if bytes(finish(h))!=1024 { fail("incorrect ELF header size"); }
     pushText(out,finish(h));

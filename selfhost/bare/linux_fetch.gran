@@ -64,8 +64,12 @@ fn transportImage() -> Int {
     let code=slice(transportAddress(),transportSize());
     if isDarwin() { return code; }
     var musl=ptr("/lib/ld-musl-x86_64.so.1");
-    if rt_eq(rt_machineTarget(),ptr("--linux-arm64")) { musl=ptr("/lib/ld-musl-aarch64.so.1"); }
-    if rt_eq(rt_hostKind(ptr("/lib64/ld-linux-x86-64.so.2")),ptr("")) && !rt_eq(rt_hostKind(musl),ptr("")) {
+    var glibc=ptr("/lib64/ld-linux-x86-64.so.2");
+    if rt_eq(rt_machineTarget(),ptr("--linux-arm64")) {
+        musl=ptr("/lib/ld-musl-aarch64.so.1");
+        glibc=ptr("/lib/ld-linux-aarch64.so.1");
+    }
+    if rt_eq(rt_hostKind(glibc),ptr("")) && !rt_eq(rt_hostKind(musl),ptr("")) {
         clear(code+456,56);
         copy(code+456,musl,rt_bytes(musl));
         // On musl libc and the interpreter are the same library.

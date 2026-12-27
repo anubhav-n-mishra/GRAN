@@ -44,7 +44,7 @@ gran --version
 
 Expect `(freestanding)`. The script updates the shell profile for future terminals. Run `sh install-gran.sh --uninstall` to remove the managed PATH entry. Previous installations remain under the installation root. For rollback, run the earlier verified installer with its matching archive and check the version. [First standalone app](first-app.md) · [Native dependencies](native-services.md).
 
-**Windows native distribution remains on hold** pending [independent review](windows-investigation.md). Use the portable terminal package. macOS and ARM have no freestanding backend here.
+**Windows native distribution remains on hold** pending [independent review](windows-investigation.md). Use the portable terminal package. This published package predates the [six direct desktop targets](native-host.md) in the development branch.
 
 ## Run a freestanding development build
 

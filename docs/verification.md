@@ -2,9 +2,14 @@
 
 ## Native desktop installer checks
 
-All six [installer jobs](native-host.md) passed on GitHub-hosted Windows, Linux and macOS runners for x64 and ARM64 at `b9fee86`. The harness uses a temporary install prefix and PATH file, with a failing Node command first on PATH. Node bootstraps the compiler and runs the test harness. That initial run used the host C toolchain. Current kit tests isolate PATH and set an invalid CC to catch regressions in offline compilation.
+The [direct desktop run](https://github.com/anubhav-n-mishra/GRAN/actions/runs/52100169187) at `a7992b4` passed all six installer jobs on Windows, Linux and macOS for x64 and ARM64. The earlier hosted run at `b9fee86` used a system C toolchain. See [the desktop guide](native-host.md) to reproduce the current tests.
 
-To repeat the current checks, follow the [native kit guide](native-host.md). The suite now verifies the CPU in the installed compiler, rebuilt compiler and generated executable. It also builds Relay HTML using the rebuilt compiler and checks that the IndexedDB runtime is present. Browser interaction is tested separately by [the Relay suite](../tests/relay.cjs). These tests do not assess publisher trust, clean-machine toolchain installation or Windows malware classification.
+- Each job checks its runner CPU. The harness sets `CC` to a nonexistent executable, isolates the installed compiler’s PATH, and verifies that neither a backend directory nor the JavaScript seed ships with the compiler.
+- The tests reject a bad archive digest, reinstall to a temporary prefix, initialize and test a project, exercise async tasks, workers, storage and SQL, and verify that rebuilding produces identical compiler bytes. The macOS tests also run `codesign --verify --strict`.
+- After uninstall and PATH restoration, a detached binary must print `42`. A second detached binary starts the SQLite REST example on a dynamically assigned loopback port and answers requests to `/health` and `/tasks`.
+- The current suite also checks images emitted by each rebuilt compiler for all six targets. It runs native binaries on the matching OS. A foreign header check by itself does not verify execution.
+
+The harness uses Node to drive tests and build the initial compiler. Browser interactions have [separate coverage](../tests/relay.cjs). This evidence does not establish publisher trust, notarization, exhaustive TLS interoperability or a Windows Defender verdict.
 
 ## Freestanding beta.4-dev local verification
 

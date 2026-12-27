@@ -14,7 +14,7 @@ A statically typed language for native applications, services and the browser. G
 
 ## Development builds
 
-The [native desktop guide](docs/native-host.md) covers experimental offline installers for Windows, Linux and macOS on x64 and ARM64. These kits need no separate C compiler or Node.js installation. Windows and Linux x64 emit machine code directly. macOS and ARM64 kits include a private Zig C backend. They are separate from the published testing assets. The [browser storage guide](docs/browser.md#saving-across-tabs) explains the concurrent editing fix and one-time data migration.
+The [native desktop guide](docs/native-host.md) covers experimental offline installers for Windows, Linux and macOS on x64 and ARM64. GRAN writes ELF, PE and Mach-O executables directly on all six targets. The installed compiler builds apps and rebuilds itself without Zig, a C toolchain, Node.js or an external linker. They are separate from the published testing assets. The [browser storage guide](docs/browser.md#saving-across-tabs) explains the concurrent editing fix and one-time data migration.
 
 ## Run your first program
 

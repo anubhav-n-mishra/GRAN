@@ -87,6 +87,15 @@ try {
     if(process.platform==="darwin") run("/usr/bin/codesign","--verify","--strict",second);
     assert.equal(run(second,"--version"),run(exe,"--version"));
     assert.equal(run(second,"run","sample"),"42");
+    // Exercise all 36 host/target combinations without running foreign code.
+    for(const os of ["linux","windows","macos"]) for(const cpu of ["arm64","x64"]) {
+        const target=os+"-"+cpu;
+        const out=join(tmp,"cross-"+target+(os==="windows"?".exe":""));
+        run(second,"build","--"+target,"sample","-o",out);
+        verifyNativeImage(out,target);
+        if(target===host) assert.ok(readFileSync(out).equals(readFileSync(app)));
+        if(process.platform==="darwin" && os==="macos") run("/usr/bin/codesign","--verify","--strict",out);
+    }
     const web=join(tmp,"relay board.html");
     run(second,"build","--web",resolve("examples/relay/main.gran"),"-o",web);
     assert.match(readFileSync(web,"utf8"),/indexedDB\.open/);
@@ -95,7 +104,7 @@ try {
     assert.ok(!existsSync(exe));
     assert.equal(run(app),"42");
     await checkService(api);
-    console.log(host,"install, digest rejection, upgrade, project, rebuild, web build, uninstall and detached app passed");
+    console.log(host,"install, digest rejection, upgrade, project, rebuild, cross-builds, web, workers, SQL, uninstall and detached REST service passed");
 } catch(error) {
     console.error(error.stderr?.slice(-1500)||error.message);
     process.exitCode=1;

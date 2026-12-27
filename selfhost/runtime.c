@@ -1,8 +1,4 @@
 // Portable GRAN host for C11 with GCC/Clang. Single-threaded tracing heap.
-#ifdef __APPLE__
-#define _DARWIN_C_SOURCE 1
-#include <mach-o/dyld.h>
-#endif
 #define _POSIX_C_SOURCE 200809L
 #ifndef _WIN32
 #define _XOPEN_SOURCE 700
@@ -507,9 +503,7 @@ static Str rt_readText(Str file) {
     return value;
 }
 static Str rt_machineTarget(void) {
-#ifdef GRAN_NATIVE_HOST
-    return "--native";
-#elif defined(_WIN32) && (defined(__x86_64__) || defined(_M_X64))
+#if defined(_WIN32) && (defined(__x86_64__) || defined(_M_X64))
     return "--windows-x64";
 #elif defined(__linux__) && defined(__x86_64__)
     return "--linux-x64";
@@ -519,7 +513,7 @@ static Str rt_machineTarget(void) {
 }
 static Bool rt_runtimeFree(void) { return false; }
 static Bool rt_independent(void) {
-#if defined(GRAN_NATIVE_HOST) || defined(GRAN_STATIC_LINUX) || defined(GRAN_STATIC_WINDOWS)
+#if defined(GRAN_STATIC_LINUX) || defined(GRAN_STATIC_WINDOWS)
     return true;
 #else
     return false;
@@ -527,19 +521,14 @@ static Bool rt_independent(void) {
 }
 static Str rt_resource(Str file) {
     Str root = getenv("GRAN_HOME");
-#if defined(GRAN_NATIVE_HOST) || defined(GRAN_STATIC_WINDOWS) || defined(GRAN_STATIC_LINUX)
+#if defined(GRAN_STATIC_WINDOWS) || defined(GRAN_STATIC_LINUX)
     // A detached compiler must never take runtime images from the project.
     char path[4096];
     if (!root || !*root) {
-#ifdef _WIN32
+#ifdef GRAN_STATIC_WINDOWS
         DWORD n=GetModuleFileNameA(NULL,path,sizeof(path));
         if (!n || n>=sizeof(path)) rt_fail("cannot locate compiler, set GRAN_HOME");
         for (DWORD i=0;i<n;i++) if (path[i]=='\\') path[i]='/';
-#elif defined(__APPLE__)
-        char raw[4096];
-        uint32_t capacity=sizeof(raw);
-        if (_NSGetExecutablePath(raw,&capacity) || !realpath(raw,path))
-            rt_fail("cannot locate compiler, set GRAN_HOME");
 #else
         ssize_t n=readlink("/proc/self/exe",path,sizeof(path)-1);
         if (n<=0 || (size_t)n>=sizeof(path)-1) rt_fail("cannot locate compiler, set GRAN_HOME");
@@ -610,7 +599,6 @@ static void rt_saveText(Str file, Str text) {
     if (fclose(f) || result == EOF) { remove(file); rt_fail("write failed"); }
 }
 
-static void rt_linkNative(Str dest, Str code);
 #ifdef _WIN32
 static int rt_launchImage(Str hex, Bool test) {
     char path[MAX_PATH],name[80];
@@ -620,11 +608,7 @@ static int rt_launchImage(Str hex, Bool test) {
     Str dir=rt_concat(path,name);
     if (!CreateDirectoryA(dir,NULL)) rt_fail("cannot create run directory");
     Str out=rt_concat(dir,"\\program.exe");
-#ifdef GRAN_NATIVE_HOST
-    rt_linkNative(out,hex);
-#else
     rt_saveHex(out,hex);
-#endif
     Str arg=rt_concat(rt_concat("\"",out),"\"");
     intptr_t status=_spawnl(test ? _P_NOWAIT : _P_WAIT,out,arg,NULL);
     if (test && status!=-1) {
@@ -652,15 +636,11 @@ static int rt_spawn(char *const args[]) {
     return WIFEXITED(status) ? WEXITSTATUS(status) : 1;
 }
 static int rt_launchImage(Str hex, Bool test) {
-#if defined(GRAN_NATIVE_HOST) || (defined(__linux__) && defined(__x86_64__))
+#if defined(__linux__) && defined(__x86_64__)
     char tmp[]="/tmp/gran-native.XXXXXX";
     if (!mkdtemp(tmp)) rt_fail("cannot create run directory");
     Str file=rt_concat(tmp,"/app");
-#ifdef GRAN_NATIVE_HOST
-    rt_linkNative(file,hex);
-#else
     rt_saveHex(file,hex);
-#endif
     char *args[]={(char *)file,NULL};
     int status=1;
     if (!test) status=rt_spawn(args);

@@ -2,28 +2,23 @@
 
 These are experimental builds from this checkout. The published testing prerelease has a different asset list. Use only trusted source and installers. Back up projects first. Native Windows distribution remains on hold pending [independent review](windows-investigation.md).
 
-The [first six-platform installer run](https://github.com/anubhav-n-mishra/GRAN/actions/runs/52093682901) tested commit `b9fee86` on GitHub-hosted runners. Each job checked the runner architecture, installed and reinstalled the kit, rejected a bad digest, rebuilt the compiler, uninstalled the kit and ran the standalone app afterward.
+## Choose a target
 
-| Platform | Native format | x64 | ARM64 |
+The same GRAN frontend and runtime sources build all six targets. Each installed compiler contains the sources needed for `gran rebuild`. Compilation, linking and rebuilding require no Zig, C toolchain, Node.js, assembler or external linker.
+
+| System | Native executable | Intel or AMD x64 | ARM64 |
 | --- | --- | --- | --- |
-| Linux | ELF | [Passed](https://github.com/anubhav-n-mishra/GRAN/actions/runs/52093682901/job/161078160130) | [Passed](https://github.com/anubhav-n-mishra/GRAN/actions/runs/52093682901/job/161078160112) |
-| macOS | Mach-O | [Passed](https://github.com/anubhav-n-mishra/GRAN/actions/runs/52093682901/job/161078160072) | [Passed](https://github.com/anubhav-n-mishra/GRAN/actions/runs/52093682901/job/161078160061) |
-| Windows | PE | [Passed](https://github.com/anubhav-n-mishra/GRAN/actions/runs/52093682901/job/161078160114) | [Passed](https://github.com/anubhav-n-mishra/GRAN/actions/runs/52093682901/job/161078160337) |
+| Windows | PE32+ | `--windows-x64` | `--windows-arm64` |
+| Linux | ELF64 | `--linux-x64` | `--linux-arm64` |
+| macOS | Mach-O | `--macos-x64` | `--macos-arm64` |
 
-## Choose a backend
+The default is the host target. For example, build a Linux ARM64 application from any desktop kit with `gran build --linux-arm64 hello -o hello-linux-arm64`. Copy the resulting executable to a matching host for execution. Preserve execute permissions when transferring files.
 
-You can install, build, run, test and rebuild offline without installing Node, npm, Rust, Cargo, GCC, Xcode or MinGW separately. Choose the archive that matches the operating system and CPU.
-
-| Target | How a build works |
-| --- | --- |
-| Windows and Linux x64 | The freestanding compiler writes machine code directly and embeds its compiler sources. It needs no C backend. |
-| macOS x64 and ARM64, Windows ARM64, Linux ARM64 | The hosted compiler emits temporary C and invokes the pinned Zig 0.15.2 toolchain under `kit/backend`. Keep the kit together, including its license and library files. |
-
-The hosted profile still depends on C internally. A missing backend requires reinstalling the kit. Setting `CC` does not override it. Compiled apps can run after the kit is removed. Optional features such as SQLite, HTTP via curl and Tk retain their own requirements. The native host does not provide the freestanding GRAN SQL or TLS runtime. The JavaScript debugger and explicit JS execution still require Node.
+**Runtime requirements.** Windows programs use OS DLLs. Linux core programs issue syscalls directly. macOS uses dyld and the operating system’s libSystem APIs. SQLite programs still use the platform SQLite library. Linux online operations can use a system DNS resolver in a separate helper. Choose `--standalone` for programs that should exclude the SQLite and online fetch providers. The JavaScript debugger and explicit JS execution remain separate hosted tools.
 
 ## Install, test and remove
 
-Keep the matching installer and archive in a single folder. Verify their origin and compare their SHA-256 digests with a trusted record. The paired script also verifies the pinned archive digest. These local packages are unsigned and have no Apple notarization or Windows publisher certificate. If the OS blocks the build, stop and report it.
+Keep the matching installer and archive in a single folder. Verify their origin and compare their SHA-256 digests with a trusted record. The paired script also verifies the pinned archive digest. These local packages have no publisher signature or Apple notarization. GRAN writes ad hoc integrity signatures for Mach-O executables. If the OS blocks the build, stop and report it.
 
 On Linux and macOS run `sh install-gran.sh` beside `GRAN-OS-ARCH.tar.gz`. The script tests a compiled program before activation. Open a fresh terminal or use the printed PATH command. To uninstall, run `sh install-gran.sh --uninstall`. Use `--prefix` and `--profile` for isolated testing.
 
@@ -37,15 +32,15 @@ gran run hello
 gran build hello -o demo
 ~~~
 
-The C-backed kits print `(native host)`. The freestanding x64 kits print `(freestanding)`. Both starters print `42`. On Windows choose `demo.exe`. Build outputs must be new files. Upgrade by running a new verified pair against the same prefix. Reinstall the old pair for rollback. Previous and removed files stay under the installation root. Clear an old `GRAN_HOME` override if the wrong library is selected.
+All six kits print `(freestanding)`. The starter prints `42`. On Windows choose `demo.exe`. Build outputs must be new files. Upgrade by running a new verified pair against the same prefix. Reinstall the old pair for rollback. Previous and removed files stay under the installation root. Clear an old `GRAN_HOME` override if the wrong library is selected.
 
 ## Maintain the kits
 
-From a trusted checkout, the packaging tool uses Node 24 for the initial compiler bootstrap and archive generation. For hosted targets the packager downloads the official Zig distribution, checks the SHA-256 pin in `scripts/native-backend.mjs` before extraction and includes its license. To package offline set `GRAN_BACKEND_ARCHIVE` to the matching local archive. Digest verification still applies. The installer never fetches Zig. The tests isolate the compiler PATH and set `CC` to a nonexistent executable. On a matching host run the following in a clean output directory.
+From a trusted checkout, use Node 24 to run the checked-in JavaScript bootstrap seed and package a clean output directory. The seed executes GRAN's code generator. No compiler download occurs. Run on each target to verify actual execution.
 
 ~~~sh
 node scripts/native-kit.mjs
 node tests/native-kit.mjs
 ~~~
 
-For a hosted cross build, generate `driver.c` with `node selfhost/seed.cjs build --c selfhost/compiler.gran -o driver.c`. Compile it with `GRAN_NATIVE_HOST` defined for the selected target, then run `node scripts/native-kit.mjs macos-arm64 target/mac-kit /path/to/gran`, substituting the correct platform and file. The packager validates PE, ELF or Mach-O CPU headers. Header checks do not establish execution, signing or compatibility on a physical host. Run installation tests on each target before distribution.
+To cross-package, run `node scripts/native-kit.mjs macos-arm64 target/mac-kit`. To package an already built trusted compiler, append its path as a third argument. The packager verifies CPU and executable headers. Run `node tests/native-kit.mjs target/mac-kit` on an Apple Silicon Mac for installation and execution tests. See the [verification record](verification.md#native-desktop-installer-checks) for coverage and [compiler internals](internals/freestanding.md) for the calling conventions.

@@ -141,12 +141,12 @@ fn kind(t: Table, k: Str) -> Str {
     if floating(k) { return "i"; }
     if k=="IntFn" || hasKey(t,key("payload",k)) || hasKey(t,key("optional",k)) { return "r"; }
     if lookup(t,key("struct",k))!="" { return "r"; }
-    error(t,concat("x64 cannot store ",k));
+    error(t,concat("native backend cannot store ",k));
     return "";
 }
 fn slot(t: Table, k: Str) -> Str {
     let tags=concat(lookup(t,"slots64"),kind(t,k));
-    if bytes(tags)>4096 { error(t,"x64 function needs too many slots"); }
+    if bytes(tags)>4096 { error(t,"native function needs too many slots"); }
     put(t,"slots64",tags);
     return cat("-",digits(bytes(tags)*8+8),"(%rbp)");
 }
@@ -157,7 +157,7 @@ fn reg(t: Table, i: Int) -> Str {
     if i==3 { return "%rcx"; }
     if i==4 { return "%r8"; }
     if i==5 { return "%r9"; }
-    error(t,"x64 supports up to six function arguments");
+    error(t,"native backend supports up to six function arguments");
     return "";
 }
 fn move(t: Table, src: Str, dest: Str) {

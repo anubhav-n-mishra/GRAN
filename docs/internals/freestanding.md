@@ -1,18 +1,26 @@
 # How the freestanding compiler builds itself
 
-The [operator guide](../freestanding.md) covers the commands and supported features. This note describes the private x86-64 implementation in 1.0.0-testing.0. Internal layouts and runtime names may change between builds. Rebuild the whole application when updating the runtime.
+The [operator guide](../freestanding.md) covers the commands and supported features. This note describes the private x86-64 and AArch64 implementations in 1.0.0-testing.0. Internal layouts and runtime names may change between builds. Rebuild the whole application when updating the runtime.
 
 ## From source to process entry
 
 1. [compiler.gran](../../selfhost/compiler.gran) resolves command options, reads the application and its imports, checks declarations and types and selects an image target. [project.gran](../../selfhost/project.gran) resolves project manifests, packages, locks and test entries.
-2. [machine.gran](../../selfhost/machine.gran) assigns typed slots to values and emits x86-64 instructions. [image.gran](../../selfhost/image.gran) records labels, literal addresses, branches and unresolved calls. An application can reference runtime symbols before their addresses are known.
+2. [machine.gran](../../selfhost/machine.gran) assigns typed slots to values and emits x86-64 instructions or selects [ARM64 lowering](../../selfhost/arm.gran). [image.gran](../../selfhost/image.gran) records labels, literal addresses, branches and unresolved calls. An application can reference runtime symbols before their addresses are known.
 3. [freestanding.gran](../../selfhost/freestanding.gran) creates a separate compiler table with raw mode enabled, binds the private primitives and compiles the runtime using the same lexer, declaration scanner, type checker and machine emitter. A runtime definition named `rt_printStr` supplies the application symbol `gran_printStr`. Private functions have a separate namespace. An ordinary program calling `load(0)` must fail to compile.
-4. The linker chooses one OS adapter. Streams, sockets, database imports and the platform HTTPS provider are selected by feature flags. It fixes references in both instruction streams and writes a PE32+ or ELF64 file directly. A missing runtime operation produces a diagnostic. No external linker or fallback runtime is selected.
-5. Entry saves the initial stack, aligns it, reserves the arena and puts its base in `r15`. Setup reads arguments. The process calls `main`, drains scheduled tasks through `dispatch` and exits through the platform adapter.
+4. The linker chooses one OS adapter. Streams, sockets, database imports and the platform HTTPS provider are selected by feature flags. It fixes references in both instruction streams and writes a PE32+, ELF64 or Mach-O file directly. A missing runtime operation produces a diagnostic. No external linker or fallback runtime is selected.
+5. Entry saves the initial stack, aligns it, reserves the arena and puts its base in `r15` on x64 or `x28` on ARM64. Setup reads arguments. The process calls `main`, drains scheduled tasks through `dispatch` and exits through the platform adapter.
+
+### ARM64 and macOS
+
+The ARM64 emitter passes up to six arguments in `x0` through `x5` and returns GRAN values in `x9`. Calls into platform APIs convert their results from `x0`. Stack frames keep `sp` aligned to 16 bytes and preserve the frame pointer and return address. Relative branches have a signed 26-bit displacement in instruction units. The linker rejects misaligned and out-of-range destinations. Code skips inline data and resumes on an instruction boundary.
+
+[The Mach-O writer](../../selfhost/macho.gran) builds separate text, writable import and link-edit segments. It records non-lazy dyld bindings to system APIs and creates an ad hoc CodeDirectory with SHA-256 hashes of 4 KiB pages. The signature carries no developer identity. [Darwin adapters](../../selfhost/bare/darwin.gran) handle filesystem calls, processes, clocks and OS error codes. [Socket adapters](../../selfhost/bare/darwin_socket.gran) account for BSD address layouts and nonblocking flags.
+
+The sections below describing x86 registers, Linux syscalls and Windows imports are platform-specific.
 
 ### What goes inside the compiler
 
-The `resources` function in the linker lists the compiler, standard library and private runtime sources for both OS targets. A compiler rebuild also includes four text templates for emitting JavaScript into browser applications. These are data during native compilation. A normal application without the compiler resource operation omits the source bundle. Explicit `--embed` assets and the Pressroom client page are application data and are readable from the output.
+The `resources` function in the linker lists the compiler, standard library and private runtime sources for all desktop targets. A compiler rebuild also includes four text templates for emitting JavaScript into browser applications. These are data during native compilation. A normal application without the compiler resource operation omits the source bundle. Explicit `--embed` assets and the Pressroom client page are application data and are readable from the output.
 
 A freestanding `rebuild` uses the embedded source bundle by default. A maintainer can select a trusted checkout with `rebuild --from ROOT`. That operation can change privileged code in the output. Use a revision compatible with the producer's parser and resource list. New syntax may need an intermediate compiler. Never use a project directory as an implicit source of runtime code. The tests plant misleading files in the working directory and set `GRAN_HOME` to a nonexistent kit.
 
