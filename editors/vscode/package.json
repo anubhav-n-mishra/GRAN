@@ -1,7 +1,7 @@
 {
   "name": "gran-language",
   "displayName": "GRAN Language",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "icon": "icon.png",
   "publisher": "anubhav-n-mishra",
   "description": "GRAN diagnostics, completion, formatting, linting and Core debugging.",
@@ -32,6 +32,10 @@
         "extensions": [
           ".gran"
         ],
+        "icon": {
+          "light": "./icon.png",
+          "dark": "./icon.png"
+        },
         "configuration": "./language-configuration.json"
       }
     ],
