@@ -1,7 +1,7 @@
 {
   "name": "gran-language",
   "displayName": "GRAN Language",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "icon": "icon.png",
   "publisher": "anubhav-n-mishra",
   "description": "GRAN diagnostics, completion, formatting, linting and Core debugging.",
@@ -91,7 +91,7 @@
             "web",
             "fullstack"
           ],
-          "description": "Compiler profile for the active file."
+          "description": "Auto detects the self-hosted compiler. Select web for browser code or portable for standalone GRAN."
         },
         "gran.diagnostics": {
           "type": "boolean",
