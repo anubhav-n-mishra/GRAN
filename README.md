@@ -2,7 +2,7 @@
 
 # GRAN
 
-A statically typed language for native applications, services and the browser. GRAN’s compiler is written in GRAN. Its freestanding backend writes x86-64 executables directly, including the runtime your program uses.
+A statically typed language for native applications, services and the browser. GRAN’s compiler is written in GRAN. Its freestanding backend writes x64 and ARM64 executables directly, including the runtime your program uses.
 
 [![Compiler, installer and editor checks](https://github.com/anubhav-n-mishra/GRAN/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/anubhav-n-mishra/GRAN/actions/workflows/ci.yml)
 [![Apache 2.0](https://img.shields.io/badge/license-Apache_2.0-cc4b13)](LICENSE)
@@ -12,16 +12,27 @@ A statically typed language for native applications, services and the browser. G
 > [!WARNING]
 > GRAN is still in development. This testing prerelease can produce incorrect results, compiler errors or unexpected crashes. Keep backups and use disposable test data. Please [open an issue](https://github.com/anubhav-n-mishra/GRAN/issues/new/choose) with a small example, expected and actual behavior, OS and `gran --version`. Report security problems [privately](SECURITY.md).
 
-## Development builds
+## Install GRAN
 
-The [native desktop guide](docs/native-host.md) covers experimental offline installers for Windows, Linux and macOS on x64 and ARM64. GRAN writes ELF, PE and Mach-O executables directly on all six targets. The installed compiler builds apps and rebuilds itself without Zig, a C toolchain, Node.js or an external linker. They are separate from the published testing assets. The [browser storage guide](docs/browser.md#saving-across-tabs) explains the concurrent editing fix and one-time data migration.
+The [testing release](https://github.com/anubhav-n-mishra/GRAN/releases/tag/v1.0.0.0-testing) includes native installers for all six desktop targets. The compiler builds applications and rebuilds itself without Node.js, Zig, Rust, a C compiler or an external linker.
+
+| System | Intel or AMD x64 | ARM64 |
+| --- | --- | --- |
+| Windows | [Download x64](https://github.com/anubhav-n-mishra/GRAN/releases/download/v1.0.0.0-testing/GRAN-Setup-windows-x64.zip) | [Download ARM64](https://github.com/anubhav-n-mishra/GRAN/releases/download/v1.0.0.0-testing/GRAN-Setup-windows-arm64.zip) |
+| macOS | [Download Intel](https://github.com/anubhav-n-mishra/GRAN/releases/download/v1.0.0.0-testing/GRAN-Setup-macos-x64.zip) | [Download Apple Silicon](https://github.com/anubhav-n-mishra/GRAN/releases/download/v1.0.0.0-testing/GRAN-Setup-macos-arm64.zip) |
+| Linux | [Download x64](https://github.com/anubhav-n-mishra/GRAN/releases/download/v1.0.0.0-testing/GRAN-Setup-linux-x64.zip) | [Download ARM64](https://github.com/anubhav-n-mishra/GRAN/releases/download/v1.0.0.0-testing/GRAN-Setup-linux-arm64.zip) |
+
+**Before installing**, compare the ZIP with [SHA256SUMS](https://github.com/anubhav-n-mishra/GRAN/releases/download/v1.0.0.0-testing/SHA256SUMS). These testing packages have no publisher signature or Apple notarization. A [Windows Defender investigation](docs/windows-investigation.md) involving an earlier generated program remains open. Keep protections enabled and stop if blocked.
+
+Extract the outer ZIP once. Keep the installer and inner archive together. From that folder, run `.\Install-GRAN.ps1` in PowerShell or `sh install-gran.sh` in a macOS or Linux terminal. You can also [install from a terminal](docs/install.md#native-terminal-install) with automatic CPU detection.
+
+The native kits were added to the existing release from [commit b645681](https://github.com/anubhav-n-mishra/GRAN/commit/b645681c87e8bd0007fe35673eac12e101b51348). The [portable npm package](docs/install.md#terminal-install-on-windows-macos-or-linux) still uses Node.js 24 or later. GitHub’s automatic source archives reflect the original tag.
 
 ## Run your first program
 
-Install Node.js 24 or newer with npm on Windows, macOS or Linux. This command installs the portable compiler from the GitHub release. It uses the npm version `1.0.0-testing.0` for the four-part release label.
+Open a new terminal. The native compiler reports `1.0.0-testing.0 (freestanding)`.
 
 ~~~sh
-npm install --global --ignore-scripts https://github.com/anubhav-n-mishra/GRAN/releases/download/v1.0.0.0-testing/gran-1.0.0-testing.0.tgz
 gran --version
 gran init hello
 gran test hello
@@ -49,9 +60,8 @@ fn main() {
 
 | Goal | Starting point |
 | --- | --- |
-| Run scripts, projects and browser builds on all three desktop systems | [Portable terminal package](docs/install.md) needs Node.js. |
-| Ship a native Linux x64 app | [Linux installer](docs/install.md#linux-x64-native-installer) and [standalone tutorial](docs/first-app.md). The installed compiler needs no external build tools. |
-| Develop on Windows or macOS | Use the portable package. Native Windows distribution is [on hold](docs/windows-investigation.md). There is no native macOS or ARM backend in this release. |
+| Build a standalone app | [First app](docs/first-app.md) · [Native target flags](docs/native-host.md#choose-a-target) |
+| Build for the browser | [Browser example](examples/relay) · [Saving across tabs](docs/browser.md#saving-across-tabs) |
 | Explore a database and an API | [Orders and customers](examples/portable_orders.gran) · [GRAN SQL](docs/gran-sql.md) · [Native services](docs/native-services.md) |
 | Build an interface | [Pressroom](examples/pressroom) · [Browser example](examples/relay) · [VS Code](editors/vscode/README.md) |
 

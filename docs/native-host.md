@@ -1,6 +1,6 @@
 # Native desktop kits without Node.js
 
-These are experimental builds from this checkout. The published testing prerelease has a different asset list. Use only trusted source and installers. Back up projects first. Native Windows distribution remains on hold pending [independent review](windows-investigation.md).
+The [testing release](https://github.com/anubhav-n-mishra/GRAN/releases/tag/v1.0.0.0-testing) includes [offline installers](../README.md#install-gran) and [terminal installation scripts](install.md#native-terminal-install) for all six targets. These builds are experimental. Back up projects first. The [Windows Defender investigation](windows-investigation.md) remains open. Stop if your OS blocks installation.
 
 ## Choose a target
 

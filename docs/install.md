@@ -2,11 +2,35 @@
 
 **GRAN 1.0.0.0-testing is in development.** Expect bugs, unexpected errors and changes between builds. Use test projects and back up your data. [Report a problem](https://github.com/anubhav-n-mishra/GRAN/issues/new/choose) or [report a security issue privately](../SECURITY.md).
 
-For development builds, see [native desktop kits](native-host.md). The testing release below predates these installers.
+The [testing release](https://github.com/anubhav-n-mishra/GRAN/releases/tag/v1.0.0.0-testing) includes [six offline setup ZIPs](../README.md#install-gran), two native terminal installers and the original portable npm package. Only the portable package requires Node.js.
+
+## Native terminal install
+
+Use a fresh directory. These testing packages lack publisher signatures and Apple notarization. The [Windows Defender investigation](windows-investigation.md) remains open. Keep protections enabled and stop if blocked.
+
+**Windows PowerShell**
+
+~~~powershell
+Invoke-WebRequest -UseBasicParsing 'https://github.com/anubhav-n-mishra/GRAN/releases/download/v1.0.0.0-testing/Install-GRAN.ps1' -OutFile Install-GRAN.ps1
+Get-FileHash .\Install-GRAN.ps1 -Algorithm SHA256
+~~~
+
+Compare the digest with [SHA256SUMS](https://github.com/anubhav-n-mishra/GRAN/releases/download/v1.0.0.0-testing/SHA256SUMS). If it matches, run `.\Install-GRAN.ps1`. Remove with `.\Install-GRAN.ps1 -Uninstall`.
+
+**macOS or Linux**
+
+~~~sh
+curl -fLO https://github.com/anubhav-n-mishra/GRAN/releases/download/v1.0.0.0-testing/install-gran.sh
+if command -v sha256sum >/dev/null; then sha256sum install-gran.sh; else shasum -a 256 install-gran.sh; fi
+~~~
+
+Compare the digest with [SHA256SUMS](https://github.com/anubhav-n-mishra/GRAN/releases/download/v1.0.0.0-testing/SHA256SUMS). If it matches, run `sh install-gran.sh`. Remove with `sh install-gran.sh --uninstall`.
+
+Both scripts detect your CPU and verify the matching archive, then build and run a sample before updating your user PATH. On Apple Silicon use a native terminal for ARM64. Open a new terminal and run `gran --version`. Expect `GRAN self-hosted 1.0.0-testing.0 (freestanding)`. For upgrades and rollback, see the [desktop guide](native-host.md#install-test-and-remove).
 
 ## Terminal install on Windows, macOS or Linux
 
-Install [Node.js 24 or later with npm](https://nodejs.org/). Check `node --version` and `npm --version`. If you already have a `gran` command, check `Get-Command gran -All` in PowerShell or `command -v gran` on Unix. Choose one installation for your PATH.
+**Portable npm option.** Install [Node.js 24 or later with npm](https://nodejs.org/). Check `node --version` and `npm --version`. If you already have a `gran` command, check `Get-Command gran -All` in PowerShell or `command -v gran` on Unix. Choose one installation for your PATH.
 
 ~~~sh
 npm install --global --ignore-scripts https://github.com/anubhav-n-mishra/GRAN/releases/download/v1.0.0.0-testing/gran-1.0.0-testing.0.tgz
@@ -22,33 +46,9 @@ For an offline installation, download [the package](https://github.com/anubhav-n
 
 To upgrade, repeat the installation with the new archive. Remove with `npm uninstall --global @anubhav-n-mishra/gran`. To roll back, reinstall your saved verified archive and restore the matching project and lock file.
 
-## Linux x64 native installer
-
-On Linux x86-64 download both files to a new folder. Use a POSIX shell with curl, tar, gzip and sha256sum. Inspect the installer before running it.
-
-~~~sh
-base=https://github.com/anubhav-n-mishra/GRAN/releases/download/v1.0.0.0-testing
-curl -fLO "$base/GRAN-linux-x64.tar.gz"
-curl -fLO "$base/install-gran.sh"
-curl -fLO "$base/SHA256SUMS"
-sha256sum --check --ignore-missing SHA256SUMS
-~~~
-
-Confirm both files report `OK`. The installer also checks the pinned archive hash and runs a test program. Keep the pair together.
-
-~~~sh
-sh install-gran.sh
-export PATH="$HOME/.local/share/gran/current/kit:$PATH"
-gran --version
-~~~
-
-Expect `(freestanding)`. The script updates the shell profile for future terminals. Run `sh install-gran.sh --uninstall` to remove the managed PATH entry. Previous installations remain under the installation root. For rollback, run the earlier verified installer with its matching archive and check the version. [First standalone app](first-app.md) · [Native dependencies](native-services.md).
-
-**Windows native distribution remains on hold** pending [independent review](windows-investigation.md). Use the portable terminal package. This published package predates the [six direct desktop targets](native-host.md) in the development branch.
-
 ## Run a freestanding development build
 
-The public beta.1 and the freestanding development build are different downloads. The testing release includes a Linux x64 freestanding kit. To try the local build without changing PATH, run the trusted `gran.exe` or `gran` directly. On Linux, restore execute permission with `chmod +x ./gran` if necessary. Run `./gran --version` or `.\gran.exe --version` and check for `(freestanding)` or `(standalone)`. The [standalone kit](freestanding.md#build-the-standalone-kit) includes GRAN SQL and supports offline package imports. It supports local HTTPS listeners and excludes SQLite, outbound DNS and outbound HTTPS.
+The public beta.1 and the freestanding development build are different downloads. The testing release includes freestanding kits for Windows, Linux and macOS on x64 and ARM64. To try the local build without changing PATH, run the trusted `gran.exe` or `gran` directly. On Linux, restore execute permission with `chmod +x ./gran` if necessary. Run `./gran --version` or `.\gran.exe --version` and check for `(freestanding)` or `(standalone)`. The [standalone kit](freestanding.md#build-the-standalone-kit) includes GRAN SQL and supports offline package imports. It supports local HTTPS listeners and excludes SQLite, outbound DNS and outbound HTTPS.
 
 To install a locally prepared offline pair, keep the installer beside its matching archive in a trusted directory. Run the command for your system from that directory. These scripts change the current user's PATH or shell startup file. They use the same installation root as the online installer. To keep the beta alongside this build, choose a different prefix and check which command your shell resolves.
 
