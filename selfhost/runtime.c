@@ -525,38 +525,40 @@ static Bool rt_independent(void) {
     return false;
 #endif
 }
+#if defined(GRAN_NATIVE_HOST) || defined(GRAN_STATIC_WINDOWS) || defined(GRAN_STATIC_LINUX)
+static Str rt_driverRoot(void) {
+    char path[4096];
+#ifdef _WIN32
+    DWORD n=GetModuleFileNameA(NULL,path,sizeof(path));
+    if (!n || n>=sizeof(path)) rt_fail("cannot locate compiler, set GRAN_HOME");
+    for (DWORD i=0;i<n;i++) if (path[i]=='\\') path[i]='/';
+#elif defined(__APPLE__)
+    char raw[4096];
+    uint32_t capacity=sizeof(raw);
+    if (_NSGetExecutablePath(raw,&capacity) || !realpath(raw,path))
+        rt_fail("cannot locate compiler, set GRAN_HOME");
+#else
+    ssize_t n=readlink("/proc/self/exe",path,sizeof(path)-1);
+    if (n<=0 || (size_t)n>=sizeof(path)-1) rt_fail("cannot locate compiler, set GRAN_HOME");
+    path[n]=0;
+#endif
+    char *slash=strrchr(path,'/');
+    if (!slash) rt_fail("cannot locate compiler, set GRAN_HOME");
+    *slash=0;
+    // Developer builds live under target/portable. A kit has its
+    // compiler at its root. Only infer the former for the build name.
+    const char suffix[]="/target/portable";
+    size_t len=strlen(path), tail=sizeof(suffix)-1;
+    if (len>=tail && !strcmp(path+len-tail,suffix) &&
+        (!strcmp(slash+1,"gran-x64") || !strcmp(slash+1,"gran-x64.exe")))
+        path[len-tail]=0;
+    return rt_concat(path,"");
+}
+#endif
 static Str rt_resource(Str file) {
     Str root = getenv("GRAN_HOME");
 #if defined(GRAN_NATIVE_HOST) || defined(GRAN_STATIC_WINDOWS) || defined(GRAN_STATIC_LINUX)
-    // A detached compiler must never take runtime images from the project.
-    char path[4096];
-    if (!root || !*root) {
-#ifdef _WIN32
-        DWORD n=GetModuleFileNameA(NULL,path,sizeof(path));
-        if (!n || n>=sizeof(path)) rt_fail("cannot locate compiler, set GRAN_HOME");
-        for (DWORD i=0;i<n;i++) if (path[i]=='\\') path[i]='/';
-#elif defined(__APPLE__)
-        char raw[4096];
-        uint32_t capacity=sizeof(raw);
-        if (_NSGetExecutablePath(raw,&capacity) || !realpath(raw,path))
-            rt_fail("cannot locate compiler, set GRAN_HOME");
-#else
-        ssize_t n=readlink("/proc/self/exe",path,sizeof(path)-1);
-        if (n<=0 || (size_t)n>=sizeof(path)-1) rt_fail("cannot locate compiler, set GRAN_HOME");
-        path[n]=0;
-#endif
-        char *slash=strrchr(path,'/');
-        if (!slash) rt_fail("cannot locate compiler, set GRAN_HOME");
-        *slash=0;
-        // Developer builds live under target/portable. A kit has its
-        // compiler at its root. Only infer the former for the build name.
-        const char suffix[]="/target/portable";
-        size_t len=strlen(path), tail=sizeof(suffix)-1;
-        if (len>=tail && !strcmp(path+len-tail,suffix) &&
-            (!strcmp(slash+1,"gran-x64") || !strcmp(slash+1,"gran-x64.exe")))
-            path[len-tail]=0;
-        root=path;
-    }
+    if (!root || !*root) root=rt_driverRoot();
 #endif
     Str s = rt_readText(root ? rt_concat(rt_concat(root,"/"),file) : file);
     if (!strstr(s,"\r\n")) return s;
@@ -695,8 +697,20 @@ static void rt_linkNative(Str dest, Str code) {
     if (!mkdtemp(tmp)) rt_fail("cannot create build directory");
     Str src = rt_concat(tmp,"/unit.c"), exe = rt_concat(tmp,"/out");
     rt_saveText(src,code);
-    char *cc = getenv("CC");
-    char *args[] = {cc && *cc ? cc : "cc","-std=c11","-O2","-o",(char *)exe,(char *)src,
+    char *args[] = {
+#ifdef GRAN_NATIVE_HOST
+        (char *)rt_concat(rt_driverRoot(),"/backend/zig"),"cc",
+#ifdef __linux__
+        "-target","aarch64-linux-gnu",
+#elif defined(__aarch64__)
+        "-target","aarch64-macos",
+#else
+        "-target","x86_64-macos",
+#endif
+#else
+        getenv("CC") && *getenv("CC") ? getenv("CC") : "cc",
+#endif
+        "-std=c11","-O2","-o",(char *)exe,(char *)src,
                      "-lm","-pthread",
 #ifdef __linux__
                      "-ldl",
@@ -726,11 +740,21 @@ static void rt_windowsBuild(Str dest, Str code) {
     Str src = rt_concat(name,dest ? "/unit.c" : "/run.cjs");
     Str out = rt_concat(name,"/out.exe");
     rt_saveText(src,code);
-    Str cc = getenv("CC");
-    if (!cc) cc = "gcc";
     const char *libs = !strncmp(code,"#define GRAN_SERVER 1\n",22) ? "-lws2_32" : NULL;
-    intptr_t status = dest ? _spawnlp(_P_WAIT,cc,cc,"-std=c11","-O2","-o",out,src,"-ladvapi32",libs,NULL)
-                           : _spawnlp(_P_WAIT,"node","node",src,NULL);
+    intptr_t status;
+    if (!dest) status=_spawnlp(_P_WAIT,"node","node",src,NULL);
+    else {
+#ifdef GRAN_NATIVE_HOST
+        Str cc=rt_concat(rt_driverRoot(),"/backend/zig.exe");
+        Str quoted=rt_concat(rt_concat("\"",cc),"\"");
+        status=_spawnl(_P_WAIT,cc,quoted,"cc","-target","aarch64-windows-gnu","-std=c11","-O2",
+                       "-o",out,src,"-ladvapi32",libs,NULL);
+#else
+        Str cc=getenv("CC");
+        if (!cc || !*cc) cc="gcc";
+        status=_spawnlp(_P_WAIT,cc,cc,"-std=c11","-O2","-o",out,src,"-ladvapi32",libs,NULL);
+#endif
+    }
     if (dest && status == 0 && !MoveFileA(out,dest)) status = 1;
     remove(src); remove(out); RemoveDirectoryA(name);
     if (status) rt_fail("child command failed or output exists");

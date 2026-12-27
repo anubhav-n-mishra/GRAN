@@ -113,12 +113,6 @@ try {
     $exe = Join-Path $stage 'kit\gran.exe'
     $banner = & $exe --version
     if ($LASTEXITCODE -or $banner -notlike 'GRAN self-hosted *') { throw 'Invalid compiler.' }
-    if ($banner -like '*(native host)') {
-        $compiler = if ($env:CC) { $env:CC } else { 'gcc' }
-        if (!(Get-Command $compiler -CommandType Application -ErrorAction SilentlyContinue)) {
-            throw 'Install a GNU-compatible C compiler for this Windows architecture and set CC.'
-        }
-    }
     $src = Join-Path $work 'probe.gran'
     $out = Join-Path $work 'probe.exe'
     [IO.File]::WriteAllText($src,'print(strings::upper("gran"));',$encoding)

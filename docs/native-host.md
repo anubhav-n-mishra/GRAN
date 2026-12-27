@@ -12,9 +12,14 @@ The [first six-platform installer run](https://github.com/anubhav-n-mishra/GRAN/
 
 ## Choose a backend
 
-The freestanding x64 profile writes executables directly. The **native host** profile compiles the GRAN compiler to a native binary using its C11 backend. It emits C into a temporary directory and invokes the target machine's C compiler for `build`, `run`, `test` and `rebuild`. No Node, npm, Rust or Cargo installation is needed for those commands. Keep the kit together because compiler resources live beside the executable. Compiled apps do not need the kit. System libraries and optional features such as SQLite, HTTP via curl and Tk retain their own requirements. The native host does not provide the freestanding GRAN SQL or TLS runtime. The JavaScript debugger and explicit JS execution still require Node.
+You can install, build, run, test and rebuild offline without installing Node, npm, Rust, Cargo, GCC, Xcode or MinGW separately. Choose the archive that matches the operating system and CPU.
 
-Install a C11 toolchain first. Use Xcode Command Line Tools on macOS (`xcode-select --install`), a distribution C compiler and development headers on Linux, or a GNU-compatible MinGW toolchain on Windows. Use an architecture-matching toolchain and set `CC` to its executable if necessary. On Windows ARM64 use a native ARM64 LLVM-MinGW toolchain with `CC=clang`. Avoid mixing Rosetta and native ARM tools. Source builds and installs do not change OS security policy.
+| Target | How a build works |
+| --- | --- |
+| Windows and Linux x64 | The freestanding compiler writes machine code directly and embeds its compiler sources. It needs no C backend. |
+| macOS x64 and ARM64, Windows ARM64, Linux ARM64 | The hosted compiler emits temporary C and invokes the pinned Zig 0.15.2 toolchain under `kit/backend`. Keep the kit together, including its license and library files. |
+
+The hosted profile still depends on C internally. A missing backend requires reinstalling the kit. Setting `CC` does not override it. Compiled apps can run after the kit is removed. Optional features such as SQLite, HTTP via curl and Tk retain their own requirements. The native host does not provide the freestanding GRAN SQL or TLS runtime. The JavaScript debugger and explicit JS execution still require Node.
 
 ## Install, test and remove
 
@@ -36,11 +41,11 @@ The C-backed kits print `(native host)`. The freestanding x64 kits print `(frees
 
 ## Maintain the kits
 
-From a trusted checkout, the packaging tool uses Node 24 for the initial compiler bootstrap and archive generation. The target machine uses the native kit. On a matching host run the following in a clean output directory.
+From a trusted checkout, the packaging tool uses Node 24 for the initial compiler bootstrap and archive generation. For hosted targets the packager downloads the official Zig distribution, checks the SHA-256 pin in `scripts/native-backend.mjs` before extraction and includes its license. To package offline set `GRAN_BACKEND_ARCHIVE` to the matching local archive. Digest verification still applies. The installer never fetches Zig. The tests isolate the compiler PATH and set `CC` to a nonexistent executable. On a matching host run the following in a clean output directory.
 
 ~~~sh
 node scripts/native-kit.mjs
 node tests/native-kit.mjs
 ~~~
 
-For a cross build, generate `driver.c` with `node selfhost/seed.cjs build --c selfhost/compiler.gran -o driver.c`. Compile it with `GRAN_NATIVE_HOST` defined for the selected target, then run `node scripts/native-kit.mjs macos-arm64 target/mac-kit /path/to/gran`, substituting the correct platform and file. The packager validates PE, ELF or Mach-O CPU headers. Header checks do not establish execution, signing or compatibility on a physical host. Run installation tests on each target before distribution.
+For a hosted cross build, generate `driver.c` with `node selfhost/seed.cjs build --c selfhost/compiler.gran -o driver.c`. Compile it with `GRAN_NATIVE_HOST` defined for the selected target, then run `node scripts/native-kit.mjs macos-arm64 target/mac-kit /path/to/gran`, substituting the correct platform and file. The packager validates PE, ELF or Mach-O CPU headers. Header checks do not establish execution, signing or compatibility on a physical host. Run installation tests on each target before distribution.

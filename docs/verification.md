@@ -2,7 +2,7 @@
 
 ## Native desktop installer checks
 
-All six [installer jobs](native-host.md) passed on GitHub-hosted Windows, Linux and macOS runners for x64 and ARM64 at `b9fee86`. The harness uses a temporary install prefix and PATH file, with a failing Node command first on PATH. Node bootstraps the compiler and runs the test harness. The installed compiler uses the host C toolchain.
+All six [installer jobs](native-host.md) passed on GitHub-hosted Windows, Linux and macOS runners for x64 and ARM64 at `b9fee86`. The harness uses a temporary install prefix and PATH file, with a failing Node command first on PATH. Node bootstraps the compiler and runs the test harness. That initial run used the host C toolchain. Current kit tests isolate PATH and set an invalid CC to catch regressions in offline compilation.
 
 To repeat the current checks, follow the [native kit guide](native-host.md). The suite now verifies the CPU in the installed compiler, rebuilt compiler and generated executable. It also builds Relay HTML using the rebuilt compiler and checks that the IndexedDB runtime is present. Browser interaction is tested separately by [the Relay suite](../tests/relay.cjs). These tests do not assess publisher trust, clean-machine toolchain installation or Windows malware classification.
 

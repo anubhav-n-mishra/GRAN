@@ -101,9 +101,6 @@ if [ -n "${GRAN_HOME:-}" ]; then echo 'Clear GRAN_HOME before using the installe
 unset GRAN_HOME
 banner=$("$exe" --version)
 case "$banner" in 'GRAN self-hosted '*) ;; *) die 'Invalid compiler.' ;; esac
-case "$banner" in
-    *"(native host)") command -v "${CC:-cc}" >/dev/null 2>&1 || die 'Install a C11 compiler first (Xcode Command Line Tools on macOS).' ;;
-esac
 echo 'print(strings::upper("gran"));' > "$work/probe.gran"
 "$exe" build "$work/probe.gran" -o "$work/probe"
 [ "$("$work/probe")" = GRAN ] || die 'Standalone app smoke test failed.'

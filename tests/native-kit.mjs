@@ -7,6 +7,7 @@ import {join,resolve,delimiter} from "node:path";
 import {tmpdir} from "node:os";
 const win=process.platform==="win32";
 const host=({darwin:"macos",linux:"linux",win32:"windows"})[process.platform]+"-"+process.arch;
+const direct=host==="windows-x64" || host==="linux-x64";
 const kit=resolve(process.argv[2]||"target/native/"+host);
 const tmp=mkdtempSync(join(tmpdir(),"gran native kit "));
 const prefix=join(tmp,"user tools"),profile=join(tmp,"profile");
@@ -15,9 +16,12 @@ const installer=join(kit,win?"Install-GRAN.ps1":"install-gran.sh");
 const env={...process.env,PATH:tmp+delimiter+process.env.PATH};
 delete env.GRAN_HOME;
 delete env.GRAN_DRIVER;
-const opts={cwd:tmp,env,encoding:"utf8",timeout:120000,stdio:"pipe",windowsHide:true};
+env.CC=join(tmp,"no-system-compiler");
+const opts={cwd:tmp,env,encoding:"utf8",timeout:300000,stdio:"pipe",windowsHide:true};
+const secondStage=join(active,win?"stage2.exe":"stage2");
 function run(tool,...args) {
-    return execFileSync(tool,args,opts).trim();
+    const isolated=tool===exe || tool===secondStage;
+    return execFileSync(tool,args,isolated?{...opts,env:{...env,PATH:tmp}}:opts).trim();
 }
 const install=(...args)=>win?
     run("powershell.exe","-NoProfile","-File",installer,"-Prefix",prefix,"-PathFile",profile,...args):
@@ -30,7 +34,8 @@ try {
     verifyNativeImage(exe,host);
     const first=readFileSync(profile,"utf8");
     assert.notEqual(first,old);
-    assert.match(run(exe,"--version"),/\(native host\)$/);
+    assert.match(run(exe,"--version"),direct?/\(freestanding\)$/:/\(native host\)$/);
+    assert.equal(existsSync(join(active,"backend")),!direct);
     assert.ok(!existsSync(join(active,"selfhost","seed.cjs")));
     const hash="0".repeat(64);
     const archive=join(kit,"GRAN-"+host+(win?".zip":".tar.gz"));
@@ -45,7 +50,7 @@ try {
     run(exe,"build","sample","-o",app);
     verifyNativeImage(app,host);
     assert.throws(()=>run(exe,"build","sample","-o",app));
-    const second=join(active,win?"stage2.exe":"stage2");
+    const second=secondStage;
     run(exe,"rebuild","-o",second);
     verifyNativeImage(second,host);
     assert.equal(run(second,"--version"),run(exe,"--version"));

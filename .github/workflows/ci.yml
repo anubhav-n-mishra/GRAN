@@ -21,18 +21,6 @@ jobs:
         env:
           EXPECTED_CPU: ${{ (matrix.os == 'ubuntu-24.04-arm' || matrix.os == 'macos-15' || matrix.os == 'windows-11-arm') && 'arm64' || 'x64' }}
         run: node -e "console.log(process.platform,process.arch);require('node:assert/strict').equal(process.arch,process.env.EXPECTED_CPU)"
-      - name: Install pinned native LLVM-MinGW for ARM64
-        if: matrix.os == 'windows-11-arm'
-        shell: pwsh
-        run: |
-          $name = 'llvm-mingw-20261215-ucrt-aarch64'
-          $zip = Join-Path $env:RUNNER_TEMP "$name.zip"
-          Invoke-WebRequest "https://github.com/mstorsjo/llvm-mingw/releases/download/20261215/$name.zip" -OutFile $zip
-          if ((Get-FileHash $zip).Hash -ne '229e7ee3a76c1a8a1814691508bbd1671976262f7b63b9c260aeac3bad047bc6') { throw 'Compiler digest mismatch' }
-          tar.exe -xf $zip -C $env:RUNNER_TEMP
-          if ($LASTEXITCODE) { exit 1 }
-          Join-Path $env:RUNNER_TEMP "$name/bin" | Add-Content $env:GITHUB_PATH
-          'CC=aarch64-w64-mingw32-clang' | Add-Content $env:GITHUB_ENV
       - run: node scripts/native-kit.mjs
       - run: node tests/native-kit.mjs
 

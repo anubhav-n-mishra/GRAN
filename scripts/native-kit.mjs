@@ -1,3 +1,4 @@
+import {bundleBackend} from "./native-backend.mjs";
 import {verifyNativeImage} from "./native-image.mjs";
 // Maintainer tool only. Output contains a native executable and source
 // resources. The user's offline installer never invokes this script.
@@ -20,15 +21,21 @@ mkdirSync(dirname(out),{recursive:true});
 mkdirSync(out);
 mkdirSync(kit,{recursive:true});
 const run=(tool,args,cwd=root)=>execFileSync(tool,args,{cwd,stdio:"inherit",env:{...process.env,GRAN_HOME:root}});
+const direct=target==="windows-x64" || target==="linux-x64";
+const backend=direct?null:bundleBackend(target,out,kit);
 if(external) copyFileSync(external,exe);
+else if(direct) run(process.execPath,["selfhost/seed.cjs","rebuild","-o",exe]);
 else {
     run(process.execPath,["selfhost/seed.cjs","build","--c","selfhost/compiler.gran","-o",join(out,"driver.c")]);
-    run(process.env.CC||(win?"gcc":"cc"),["-O2","-std=c11","-DGRAN_NATIVE_HOST","driver.c","-o",exe,
+    const triple=win?"aarch64-windows-gnu":target==="linux-arm64"?"aarch64-linux-gnu":
+        target==="macos-arm64"?"aarch64-macos":"x86_64-macos";
+    run(backend,["cc","-target",triple,"-O2","-std=c11","-DGRAN_NATIVE_HOST","driver.c","-o","driver"+(win?".exe":""),
         ...(win?["-ladvapi32"]:["-lm","-pthread",...(target.startsWith("linux")?["-ldl"]:[])])],out);
+    copyFileSync(join(out,win?"driver.exe":"driver"),exe);
 }
 verifyNativeImage(exe,target);
 if(!win) chmodSync(exe,0o755);
-for(const file of new Set([...sourceFiles.filter(f=>/^(selfhost|granlang)\/.*\.(gran|c|js)$/.test(f)),
+for(const file of new Set([...(direct?[]:sourceFiles.filter(f=>/^(selfhost|granlang)\/.*\.(gran|c|js)$/.test(f))),
     "LICENSE","NOTICE","docs/native-host.md","docs/specification/gran-1.md","examples/portable_std.gran"])) {
     const dest=join(kit,file);
     mkdirSync(dirname(dest),{recursive:true});
