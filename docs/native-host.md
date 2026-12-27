@@ -2,13 +2,13 @@
 
 These are experimental builds from this checkout. The published testing prerelease has a different asset list. Use only trusted source and installers. Back up projects first. Native Windows distribution remains on hold pending [independent review](windows-investigation.md).
 
-| Platform | Compiler and output | Local evidence |
-| --- | --- | --- |
-| Linux x64 | ELF, freestanding or native host | Linux under WSL |
-| Linux ARM64 | ELF, native host | Compiler, generated app and compiler rebuild executed under QEMU |
-| macOS Intel and Apple Silicon | Mach-O, native host | Cross-linked compiler and app, OS testing outstanding |
-| Windows x64 | PE, freestanding or native host | Local development checks only |
-| Windows ARM64 | PE, native host | Cross-linked compiler, OS testing outstanding |
+The [first six-platform installer run](https://github.com/anubhav-n-mishra/GRAN/actions/runs/52093682901) tested commit `b9fee86` on GitHub-hosted runners. Each job checked the runner architecture, installed and reinstalled the kit, rejected a bad digest, rebuilt the compiler, uninstalled the kit and ran the standalone app afterward.
+
+| Platform | Native format | x64 | ARM64 |
+| --- | --- | --- | --- |
+| Linux | ELF | [Passed](https://github.com/anubhav-n-mishra/GRAN/actions/runs/52093682901/job/161078160130) | [Passed](https://github.com/anubhav-n-mishra/GRAN/actions/runs/52093682901/job/161078160112) |
+| macOS | Mach-O | [Passed](https://github.com/anubhav-n-mishra/GRAN/actions/runs/52093682901/job/161078160072) | [Passed](https://github.com/anubhav-n-mishra/GRAN/actions/runs/52093682901/job/161078160061) |
+| Windows | PE | [Passed](https://github.com/anubhav-n-mishra/GRAN/actions/runs/52093682901/job/161078160114) | [Passed](https://github.com/anubhav-n-mishra/GRAN/actions/runs/52093682901/job/161078160337) |
 
 ## Choose a backend
 

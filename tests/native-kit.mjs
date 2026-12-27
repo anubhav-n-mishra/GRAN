@@ -1,4 +1,5 @@
 // Exercise the generated offline pair without modifying the real user PATH.
+import {verifyNativeImage} from "../scripts/native-image.mjs";
 import assert from "node:assert/strict";
 import {execFileSync} from "node:child_process";
 import {mkdtempSync,readFileSync,writeFileSync,existsSync,rmSync} from "node:fs";
@@ -26,6 +27,7 @@ try {
     writeFileSync(profile,old);
     writeFileSync(join(tmp,win?"node.cmd":"node"),win?"@exit /b 93\r\n":"#!/bin/sh\nexit 93\n",{mode:0o755});
     install();
+    verifyNativeImage(exe,host);
     const first=readFileSync(profile,"utf8");
     assert.notEqual(first,old);
     assert.match(run(exe,"--version"),/\(native host\)$/);
@@ -41,16 +43,21 @@ try {
     assert.equal(run(exe,"run",join(active,"examples","portable_std.gran")).replaceAll("\r",""),"café / tea\n1\n3\n12\n2");
     const app=join(tmp,win?"sample app.exe":"sample app");
     run(exe,"build","sample","-o",app);
+    verifyNativeImage(app,host);
     assert.throws(()=>run(exe,"build","sample","-o",app));
     const second=join(active,win?"stage2.exe":"stage2");
     run(exe,"rebuild","-o",second);
+    verifyNativeImage(second,host);
     assert.equal(run(second,"--version"),run(exe,"--version"));
     assert.equal(run(second,"run","sample"),"42");
+    const web=join(tmp,"relay board.html");
+    run(second,"build","--web",resolve("examples/relay/main.gran"),"-o",web);
+    assert.match(readFileSync(web,"utf8"),/indexedDB\.open/);
     install(win?"-Uninstall":"--uninstall");
     assert.equal(readFileSync(profile,"utf8"),old);
     assert.ok(!existsSync(exe));
     assert.equal(run(app),"42");
-    console.log(host,"install, digest rejection, upgrade, project, rebuild, uninstall and detached app passed");
+    console.log(host,"install, digest rejection, upgrade, project, rebuild, web build, uninstall and detached app passed");
 } catch(error) {
     console.error(error.stderr?.slice(-1500)||error.message);
     process.exitCode=1;

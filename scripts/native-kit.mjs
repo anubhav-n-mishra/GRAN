@@ -1,7 +1,8 @@
+import {verifyNativeImage} from "./native-image.mjs";
 // Maintainer tool only. Output contains a native executable and source
 // resources. The user's offline installer never invokes this script.
 import {execFileSync} from "node:child_process";
-import {chmodSync,copyFileSync,mkdirSync,readFileSync,writeFileSync} from "node:fs";
+import {chmodSync,copyFileSync,mkdirSync,writeFileSync} from "node:fs";
 import {dirname,join,resolve} from "node:path";
 import {fileURLToPath} from "node:url";
 import {sourceFiles,sourceText} from "./kit-files.mjs";
@@ -25,17 +26,7 @@ else {
     run(process.env.CC||(win?"gcc":"cc"),["-O2","-std=c11","-DGRAN_NATIVE_HOST","driver.c","-o",exe,
         ...(win?["-ladvapi32"]:["-lm","-pthread",...(target.startsWith("linux")?["-ldl"]:[])])],out);
 }
-// Verify the architecture before packing. Cross builds cannot be smoke
-// tested by executing a foreign binary on the packaging host.
-const b=readFileSync(exe),arm=target.endsWith("arm64");
-const pe=win?b.readUInt32LE(60):0;
-const matches=win ? b.toString("ascii",0,2)==="MZ" && b.readUInt32LE(pe)===0x4550 &&
-        b.readUInt16LE(pe+4)===(arm?0xaa64:0x8664)
-    :target.startsWith("macos") ? b.readUInt32LE(0)===0xfeedfacf &&
-        b.readUInt32LE(4)===(arm?0x100000c:0x1000007) && b.readUInt32LE(12)===2
-    :b.readUInt32LE(0)===0x464c457f && b[4]===2 && b[5]===1 &&
-        b.readUInt16LE(18)===(arm?183:62);
-if(!matches) throw Error("Wrong executable format or architecture for "+target);
+verifyNativeImage(exe,target);
 if(!win) chmodSync(exe,0o755);
 for(const file of new Set([...sourceFiles.filter(f=>/^(selfhost|granlang)\/.*\.(gran|c|js)$/.test(f)),
     "LICENSE","NOTICE","docs/native-host.md","docs/specification/gran-1.md","examples/portable_std.gran"])) {

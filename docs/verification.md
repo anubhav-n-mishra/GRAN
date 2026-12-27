@@ -1,5 +1,11 @@
 # GRAN verification record
 
+## Native desktop installer checks
+
+All six [installer jobs](native-host.md) passed on GitHub-hosted Windows, Linux and macOS runners for x64 and ARM64 at `b9fee86`. The harness uses a temporary install prefix and PATH file, with a failing Node command first on PATH. Node bootstraps the compiler and runs the test harness. The installed compiler uses the host C toolchain.
+
+To repeat the current checks, follow the [native kit guide](native-host.md). The suite now verifies the CPU in the installed compiler, rebuilt compiler and generated executable. It also builds Relay HTML using the rebuilt compiler and checks that the IndexedDB runtime is present. Browser interaction is tested separately by [the Relay suite](../tests/relay.cjs). These tests do not assess publisher trust, clean-machine toolchain installation or Windows malware classification.
+
 ## Freestanding beta.4-dev local verification
 
 **Windows release hold.** The December 23 Windows freestanding `tests/portable.cjs` run and a repeat both stopped on the fourth executable, generated from [core_trace.gran](../examples/core_trace.gran). That program prints the integer expression `2 + 3 * 4`. Node reported `spawnSync ... UNKNOWN`. Direct execution reported a Windows virus or unwanted software block. Defender recorded `Trojan:Win32/Bearfoos.A!ml` and a quarantine action with intelligence version 1.467.143.0 and engine 1.1.26110.10. The previous development compiler’s output for the same input was also blocked. The detection remains unresolved. Successful compilation and reproducible builds cannot establish that a binary is safe.
