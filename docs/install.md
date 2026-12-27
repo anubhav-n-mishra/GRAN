@@ -4,6 +4,16 @@
 
 The [testing release](https://github.com/anubhav-n-mishra/GRAN/releases/tag/v1.0.0.0-testing) includes [six offline setup ZIPs](../README.md#install-gran), two native terminal installers and the original portable npm package. Only the portable package requires Node.js.
 
+## Windows setup wizard
+
+Choose `GRAN-Setup-windows-x64.exe` for Intel or AMD Windows PCs or `GRAN-Setup-windows-arm64.exe` for Windows on Arm. The testing release offers unsigned EXEs alongside the ZIPs. Verify the SHA-256 digest against a trusted copy of `SHA256SUMS`. Keep Windows protections enabled.
+
+Double-click the EXE and choose Install. Setup installs offline for your account under `%LOCALAPPDATA%\Programs\GRAN Language` by default and adds its `bin` directory to your user PATH. Restart terminals and VS Code, then run `gran --version` and `where.exe gran`. Older ZIP installations remain separate. Use their original uninstall instructions if you want to remove them.
+
+To remove the wizard installation, open **Settings → Apps → Installed apps → GRAN Language → Uninstall**. Windows uses the installed uninstaller. You can discard the downloaded EXE. Setup removes the PATH entry it added. Keep your projects outside the installation directory.
+
+Maintainers can build both packages from a clean `target/setup` directory on Windows with Node.js and Inno Setup 7.1.1. From the repository root run `.\scripts\windows-setup.ps1 -Iscc "C:\path\to\ISCC.exe"` followed by `.\tests\windows-setup.ps1` on x64. The test uses a separate Settings entry and a disposable registry key for PATH. Distribute only the two GRAN setup executables and checksums from `target/setup`. Never distribute Smoke.exe.
+
 ## Native terminal install
 
 Use a fresh directory. These testing packages lack publisher signatures and Apple notarization. The [Windows Defender investigation](windows-investigation.md) remains open. Keep protections enabled and stop if blocked.
