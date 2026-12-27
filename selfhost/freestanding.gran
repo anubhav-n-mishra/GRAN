@@ -314,6 +314,12 @@ fn elfHeader(t: Table, out: Table) {
 // System ABI imports are confined to SQLite applications and the optional
 // Linux DNS resolver. Other ELF images never need a dynamic loader.
 fn external(t: Table,name: Str,args: Int) {
+    if hasKey(t,"darwin") {
+        if !hasKey(t,"sqliteStart") { put(t,"sqliteStart",lookup(t,"machImports")); }
+        let pointer=name=="sqlite3_errmsg" || name=="sqlite3_column_name" || name=="sqlite3_column_text" || name=="sqlite3_bind_parameter_name";
+        macho::api(t,name,args,name,!pointer);
+        return;
+    }
     if hasKey(t,"imports") { win(t,name,args); return; }
     let i=lookup(t,"symbols");
     put(t,key("api",i),name);
@@ -502,7 +508,7 @@ fn resources(t: Table,app: Table) -> Str {
         includeFiles(t,out,"selfhost/bare/tls.gran selfhost/bare/tls_server.gran selfhost/bare/plain.gran selfhost/std/https.gran");
         includeFiles(t,out,"selfhost/bare/linux_fetch.gran selfhost/bare/linux_transport.gran selfhost/bare/wire_http.gran");
         includeFiles(t,out,"selfhost/bare/database.gran selfhost/bare/connections.gran selfhost/bare/channels.gran selfhost/bare/redis.gran");
-        includeFiles(t,out,"selfhost/macho.gran selfhost/bare/darwin.gran selfhost/arm.gran selfhost/compiler.gran selfhost/project.gran selfhost/elf.gran selfhost/machine.gran");
+        includeFiles(t,out,"selfhost/macho.gran selfhost/bare/darwin.gran selfhost/bare/darwin_net.gran selfhost/bare/darwin_socket.gran selfhost/arm.gran selfhost/compiler.gran selfhost/project.gran selfhost/elf.gran selfhost/machine.gran");
         includeFiles(t,out,"selfhost/image.gran selfhost/freestanding.gran selfhost/bare/core.gran selfhost/bare/http.gran");
         includeFiles(t,out,"selfhost/bare/linux.gran selfhost/bare/linux_socket.gran selfhost/bare/numeric.gran selfhost/bare/streams.gran");
         includeFiles(t,out,"selfhost/bare/tasks.gran selfhost/bare/windows.gran selfhost/bare/windows_fetch.gran selfhost/bare/windows_socket.gran");
@@ -552,11 +558,14 @@ fn tlsRuntime(t: Table,start: Int,client: Bool) -> Int {
     if hasKey(t,"imports") {
         dll(t,"bcrypt.dll");
         win(t,"BCryptGenRandom",4);
-    } else { linuxCall(t,"sysRandom",3,318); }
+    } else if hasKey(t,"darwin") { macho::api(t,"randomBytes",2,"arc4random_buf",false); }
+    else { linuxCall(t,"sysRandom",3,318); }
     var files="tls aes limbs curves rsa";
     if client && hasKey(t,"imports") {
         files=concat(files," x509 tls_client");
         if hasKey(t,"withListener") { files=concat(files," tls_sign"); }
+    } else if client && hasKey(t,"darwin") {
+        files=concat(files," x509 tls_client");
     } else if client {
         // The isolated DNS helper imports only the system resolver.
         put(t,"clientHelper","yes");
@@ -572,6 +581,7 @@ fn tlsRuntime(t: Table,start: Int,client: Bool) -> Int {
     if hasKey(t,"imports") {
         source="fn tlsRandom() -> Int { let p=text(32); if BCryptGenRandom(0,p,32,2)!=0 { return 0; } return p; }";
     }
+    if hasKey(t,"darwin") { source="fn tlsRandom() -> Int { let p=text(32); randomBytes(p,32); return p; }"; }
     lex(t,"entropy",source);
     var n=scan(t,"entropy","",start,false);
     let units=strings::split(files," ");
@@ -590,6 +600,7 @@ fn embedTransport(t: Table) {
     put(helper,"freestanding","yes");
     put(helper,"transport","yes");
     if hasKey(t,"arm") { put(helper,"arm","yes"); put(helper,"imageOS","--linux-arm64"); } else { put(helper,"imageOS","--linux-x64"); }
+    if hasKey(t,"darwin") { put(helper,"darwin","yes"); put(helper,"imageOS",lookup(t,"imageOS")); }
     image::start(helper);
     let code=link(helper);
     if hasKey(t,"arm") {
@@ -647,13 +658,10 @@ fn link(app: Table) -> Str {
     if hasKey(app,"standalone") && hasKey(app,"sqliteHost") {
         fail("--standalone excludes the system SQLite engine. Use sql or kv for standalone storage or omit --standalone.");
     }
-    if mac && (jobs || hasKey(app,"serverHost") || hasKey(app,"redisHost") || hasKey(app,"sqliteHost")) {
-        fail("native macOS sockets and SQLite are unavailable in this build");
-    }
-    if !mac && !hasKey(app,"standalone") && (hasKey(app,"fetchHost") || jobs) { put(t,"fetchHost","yes"); }
+    if !hasKey(app,"standalone") && (hasKey(app,"fetchHost") || jobs) { put(t,"fetchHost","yes"); }
     if jobs && hasKey(t,"fetchHost") { put(t,"remote","yes"); }
     if win64 { windows(t); os="selfhost/bare/windows.gran"; }
-    else if mac { os="selfhost/bare/darwin.gran"; macho::system(t); }
+    else if mac { os="selfhost/bare/darwin.gran"; put(t,"darwin","yes"); macho::system(t); }
     else { linux(t); }
     let shared="selfhost/bare/core.gran";
     lex(t,shared,cat(kit(t,shared),"\n",resources(t,app)));
@@ -681,6 +689,12 @@ fn link(app: Table) -> Str {
         lex(t,wire,kit(t,wire));
         count=scan(t,wire,"",count,false);
     }
+    if mac && (jobs || hasKey(app,"transport") || hasKey(app,"serverHost") || hasKey(app,"redisHost")) {
+        macho::network(t);
+        let net="selfhost/bare/darwin_net.gran";
+        lex(t,net,kit(t,net));
+        count=scan(t,net,"",count,false);
+    }
     if hasKey(app,"transport") {
         count=tlsRuntime(t,count,true);
         let provider="selfhost/bare/linux_transport.gran";
@@ -700,7 +714,7 @@ fn link(app: Table) -> Str {
         lex(t,fetch,kit(t,fetch));
         count=scan(t,fetch,"",count,false);
     }
-    if !mac && hasKey(app,"standalone") && hasKey(app,"fetchHost") {
+    if hasKey(app,"standalone") && hasKey(app,"fetchHost") {
         let disabled="fn rt_hostFetch(url: Int) -> Int { let r=rt_dictionary(); rt_put(r,ptr(\"error\"),ptr(\"online fetch disabled by --standalone\")); return r; }";
         lex(t,"standalone",disabled);
         count=scan(t,"standalone","",count,false);
@@ -717,7 +731,7 @@ fn link(app: Table) -> Str {
         count=scan(t,streams,"",count,false);
     }
     if hasKey(app,"serverHost") || hasKey(app,"httpHost") || hasKey(app,"networkHost") || hasKey(app,"downloadHost") || hasKey(app,"redisHost") {
-        if !win64 || !hasKey(t,"fetchHost") { sockets(t,win64); }
+        if !mac && (!win64 || !hasKey(t,"fetchHost")) { sockets(t,win64); }
         let http="selfhost/bare/http.gran";
         lex(t,http,kit(t,http));
         count=scan(t,http,"",count,false);
@@ -747,6 +761,7 @@ fn link(app: Table) -> Str {
             count=scan(t,redis,"",count,false);
         }
         var platform="selfhost/bare/linux_socket.gran";
+        if mac { platform="selfhost/bare/darwin_socket.gran"; }
         if win64 { platform="selfhost/bare/windows_socket.gran"; }
         if !win64 || !hasKey(t,"fetchHost") {
             lex(t,platform,kit(t,platform));

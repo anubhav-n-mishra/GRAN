@@ -1,0 +1,30 @@
+// BSD sockaddr starts with a byte length before the family.
+fn darwinAddress(addr: Int,n: Int) -> Int {
+    let p=slice(addr,n);
+    storeByte(p+1,octet(addr));
+    storeByte(p,n);
+    return p;
+}
+fn bounded(fd: Int) -> Int {
+    if fd<0 { return -1; }
+    let one=alloc(8,0);
+    store(one,1);
+    if ossetsockopt(fd,65535,4130,one,4)!=0 || osfcntl(fd,2,1)!=0 { sysClose(fd); return -1; }
+    return fd;
+}
+fn sysSocket(family: Int,kind: Int,proto: Int) -> Int { return bounded(ossocket(family,1,proto)); }
+fn sysConnect(fd: Int,addr: Int,n: Int) -> Int { return ioStatus(osconnect(fd,addr,n)); }
+fn sysPipe(p: Int,flags: Int) -> Int {
+    if ospipe(p)!=0 { return -1; }
+    if osfcntl(get32(p),2,1)!=0 || osfcntl(get32(p+4),2,1)!=0 {
+        sysClose(get32(p)); sysClose(get32(p+4)); return -1;
+    }
+    return 0;
+}
+fn sysDup(a: Int,b: Int) -> Int { return osdup2(a,b); }
+fn sysKill(pid: Int,sig: Int) -> Int { return oskill(pid,sig); }
+fn sysFlags(fd: Int,cmd: Int,opt: Int) -> Int { return osfcntl(fd,cmd,opt); }
+fn sysPoll(p: Int,n: Int,ms: Int) -> Int { return ospoll(p,n,ms); }
+fn sysOption(fd: Int,level: Int,opt: Int,p: Int,size: Int) -> Int { return osgetsockopt(fd,65535,4103,p,size); }
+fn getaddrinfo(host: Int,port: Int,hints: Int,out: Int) -> Int { return osgetaddrinfo(host,port,hints,out); }
+fn freeaddrinfo(info: Int) { osfreeaddrinfo(info); }

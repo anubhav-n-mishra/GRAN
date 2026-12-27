@@ -134,8 +134,17 @@ fn joinRange(child: Int) -> Bool {
 
 fn fileHint(fd: Int) -> Int { return 0; }
 fn discard(start: Int,n: Int) { sysAdvise(start,n,4); }
-fn rt_hostFetch(url: Int) -> Int {
-    let result=rt_dictionary();
-    rt_put(result,ptr("error"),ptr("macOS native fetch unavailable, use gran fetch --from"));
-    return result;
+
+// libSystem reports errno separately. Translate transient I/O errors
+// to the negative values understood by the shared connection scheduler.
+fn ioStatus(n: Int) -> Int {
+    if n>=0 { return n; }
+    let err=get32(sysError());
+    if err==35 { return -11; }
+    if err==36 { return -115; }
+    return 0-err;
 }
+fn sysRead(fd: Int,p: Int,n: Int) -> Int { return ioStatus(osRead(fd,p,n)); }
+fn sysWrite(fd: Int,p: Int,n: Int) -> Int { return ioStatus(osWrite(fd,p,n)); }
+
+fn isDarwin() -> Bool { return true; }

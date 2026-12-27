@@ -71,6 +71,7 @@ fn link(t: Table,app: Table) -> Str {
     var i=0;
     while i<number(lookup(t,"machImports")) {
         let name=lookup(t,key("mach",digits(i)));
+        if lookup(t,"sqliteStart")==digits(i) { pushText(bind,"12"); }
         pushText(bind,cat("405f",freestanding::ascii(name),"0090"));
         image::define(t,concat("import",digits(i)),digits(text-4096+8*i));
         i+=1;
@@ -91,6 +92,11 @@ fn link(t: Table,app: Table) -> Str {
     pushText(commands,concat("0b00000050000000",zeros(72)));
     pushText(commands,pathCommand(14,"/usr/lib/dyld",false));
     pushText(commands,pathCommand(12,"/usr/lib/libSystem.B.dylib",true));
+    var ncmds=12;
+    if hasKey(t,"sqliteStart") {
+        pushText(commands,pathCommand(12,"/usr/lib/libsqlite3.dylib",true));
+        ncmds+=1;
+    }
     pushText(commands,"32000000180000000100000000000b0000000b0000000000");
     pushText(commands,cat("2800008018000000",wide(4096),wide(16777216)));
     pushText(commands,cat(word(29),word(16),concat(word(limit),word(signature))));
@@ -98,7 +104,7 @@ fn link(t: Table,app: Table) -> Str {
     if hasKey(t,"arm") { cpu="0c00000100000000"; }
     let out=dictionary();
     let body=finish(commands);
-    pushText(out,cat("cffaedfe",cpu,"020000000c000000"));
+    pushText(out,cat("cffaedfe",cpu,concat(word(2),word(ncmds))));
     pushText(out,cat(word(bytes(body)/2),"8500200000000000",body));
     pushText(out,zeros(4096-32-bytes(body)/2));
     image::relocate(app,t,out);
@@ -115,10 +121,10 @@ fn api(t: Table,name: Str,count: Int,symbol: Str,narrow: Bool) {
     freestanding::intrinsic(t,name,count,"");
     if hasKey(t,"arm") {
         image::write(t,"fd7bbfa9");
-        if symbol=="open" { image::write(t,"e20f1ff8"); }
+        if symbol=="open" || symbol=="fcntl" { image::write(t,"e20f1ff8"); }
         arm::address(t,slot,16);
         image::write(t,"100240f900023fd6");
-        if symbol=="open" { image::write(t,"ff430091"); }
+        if symbol=="open" || symbol=="fcntl" { image::write(t,"ff430091"); }
         if narrow { image::write(t,"097c4093"); } else { image::write(t,"e90300aa"); }
         image::write(t,"fd7bc1a8c0035fd6");
     } else {
@@ -136,8 +142,8 @@ fn system(t: Table) {
     api(t,"sysMap",6,"mmap",false);
     api(t,"sysUnmap",2,"munmap",true);
     api(t,"sysAdvise",3,"madvise",true);
-    api(t,"sysRead",3,"read",false);
-    api(t,"sysWrite",3,"write",false);
+    api(t,"osRead",3,"read",false);
+    api(t,"osWrite",3,"write",false);
     api(t,"sysOpen",3,"open",true);
     api(t,"sysClose",1,"close",true);
     api(t,"sysUnlink",1,"unlink",true);
@@ -158,4 +164,22 @@ fn system(t: Table) {
     api(t,"sysNext",1,concat("readdir",suffix),false);
     api(t,"sysEnd",1,"closedir",true);
     api(t,"sysLstat",2,concat("lstat",suffix),true);
+}
+fn network(t: Table) {
+    api(t,"ossocket",3,"socket",true);
+    api(t,"osbind",3,"bind",true);
+    api(t,"oslisten",2,"listen",true);
+    api(t,"osgetsockname",3,"getsockname",true);
+    api(t,"osaccept",3,"accept",true);
+    api(t,"ospoll",3,"poll",true);
+    api(t,"ossend",4,"send",false);
+    api(t,"osfcntl",3,"fcntl",true);
+    api(t,"osconnect",3,"connect",true);
+    api(t,"osgetsockopt",5,"getsockopt",true);
+    api(t,"ossetsockopt",5,"setsockopt",true);
+    api(t,"osgetaddrinfo",4,"getaddrinfo",true);
+    api(t,"osfreeaddrinfo",1,"freeaddrinfo",true);
+    api(t,"ospipe",1,"pipe",true);
+    api(t,"osdup2",2,"dup2",true);
+    api(t,"oskill",2,"kill",true);
 }

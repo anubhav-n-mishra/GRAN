@@ -1,4 +1,4 @@
-// Linux x86-64 system calls. No dynamic loader, startup object or libc.
+// Linux x86-64 and AArch64 system calls. No dynamic loader, startup object or libc.
 fn terminate(status: Int) { sysExit(status); }
 fn reserve() -> Int {
     let p=sysMap(0,2147483648,3,16418,-1,0);
@@ -36,6 +36,10 @@ fn closeFile(fd: Int) -> Bool { return sysClose(fd)==0; }
 fn removeFile(path: Int) { sysUnlink(path); }
 fn replaceFile(tmp: Int,path: Int) -> Bool { return sysRename(tmp,path)==0; }
 fn pid() -> Int { return sysPid(); }
+fn directoryFlag() -> Int {
+    if rt_eq(rt_machineTarget(),ptr("--linux-arm64")) { return 16384; }
+    return 65536;
+}
 fn linkPath(link: Int) -> Int {
     let p=text(4096);
     let n=sysReadlink(link,p,4096);
@@ -45,7 +49,7 @@ fn linkPath(link: Int) -> Int {
 }
 fn executable() -> Int { return linkPath(ptr("/proc/self/exe")); }
 fn rt_hostReal(dir: Int) -> Int {
-    let fd=sysOpen(dir,2162688,0);
+    let fd=sysOpen(dir,2097152+directoryFlag(),0);
     if fd<0 { rt_fail(rt_concat(ptr("cannot resolve "),dir)); }
     let path=linkPath(rt_concat(ptr("/proc/self/fd/"),rt_digits(fd)));
     sysClose(fd);
@@ -71,7 +75,7 @@ fn rt_hostEnter(dir: Int) -> Int {
     return rt_concat(ptr("cannot enter directory "),dir);
 }
 fn enumerate(items: Int,dir: Int) -> Bool {
-    let fd=sysOpen(dir,65536,0);
+    let fd=sysOpen(dir,directoryFlag(),0);
     if fd<0 { return false; }
     let buf=alloc(32768,0);
     var n=sysEntries(fd,buf,32768);
@@ -157,3 +161,5 @@ fn fileHint(fd: Int) -> Int {
 
 // MADV_DONTNEED is advisory. A later write faults pages back in.
 fn discard(start: Int,n: Int) { sysAdvise(start,n,4); }
+
+fn isDarwin() -> Bool { return false; }

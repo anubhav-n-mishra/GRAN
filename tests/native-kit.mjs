@@ -1,7 +1,8 @@
 // Exercise the generated offline pair without modifying the real user PATH.
 import {verifyNativeImage} from "../scripts/native-image.mjs";
 import assert from "node:assert/strict";
-import {execFileSync} from "node:child_process";
+import {once} from "node:events";
+import {execFileSync,spawn} from "node:child_process";
 import {mkdtempSync,readFileSync,writeFileSync,existsSync,rmSync} from "node:fs";
 import {join,resolve,delimiter} from "node:path";
 import {tmpdir} from "node:os";
@@ -18,6 +19,30 @@ delete env.GRAN_DRIVER;
 env.CC=join(tmp,"no-system-compiler");
 const opts={cwd:tmp,env,encoding:"utf8",timeout:300000,stdio:"pipe",windowsHide:true};
 const secondStage=join(active,win?"stage2.exe":"stage2");
+async function checkService(bin) {
+    const child=spawn(bin,["0"],{cwd:tmp,env:{...env,PATH:tmp},windowsHide:true,stdio:["ignore","pipe","inherit"]});
+    const done=once(child,"exit");
+    const timer=setTimeout(()=>child.kill(),15000);
+    try {
+        let text="";
+        for await (const chunk of child.stdout) {
+            text+=chunk;
+            const url=text.match(/Listening on (http:\/\/127\.0\.0\.1:\d+)\s/);
+            if(!url) continue;
+            const result=await fetch(url[1]+"/health",{signal:AbortSignal.timeout(5000)});
+            assert.deepEqual(await result.json(),{ok:true});
+            const tasks=await fetch(url[1]+"/tasks",{signal:AbortSignal.timeout(5000)});
+            assert.equal(tasks.status,200);
+            assert.deepEqual(await tasks.json(),[]);
+            return;
+        }
+        assert.fail("Detached SQLite service failed to start: "+text);
+    } finally {
+        clearTimeout(timer);
+        child.kill();
+        await done;
+    }
+}
 function run(tool,...args) {
     const isolated=tool===exe || tool===secondStage;
     return execFileSync(tool,args,isolated?{...opts,env:{...env,PATH:tmp}}:opts).trim();
@@ -46,6 +71,11 @@ try {
     assert.equal(run(exe,"run","sample"),"42");
     assert.equal(run(exe,"run",join(active,"examples","portable_std.gran")).replaceAll("\r",""),"café / tea\n1\n3\n12\n2");
     assert.equal(run(exe,"run",resolve("tests/independent.gran")),"direct checks passed");
+    assert.equal(run(exe,"run",resolve("tests/native-services.gran")),"storage and workers passed");
+    assert.equal(run(exe,"run",resolve("tests/sql.gran")),"SQL passed");
+    const api=join(tmp,win?"tasks.exe":"tasks");
+    run(exe,"build",resolve("examples/portable_tasks.gran"),"-o",api);
+    verifyNativeImage(api,host);
     const app=join(tmp,win?"sample app.exe":"sample app");
     run(exe,"build","sample","-o",app);
     verifyNativeImage(app,host);
@@ -64,6 +94,7 @@ try {
     assert.equal(readFileSync(profile,"utf8"),old);
     assert.ok(!existsSync(exe));
     assert.equal(run(app),"42");
+    await checkService(api);
     console.log(host,"install, digest rejection, upgrade, project, rebuild, web build, uninstall and detached app passed");
 } catch(error) {
     console.error(error.stderr?.slice(-1500)||error.message);
