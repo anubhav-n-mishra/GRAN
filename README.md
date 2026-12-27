@@ -18,6 +18,10 @@ A statically typed language for native applications, services and the browser. G
 
 The [testing release](https://github.com/anubhav-n-mishra/GRAN/releases/tag/v1.0.0.0-testing) includes native installers for all six desktop targets. The compiler builds applications and rebuilds itself without Node.js, Zig, Rust, a C compiler or an external linker.
 
+**Windows setup wizard** · [x64 EXE](https://github.com/anubhav-n-mishra/GRAN/releases/download/v1.0.0.0-testing/GRAN-Setup-windows-x64.exe) · [ARM64 EXE](https://github.com/anubhav-n-mishra/GRAN/releases/download/v1.0.0.0-testing/GRAN-Setup-windows-arm64.exe) · [Installation and removal](docs/install.md#windows-setup-wizard)
+
+Double-click the unsigned testing installer to add GRAN to your user PATH. Remove GRAN Language from Windows Settings. The ZIP alternatives below use scripts.
+
 | System | Intel or AMD x64 | ARM64 |
 | --- | --- | --- |
 | Windows | [Download x64](https://github.com/anubhav-n-mishra/GRAN/releases/download/v1.0.0.0-testing/GRAN-Setup-windows-x64.zip) | [Download ARM64](https://github.com/anubhav-n-mishra/GRAN/releases/download/v1.0.0.0-testing/GRAN-Setup-windows-arm64.zip) |
