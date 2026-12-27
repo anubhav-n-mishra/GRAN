@@ -5,10 +5,22 @@ fn line(t: Table, s: Str) {
     if !binary(t) { pushText(t,concat(s,"\n")); }
 }
 fn code(t: Table, s: Str, op: Str) {
+    if hasKey(t,"arm") {
+        if op=="c9c3" { image::write(t,"bf030091fd7bc1a8c0035fd6"); }
+        else if op=="4889ef" { image::write(t,"e0031daa"); }
+        else if op=="4889ee" { image::write(t,"e1031daa"); }
+        else if op=="4889ea" { image::write(t,"e2031daa"); }
+        else if op=="4885c0" || op=="84c0" { image::write(t,"3f0100f1"); }
+        else if op=="ffe0" { image::write(t,"20011fd6"); }
+        else if op=="31ff" { image::write(t,"000080d2"); }
+        else { fail(concat("unknown ARM operation ",s)); }
+        return;
+    }
     if binary(t) { image::write(t,op); } else { line(t,s); }
 }
 fn branch(t: Table, op: Str, name: Str) {
     if !binary(t) { line(t,concat(op,name)); return; }
+    if hasKey(t,"arm") { arm::branch(t,op,name); return; }
     var hex="e9";
     if op=="je " { hex="0f84"; }
     if op=="jne " { hex="0f85"; }
@@ -17,6 +29,7 @@ fn branch(t: Table, op: Str, name: Str) {
 }
 fn address(t: Table, name: Str, dest: Str) {
     if !binary(t) { line(t,cat(cat("leaq ",name,"(%rip),"),dest,"")); return; }
+    if hasKey(t,"arm") { arm::address(t,name,arm::reg(dest)); return; }
     var op="488d05";
     if dest=="%rdi" { op="488d3d"; }
     if dest=="%rsi" { op="488d35"; }
@@ -32,7 +45,8 @@ fn constant(t: Table, id: Str, quoted: Str) {
 // Reserve RBX and R12..R14 for mutable Int locals in synchronous
 // managed code. They never hold GC roots or cross a suspension.
 fn integerLocal(t: Table) -> Str {
-    if hasKey(t,"freestanding") && lookup(t,"suspends")=="" {
+    if hasKey(t,"arm") { return slot(t,"Int"); }
+    if !hasKey(t,"arm") && hasKey(t,"freestanding") && lookup(t,"suspends")=="" {
         let id=concat(lookup(t,"frame64"),"_locals");
         let count=lookup(t,id);
         if count=="" { put(t,id,"1"); return "$3"; }
@@ -67,6 +81,7 @@ fn access(t: Table, value: Str, r: Str, load: Bool) {
         else { line(t,cat(cat("movq ",r,","),value,"")); }
         return;
     }
+    if hasKey(t,"arm") { arm::access(t,value,r,load); return; }
     // A just-stored result is still in RAX until another instruction
     // or a control-flow join. Forward it without a stack round trip.
     if load && value==lookup(t,"raxSlot") && lookup(t,"raxEnd")==lookup(t,"pc64") {
@@ -169,7 +184,8 @@ fn literal(t: Table, k: Str, value: Str) -> Expr {
         var n=value;
         if n=="true" { n="1"; }
         if n=="false" { n="0"; }
-        if binary(t) { image::write(t,concat("48b8",image::immediate(n))); }
+        if hasKey(t,"arm") { image::write(t,concat("4900005803000014",image::immediate(n))); }
+        else if binary(t) { image::write(t,concat("48b8",image::immediate(n))); }
         else { line(t,cat("movabsq $",n,",%rax")); }
     }
     return keep(t,k);
@@ -221,6 +237,7 @@ fn remainder(t: Table, input: Str, d: Int) -> Expr {
     return keep(t,"Int");
 }
 fn test(t: Table, value: Str, branch: Str, target: Str) {
+    if hasKey(t,"arm") { access(t,value,"%rax",true); image::write(t,"3f0100f1"); machine::branch(t,branch,target); return; }
     if binary(t) && lookup(t,"flagsEnd")==lookup(t,"pc64") && lookup(t,"raxSlot")==value && branch=="je " {
         // This guard consumes the comparison exactly once. Discard
         // SETcc, MOVZX and the stack spill in the current fixup chunk.
@@ -249,6 +266,7 @@ fn enter(t: Table, name: Str) {
     prologue(t,id);
 }
 fn prologue(t: Table, id: Str) {
+    if hasKey(t,"arm") { arm::prologue(t,id); return; }
     code(t,"pushq %rbp\nmovq %rsp,%rbp","554889e5");
     if binary(t) {
         if lookup(t,"imageOS")=="--windows-x64" && (hasKey(t,"freestanding") || hasKey(t,"raw")) {
@@ -261,6 +279,7 @@ fn prologue(t: Table, id: Str) {
     line(t,cat("subq $",id,"_size,%rsp"));
 }
 fn pollHeap(t: Table) {
+    if hasKey(t,"arm") { branch(t,"call ","gran_collect"); return; }
     if hasKey(t,"freestanding") {
         // r15 owns the arena. A positive allocation budget skips collection.
         image::write(t,"49837f18007f05");
@@ -269,7 +288,7 @@ fn pollHeap(t: Table) {
 }
 fn activate(t: Table, count: Int) {
     if hasKey(t,"raw") { return; }
-    if hasKey(t,"freestanding") && lookup(t,"suspends")=="" {
+    if !hasKey(t,"arm") && hasKey(t,"freestanding") && lookup(t,"suspends")=="" {
         let id=lookup(t,"frame64");
         put(t,concat(id,"_args"),digits(count));
         address(t,concat(id,"_map"),"%rsi");
@@ -283,16 +302,17 @@ fn activate(t: Table, count: Int) {
     }
     code(t,"movq %rbp,%rdi","4889ef");
     address(t,concat(lookup(t,"frame64"),"_map"),"%rsi");
-    code(t,cat("movq $",digits(count),",%rdx"),concat("ba",image::little(count,4)));
+    if hasKey(t,"arm") { arm::immediate(t,2,count); } else { code(t,cat("movq $",digits(count),",%rdx"),concat("ba",image::little(count,4))); }
     if lookup(t,"suspends")!="" {
         let step=label(t);
         let start=label(t);
         let k=lookup(t,"return");
         var tag=105;
         if k!="Unit" { tag=byteAt(kind(t,k),0); }
-        if binary(t) { image::fix(t,"488d0d",step,true); }
+        if hasKey(t,"arm") { arm::address(t,step,3); }
+        else if binary(t) { image::fix(t,"488d0d",step,true); }
         else { line(t,cat("leaq ",step,"(%rip),%rcx")); }
-        code(t,cat("movq $",digits(tag),",%r8"),concat("41b8",image::little(tag,4)));
+        if hasKey(t,"arm") { arm::immediate(t,4,tag); } else { code(t,cat("movq $",digits(tag),",%r8"),concat("41b8",image::little(tag,4))); }
         branch(t,"call ","gran_spawn");
         code(t,"leave\nret","c9c3");
         place(t,step);
@@ -322,7 +342,7 @@ fn pause(t: Table, job: Expr, k: Str) -> Expr {
     return keep(t,k);
 }
 fn leave(t: Table, value: Str) {
-    if hasKey(t,"freestanding") && lookup(t,"suspends")=="" {
+    if !hasKey(t,"arm") && hasKey(t,"freestanding") && lookup(t,"suspends")=="" {
         image::write(t,"488b4500498907");
         if value!="" { access(t,value,"%rax",true); }
         image::write(t,"415e415d415c5bc9c3");
@@ -330,7 +350,7 @@ fn leave(t: Table, value: Str) {
     }
     if hasKey(t,"raw") {
         if value!="" { access(t,value,"%rax",true); }
-        image::write(t,"c9c3");
+        code(t,"leave","c9c3");
         return;
     }
     if lookup(t,"suspends")!="" {
@@ -364,7 +384,8 @@ fn arguments(t: Table, values: Str, record: Bool) {
             let v=cut(values,start,i);
             if record {
                 access(t,v,"%rcx",true);
-                if binary(t) { image::write(t,concat("488988",image::little(8+n*8,4))); }
+                if hasKey(t,"arm") { arm::emit(t,4177527075+(n+1)*1024); }
+                else if binary(t) { image::write(t,concat("488988",image::little(8+n*8,4))); }
                 line(t,cat("movq %rcx,",digits(8+n*8),"(%rax)"));
             } else { access(t,v,reg(t,n),true); }
             n+=1;
@@ -375,6 +396,11 @@ fn arguments(t: Table, values: Str, record: Bool) {
     }
 }
 fn invoke(t: Table, k: Str, symbol: Str, values: Str) -> Expr {
+    if hasKey(t,"arm") {
+        arguments(t,values,false);
+        branch(t,"call ",symbol);
+        return keep(t,k);
+    }
     if (hasKey(t,"freestanding") || hasKey(t,"raw")) && (symbol=="gran_add" || symbol=="gran_sub" || symbol=="gran_mul") {
         let split=image::seek(values,0,44);
         let left=cut(values,0,split);
@@ -457,7 +483,8 @@ fn construct(t: Table, name: Str, values: Str) -> Expr {
 }
 fn field(t: Table, v: Expr, id: Str, k: Str) -> Expr {
     access(t,v.code,"%rax",true);
-    if binary(t) { image::write(t,concat("488b80",image::little(number(lookup(t,concat("disp:",id))),4))); }
+    if hasKey(t,"arm") { arm::emit(t,4181721385+number(lookup(t,concat("disp:",id)))*128); }
+    else if binary(t) { image::write(t,concat("488b80",image::little(number(lookup(t,concat("disp:",id))),4))); }
     line(t,cat("movq ",lookup(t,concat("disp:",id)),"(%rax),%rax"));
     return keep(t,k);
 }
@@ -472,7 +499,8 @@ fn compare(t: Table, op: Str, a: Expr, b: Expr) -> Expr {
     } else {
         let signed=a.kind=="Int";
         access(t,a.code,"%rax",true);
-        if binary(t) { operand(t,b.code,"3b"); }
+        if hasKey(t,"arm") { access(t,b.code,"%rsi",true); image::write(t,"3f0101eb"); }
+        else if binary(t) { operand(t,b.code,"3b"); }
         line(t,cat("cmpq ",b.code,",%rax"));
         if op=="!=" { condition="ne"; }
         if op=="<" { condition="b"; if signed { condition="l"; } }
@@ -480,6 +508,7 @@ fn compare(t: Table, op: Str, a: Expr, b: Expr) -> Expr {
         if op==">" { condition="a"; if signed { condition="g"; } }
         if op==">=" { condition="ae"; if signed { condition="ge"; } }
     }
+    if hasKey(t,"arm") { arm::compare(t,condition); return keep(t,"Bool"); }
     if binary(t) {
         var op="94";
         if condition=="ne" { op="95"; }

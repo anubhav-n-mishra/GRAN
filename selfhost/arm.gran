@@ -1,0 +1,285 @@
+// AArch64 emitter. x0..x5 hold arguments, x9 the expression result,
+// x28 the arena, x29 the frame chain. Keep SP aligned at every call.
+fn reg(r: Str) -> Int {
+    if r=="%rax" { return 9; }
+    if r=="%rdi" { return 0; }
+    if r=="%rsi" { return 1; }
+    if r=="%rdx" { return 2; }
+    if r=="%rcx" { return 3; }
+    if r=="%r8" { return 4; }
+    if r=="%r9" { return 5; }
+    fail("invalid ARM register");
+    return 0;
+}
+fn emit(t: Table, n: Int) { image::write(t,image::little(n,4)); }
+fn immediate(t: Table, r: Int, n: Int) {
+    emit(t,3531603968+r+(n%65536)*32);
+    if n>=65536 { emit(t,4070572032+r+(n/65536)*32); }
+}
+fn access(t: Table,v: Str,r: Str,load: Bool) {
+    let dst=reg(r);
+    if byteAt(v,0)==35 { immediate(t,dst,number(cut(v,9,bytes(v)))); return; }
+    let delta=number(cut(v,1,bytes(v)-6));
+    var op=4160749568;
+    if load { op=4164943872; }
+    if delta<=256 { emit(t,op+(512-delta)*4096+29*32+dst); return; }
+    immediate(t,10,delta);
+    image::write(t,"aa030acb");
+    emit(t,op+320+dst);
+}
+fn branch(t: Table,op: Str,name: Str) {
+    if op=="je " { image::write(t,"41000054"); }
+    if op=="jne " { image::write(t,"40000054"); }
+    var kind="b";
+    if op=="call " { kind="bl"; }
+    image::fix(t,"",name,false);
+    put(t,key("armFix",digits(number(lookup(t,"fixups"))-1)),kind);
+}
+fn address(t: Table,name: Str,r: Int) {
+    // ADR plus a signed literal keeps data reachable across large images.
+    image::write(t,"aa0000106b000098");
+    emit(t,2332754240+r);
+    image::write(t,"02000014");
+    image::fix(t,"",name,true);
+}
+fn prologue(t: Table,id: Str) {
+    image::write(t,"fd7bbfa9fd0300914a00001802000014");
+    image::fix(t,"",concat(id,"_size"),false);
+    // Probe stack pages for the Windows guard page.
+    image::write(t,"5f0540f1a3000054ff0740d1ff0300f94a0540d1fbffff17ff632acb");
+}
+fn compare(t: Table,cc: Str) {
+    var inverse=1;
+    if cc=="ne" { inverse=0; }
+    if cc=="b" { inverse=2; }
+    if cc=="be" { inverse=8; }
+    if cc=="a" { inverse=9; }
+    if cc=="ae" { inverse=3; }
+    if cc=="l" { inverse=10; }
+    if cc=="le" { inverse=12; }
+    if cc=="g" { inverse=13; }
+    if cc=="ge" { inverse=11; }
+    emit(t,2594113513+inverse*4096);
+}
+
+fn primitives(t: Table) {
+    // mov x9,x0
+    freestanding::intrinsic(t,"ptr",1,"e90300aac0035fd6");
+    // mov x9,x28
+    freestanding::intrinsic(t,"state",0,"e9031caac0035fd6");
+    // ldr x9,[x0]
+    freestanding::intrinsic(t,"load",1,"090040f9c0035fd6");
+    // mov x9,#0
+    freestanding::intrinsic(t,"asciiMask",1,"090080d2c0035fd6");
+    // ldrb w9,[x0]
+    freestanding::intrinsic(t,"octet",1,"09004039c0035fd6");
+    // str x1,[x0]
+    freestanding::intrinsic(t,"store",2,"010000f9c0035fd6");
+    // strb w1,[x0]
+    freestanding::intrinsic(t,"storeByte",2,"01000039c0035fd6");
+    // cbz x1,#16;strb wzr,[x0],#1;subs x1,x1,#1;b.ne #-8
+    freestanding::intrinsic(t,"clear",2,"810000b41f140038210400f1c1ffff54c0035fd6");
+    // cbz x2,#20;ldrb w10,[x1],#1;strb w10,[x0],#1;subs x2,x2,#1;b.ne #-12
+    freestanding::intrinsic(t,"copy",3,"a20000b42a1440380a140038420400f1a1ffff54c0035fd6");
+    // udiv x9,x0,x1
+    freestanding::intrinsic(t,"unsignedDiv",2,"0908c19ac0035fd6");
+    // udiv x9,x0,x1;msub x9,x9,x1,x0
+    freestanding::intrinsic(t,"unsignedMod",2,"0908c19a2981019bc0035fd6");
+    // eor x9,x0,x1
+    freestanding::intrinsic(t,"xorByte",2,"090001cac0035fd6");
+    // add w9,w0,w0,lsl #5;add w9,w9,w1
+    freestanding::intrinsic(t,"hashStep",2,"0914000b2901010bc0035fd6");
+    // eor x9,x0,#0x8000000000000000
+    freestanding::intrinsic(t,"flip",1,"090041d2c0035fd6");
+    // fmov d0,x0;fcvt s0,d0;fcvt d0,s0;fmov x9,d0
+    freestanding::intrinsic(t,"narrow",1,"0000679e0040621e00c0221e0900669ec0035fd6");
+    // scvtf d0,x0;fmov x9,d0
+    freestanding::instruction(t,"asFloat","0000629e0900669ec0035fd6");
+    // mov x10,x0;mov x0,x1;br x10
+    freestanding::intrinsic(t,"step",2,"ea0300aae00301aa40011fd6c0035fd6");
+    // mov x10,x0;mov x0,x1;ldr x1,[x10,#16];ldr x10,[x10,#8];br x10
+    freestanding::intrinsic(t,"applyFn",2,"ea0300aae00301aa410940f94a0540f940011fd6c0035fd6");
+    // cmp x0,#0;cneg x9,x0,lt
+    freestanding::instruction(t,"magnitude","1f0000f109a480dac0035fd6");
+    // and x9,x0,x1
+    freestanding::intrinsic(t,"wordAnd",2,"0900018ac0035fd6");
+    // orr x9,x0,x1
+    freestanding::intrinsic(t,"wordOr",2,"090001aac0035fd6");
+    // add x9,x0,x1
+    freestanding::intrinsic(t,"wordAdd",2,"0900018bc0035fd6");
+    // sub x9,x0,x1
+    freestanding::intrinsic(t,"wordSub",2,"090001cbc0035fd6");
+    // mul x9,x0,x1
+    freestanding::intrinsic(t,"wordMul",2,"097c019bc0035fd6");
+    // lsr x9,x0,x1
+    freestanding::intrinsic(t,"shiftR",2,"0924c19ac0035fd6");
+    // lsl x9,x0,x1
+    freestanding::intrinsic(t,"shiftL",2,"0920c19ac0035fd6");
+    // ror w9,w0,w1
+    freestanding::intrinsic(t,"ror32",2,"092cc11ac0035fd6");
+    // ror x9,x0,x1
+    freestanding::intrinsic(t,"ror64",2,"092cc19ac0035fd6");
+    // rev x9,x0
+    freestanding::intrinsic(t,"swap64",1,"090cc0dac0035fd6");
+    // rev w9,w0
+    freestanding::intrinsic(t,"swap32",1,"0908c05ac0035fd6");
+    // ldr w9,[x0]
+    freestanding::intrinsic(t,"get32",1,"090040b9c0035fd6");
+    // str w1,[x0]
+    freestanding::intrinsic(t,"put32",2,"010000b9c0035fd6");
+    // eor x9,x0,#1
+    freestanding::instruction(t,"not","090040d2c0035fd6");
+    // mov x10,x0;mov x0,x1;ldr x1,[x10,#16];ldr x10,[x10,#8];br x10
+    freestanding::instruction(t,"apply","ea0300aae00301aa410940f94a0540f940011fd6c0035fd6");
+    // eor x9,x0,#0x8000000000000000
+    freestanding::instruction(t,"fneg","090041d2c0035fd6");
+    // fmov d0,x0;fmov d1,x1;fadd d0,d0,d1;fmov x9,d0
+    freestanding::intrinsic(t,"fpPlus",2,"0000679e2100679e0028611e0900669ec0035fd6");
+    // fmov d0,x0;fmov d1,x1;fsub d0,d0,d1;fmov x9,d0
+    freestanding::intrinsic(t,"fpMinus",2,"0000679e2100679e0038611e0900669ec0035fd6");
+    // fmov d0,x0;fmov d1,x1;fmul d0,d0,d1;fmov x9,d0
+    freestanding::intrinsic(t,"fpTimes",2,"0000679e2100679e0008611e0900669ec0035fd6");
+    // fmov d0,x0;fmov d1,x1;fdiv d0,d0,d1;fmov x9,d0
+    freestanding::intrinsic(t,"fpDivide",2,"0000679e2100679e0018611e0900669ec0035fd6");
+    // fmov d0,x0;fmov d1,x1;fcmp d0,d1;cset x9,eq
+    freestanding::intrinsic(t,"fpEqual",2,"0000679e2100679e0020611ee9179f9ac0035fd6");
+    // fmov d0,x0;fmov d1,x1;fcmp d0,d1;cset x9,gt
+    freestanding::intrinsic(t,"fpAbove",2,"0000679e2100679e0020611ee9d79f9ac0035fd6");
+    // adds x9,x0,x1
+    freestanding::instruction(t,"add","090001ab47000054");
+    branch(t,"jmp ","g_overflow");
+    image::write(t,"c0035fd6");
+    // subs x9,x0,x1
+    freestanding::instruction(t,"sub","090001eb47000054");
+    branch(t,"jmp ","g_overflow");
+    image::write(t,"c0035fd6");
+    // mul x9,x0,x1;smulh x10,x0,x1;cmp x10,x9,asr #63
+    freestanding::instruction(t,"mul","097c019b0a7c419b5ffd89eb40000054");
+    branch(t,"jmp ","g_overflow");
+    image::write(t,"c0035fd6");
+    // negs x9,x0
+    freestanding::instruction(t,"neg","e90300eb47000054");
+    branch(t,"jmp ","g_overflow");
+    image::write(t,"c0035fd6");
+    freestanding::instruction(t,"div","410000b5");
+    branch(t,"jmp ","g_zeroDivisor");
+    image::write(t,"3f0400b181000054ea0300eb47000054");
+    branch(t,"jmp ","g_overflow");
+    image::write(t,"090cc19ac0035fd6");
+    freestanding::instruction(t,"rem","410000b5");
+    branch(t,"jmp ","g_zeroDivisor");
+    image::write(t,"3f0400b181000054ea0300eb47000054");
+    branch(t,"jmp ","g_overflow");
+    image::write(t,"090cc19a2981019bc0035fd6");
+    // adds x9,x0,x1
+    freestanding::instruction(t,"UInt_add","090001ab43000054");
+    branch(t,"jmp ","g_unsignedOverflow");
+    image::write(t,"c0035fd6");
+    // subs x9,x0,x1
+    freestanding::instruction(t,"UInt_sub","090001eb42000054");
+    branch(t,"jmp ","g_unsignedOverflow");
+    image::write(t,"c0035fd6");
+    // mul x9,x0,x1;umulh x10,x0,x1;cmp x10,#0
+    freestanding::instruction(t,"UInt_mul","097c019b0a7cc19b5f0100f140000054");
+    branch(t,"jmp ","g_unsignedOverflow");
+    image::write(t,"c0035fd6");
+    freestanding::instruction(t,"UInt_div","410000b5");
+    branch(t,"jmp ","g_zeroDivisor");
+    image::write(t,"0908c19ac0035fd6");
+    freestanding::instruction(t,"UInt_rem","410000b5");
+    branch(t,"jmp ","g_zeroDivisor");
+    image::write(t,"0908c19a2981019bc0035fd6");
+    // adds x9,x0,x1;cmp x9,#255
+    freestanding::instruction(t,"Byte_add","090001ab3ffd03f149000054");
+    branch(t,"jmp ","g_unsignedOverflow");
+    image::write(t,"c0035fd6");
+    // subs x9,x0,x1
+    freestanding::instruction(t,"Byte_sub","090001eb42000054");
+    branch(t,"jmp ","g_unsignedOverflow");
+    image::write(t,"c0035fd6");
+    // mul x9,x0,x1;umulh x10,x0,x1;cmp x10,#0;cmp x9,#255
+    freestanding::instruction(t,"Byte_mul","097c019b0a7cc19b5f0100f13ffd03f149000054");
+    branch(t,"jmp ","g_unsignedOverflow");
+    image::write(t,"c0035fd6");
+    freestanding::instruction(t,"Byte_div","410000b5");
+    branch(t,"jmp ","g_zeroDivisor");
+    image::write(t,"0908c19ac0035fd6");
+    freestanding::instruction(t,"Byte_rem","410000b5");
+    branch(t,"jmp ","g_zeroDivisor");
+    image::write(t,"0908c19a2981019bc0035fd6");
+}
+// Linux AArch64 uses the generic syscall table. Adapt path operations to
+// *at variants, fork to clone(SIGCHLD), and alarm to setitimer.
+fn linux(t: Table,name: Str,count: Int) {
+    if name=="sysMap" { freestanding::intrinsic(t,name,count,"c81b80d2010000d4e90300aac0035fd6"); return; } // 222
+    if name=="sysAdvise" { freestanding::intrinsic(t,name,count,"281d80d2010000d4e90300aac0035fd6"); return; } // 233
+    if name=="sysUnmap" { freestanding::intrinsic(t,name,count,"e81a80d2010000d4e90300aac0035fd6"); return; } // 215
+    if name=="sysExit" { freestanding::intrinsic(t,name,count,"a80b80d2010000d4e90300aac0035fd6"); return; } // 93
+    if name=="sysRead" { freestanding::intrinsic(t,name,count,"e80780d2010000d4e90300aac0035fd6"); return; } // 63
+    if name=="sysWrite" { freestanding::intrinsic(t,name,count,"080880d2010000d4e90300aac0035fd6"); return; } // 64
+    if name=="sysOpen" { freestanding::intrinsic(t,name,count,"e30302aae20301aae10300aa600c8092080780d2010000d4e90300aac0035fd6"); return; } // 56
+    if name=="sysClose" { freestanding::intrinsic(t,name,count,"280780d2010000d4e90300aac0035fd6"); return; } // 57
+    if name=="sysReadlink" { freestanding::intrinsic(t,name,count,"e30302aae20301aae10300aa600c8092c80980d2010000d4e90300aac0035fd6"); return; } // 78
+    if name=="sysUnlink" { freestanding::intrinsic(t,name,count,"020080d2e10300aa600c8092680480d2010000d4e90300aac0035fd6"); return; } // 35
+    if name=="sysLstat" { freestanding::intrinsic(t,name,count,"032080d2e20301aae10300aa600c8092e80980d2010000d4e90300aac0035fd6"); return; } // 79
+    if name=="sysFstat" { freestanding::intrinsic(t,name,count,"080a80d2010000d4e90300aac0035fd6"); return; } // 80
+    if name=="sysMkdir" { freestanding::intrinsic(t,name,count,"e20301aae10300aa600c8092480480d2010000d4e90300aac0035fd6"); return; } // 34
+    if name=="sysChdir" { freestanding::intrinsic(t,name,count,"280680d2010000d4e90300aac0035fd6"); return; } // 49
+    if name=="sysRename" { freestanding::intrinsic(t,name,count,"e30301aa620c8092e10300aa600c8092c80480d2010000d4e90300aac0035fd6"); return; } // 38
+    if name=="sysPid" { freestanding::intrinsic(t,name,count,"881580d2010000d4e90300aac0035fd6"); return; } // 172
+    if name=="sysEntries" { freestanding::intrinsic(t,name,count,"a80780d2010000d4e90300aac0035fd6"); return; } // 61
+    if name=="sysSocket" { freestanding::intrinsic(t,name,count,"c81880d2010000d4e90300aac0035fd6"); return; } // 198
+    if name=="sysBind" { freestanding::intrinsic(t,name,count,"081980d2010000d4e90300aac0035fd6"); return; } // 200
+    if name=="sysAccept" { freestanding::intrinsic(t,name,count,"481980d2010000d4e90300aac0035fd6"); return; } // 202
+    if name=="sysAccept4" { freestanding::intrinsic(t,name,count,"481e80d2010000d4e90300aac0035fd6"); return; } // 242
+    if name=="sysTime" { freestanding::intrinsic(t,name,count,"280e80d2010000d4e90300aac0035fd6"); return; } // 113
+    if name=="sysSleep" { freestanding::intrinsic(t,name,count,"a80c80d2010000d4e90300aac0035fd6"); return; } // 101
+    if name=="sysAlarm" { freestanding::intrinsic(t,name,count,"ff8300d1ff7f00a9e07f01a9000080d2e1030091020080d2e80c80d2010000d4e90300aaff830091c0035fd6"); return; } // 103
+    if name=="sysRmdir" { freestanding::intrinsic(t,name,count,"024080d2e10300aa600c8092680480d2010000d4e90300aac0035fd6"); return; } // 35
+    if name=="sysFork" { freestanding::intrinsic(t,name,count,"200280d2010080d2020080d2030080d2040080d2881b80d2010000d4e90300aac0035fd6"); return; } // 220
+    if name=="sysExec" { freestanding::intrinsic(t,name,count,"a81b80d2010000d4e90300aac0035fd6"); return; } // 221
+    if name=="sysWait" { freestanding::intrinsic(t,name,count,"882080d2010000d4e90300aac0035fd6"); return; } // 260
+    if name=="sysPipe" { freestanding::intrinsic(t,name,count,"680780d2010000d4e90300aac0035fd6"); return; } // 59
+    if name=="sysDup" { freestanding::intrinsic(t,name,count,"020080d2080380d2010000d4e90300aac0035fd6"); return; } // 24
+    if name=="sysKill" { freestanding::intrinsic(t,name,count,"281080d2010000d4e90300aac0035fd6"); return; } // 129
+    if name=="sysListen" { freestanding::intrinsic(t,name,count,"281980d2010000d4e90300aac0035fd6"); return; } // 201
+    if name=="sysConnect" { freestanding::intrinsic(t,name,count,"681980d2010000d4e90300aac0035fd6"); return; } // 203
+    if name=="sysName" { freestanding::intrinsic(t,name,count,"881980d2010000d4e90300aac0035fd6"); return; } // 204
+    if name=="sysSend" { freestanding::intrinsic(t,name,count,"c81980d2010000d4e90300aac0035fd6"); return; } // 206
+    if name=="sysFlags" { freestanding::intrinsic(t,name,count,"280380d2010000d4e90300aac0035fd6"); return; } // 25
+    if name=="sysOption" { freestanding::intrinsic(t,name,count,"281a80d2010000d4e90300aac0035fd6"); return; } // 209
+    if name=="sysRandom" { freestanding::intrinsic(t,name,count,"c82280d2010000d4e90300aac0035fd6"); return; } // 278
+    if name=="sysPoll" {
+        // ppoll takes a timespec instead of milliseconds.
+        freestanding::intrinsic(t,name,count,"ff4300d1037d80d24408c39a8588039ba57c039ba57c039be41700a9e2030091030080d2040180d2280980d2010000d4e90300aaff430091c0035fd6");
+        return;
+    }
+    fail(concat("unknown Linux ARM64 syscall ",name));
+}
+
+fn imported(t: Table,name: Str,count: Int,slot: Str) {
+    freestanding::intrinsic(t,name,count,"fd7bbfa9060080d2070080d2");
+    address(t,slot,16);
+    image::write(t,"100240f900023fd6e90300aafd7bc1a8c0035fd6");
+}
+fn thread(t: Table,name: Str,work: Str) {
+    freestanding::intrinsic(t,name,0,"49000010c0035fd6fc7bbfa91c1440f9");
+    branch(t,"call ",work);
+    image::write(t,"000080d2fc7bc1a8c0035fd6");
+}
+fn startProcess(t: Table,i: Str) {
+    freestanding::intrinsic(t,"startProcess",3,"fd7bbfa9e10bbfa9010080d2020080d2030080d2240080d2050080d2060080d2070080d2");
+    address(t,concat("iat",i),16);
+    image::write(t,"100240f900023fd6e90300aaff430091fd7bc1a8c0035fd6");
+}
+fn wordOps(t: Table) {
+    freestanding::intrinsic(t,"macWord",4,"2a7c029b297cc29b4a0103ab29011f9a0b0040f94a010bab29011f9a0a0000f9c0035fd6");
+    freestanding::intrinsic(t,"adcWord",4,"7f0400f12a0002ba0a0000f9e9379f9ac0035fd6");
+    freestanding::intrinsic(t,"sbbWord",4,"ff0303eb2a0002fa0a0000f9e9279f9ac0035fd6");
+    // Select the portable GRAN implementation. x86 acceleration is unavailable.
+    freestanding::intrinsic(t,"cpuFlags",0,"090080d2c0035fd6");
+    freestanding::intrinsic(t,"aesAssist",1,"000020d4");
+    freestanding::intrinsic(t,"aesRound",2,"000020d4");
+    freestanding::intrinsic(t,"aesLast",2,"000020d4");
+    freestanding::intrinsic(t,"carryless",3,"000020d4");
+}

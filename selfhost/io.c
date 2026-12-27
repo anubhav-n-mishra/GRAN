@@ -390,9 +390,8 @@ static Str rt_hostReplace(Str path,Str text) {
 #endif
     return error;
 }
-static Str rt_hostSha256(Str text) {
+static Str rt_digestBytes(Str text,size_t len) {
     unsigned char digest[32];
-    size_t len=strlen(text);
     Bool ok=false;
 #ifdef _WIN32
     HCRYPTPROV provider=0;
@@ -429,6 +428,18 @@ static Str rt_hostSha256(Str text) {
     char *out=rt_alloc(65);
     for (int i=0;i<32;i++) snprintf(out+2*i,3,"%02x",digest[i]);
     return out;
+}
+
+static Str rt_hostSha256(Str text) { return rt_digestBytes(text,strlen(text)); }
+static Str rt_hostPageHash(Str hex) {
+    size_t n=strlen(hex);
+    if (n%2 || strspn(hex,"0123456789abcdef")!=n) rt_fail("invalid page data");
+    char *data=rt_alloc(n/2+1);
+    for(size_t i=0;i<n;i+=2) {
+        char v[3]={hex[i],hex[i+1],0};
+        data[i/2]=(char)strtoul(v,NULL,16);
+    }
+    return rt_digestBytes(data,n/2);
 }
 
 static Int rt_hostRunTest(Str code,Str mode) {

@@ -3,6 +3,11 @@
 mod elf;
 struct Expr { kind: Str, code: Str }
 mod machine;
+mod arm;
+mod macho;
+fn directTarget(mode: Str) -> Bool {
+    return mode=="--linux-x64" || mode=="--windows-x64" || mode=="--linux-arm64" || mode=="--windows-arm64" || mode=="--macos-arm64" || mode=="--macos-x64";
+}
 mod image;
 mod project;
 mod freestanding;
@@ -477,6 +482,7 @@ fn library(t: Table) {
         builtin(t, "hostMkdir", "Str", "Str:");
         builtin(t, "hostEnter", "Str", "Str:");
         builtin(t, "hostReal", "Str", "Str:");
+        builtin(t, "hostPageHash", "Str", "Str:");
         builtin(t, "hostSha256", "Str", "Str:");
         builtin(t, "hostReplace", "Str", "Str:Str:");
         builtin(t, "hostRunTest", "Int", "Str:Str:");
@@ -1405,7 +1411,7 @@ fn combine(t: Table, op: Str, a: Expr, b: Expr) -> Expr {
     if a.kind != "Int" { symbol = cat(a.kind, "_", symbol); }
     if symbol=="rem" && hasKey(t,"freestanding") {
         let d=machine::smallConstant(t,b.code);
-        if d>=2 { return machine::remainder(t,a.code,d); }
+        if d>=2 && !hasKey(t,"arm") { return machine::remainder(t,a.code,d); }
     }
     if x64(t) { return machine::invoke(t,a.kind,concat("gran_",symbol),cat(a.code,", ",b.code)); }
     return storeTemp(t, a.kind, cat(cat("rt_", symbol, "("), cat(a.code, ", ", b.code), ")"));
@@ -1916,8 +1922,12 @@ fn extensions(t: Table, suffix: Str) -> Str {
 }
 fn compile(file: Str, mode: Str, css: Str, source: Str, debug: Bool, t: Table) -> Str {
     if debug { put(t,"debugFile",file); }
-    if mode=="--asm-x64-linux" || mode=="--linux-x64" || mode=="--windows-x64" { put(t,"machine","yes"); }
-    if mode=="--linux-x64" || mode=="--windows-x64" { put(t,"imageOS",mode); put(t,"image","yes"); image::start(t); }
+    if mode=="--asm-x64-linux" || directTarget(mode) { put(t,"machine","yes"); }
+    if directTarget(mode) {
+        if mode=="--linux-arm64" || mode=="--windows-arm64" || mode=="--macos-arm64" { put(t,"arm","yes"); }
+        if mode=="--macos-x64" || mode=="--macos-arm64" { put(t,"darwin","yes"); }
+        if hasKey(t,"arm") || hasKey(t,"darwin") { put(t,"freestanding","yes"); }
+        put(t,"imageOS",mode); put(t,"image","yes"); image::start(t); }
     put(t, "counter", "0");
     let web = mode == "--web";
     let c = mode == "--c" || mode == "--native";
@@ -2078,6 +2088,7 @@ fn main() {
         print("gran check|run FILE.gran|DIR");
         print("gran build DIR -o OUTPUT [--embed NAME FILE]");
         print("gran build --fullstack DIR -o OUTPUT");
+        print("Desktop targets: --linux-arm64 --windows-arm64 --macos-arm64 --macos-x64 --linux-x64 --windows-x64");
         print("gran build --freestanding [--standalone] [--linux-x64|--windows-x64] FILE -o OUTPUT");
         print("--standalone excludes SQLite, outbound DNS and HTTPS. Local HTTPS listeners are supported.");
         if runtimeFree() { print("gran build [--native|--web|--windows-x64|--linux-x64] FILE.gran -o OUTPUT"); }
@@ -2096,7 +2107,7 @@ fn main() {
         }
         if argument(flag)!="-o" || argument(flag+1)=="" || argument(flag+2)!="" { fail("usage: gran rebuild [--standalone] [--from TRUSTED_CHECKOUT] -o OUTPUT"); }
         let target=machineTarget();
-        if target=="" { fail("rebuild requires Windows or Linux x64"); }
+        if target=="" { fail("rebuild requires a native desktop target"); }
         let context=dictionary();
         if target!="--native" { put(context,"freestanding","yes"); }
         put(context,"compilerSources","yes");
@@ -2147,7 +2158,7 @@ fn main() {
     var i = 2;
     while argument(i) != "" {
         let flag = argument(i);
-        if flag == "--web" || flag == "--js" || flag == "--native" || flag == "--c" || flag == "--elf-x64-linux" || flag == "--asm-x64-linux" || flag == "--linux-x64" || flag=="--windows-x64" {
+        if flag == "--web" || flag == "--js" || flag == "--native" || flag == "--c" || flag == "--elf-x64-linux" || flag == "--asm-x64-linux" || directTarget(flag) {
             mode = flag;
             explicitTarget=true;
         } else if flag == "--standalone" {
@@ -2187,7 +2198,7 @@ fn main() {
     if file == "" { fail("missing source path"); }
     if (bare && (mode=="--native" || !explicitTarget)) || (independent() && mode=="--native") { mode=machineTarget(); }
     if runtimeFree() && (mode=="--js" || mode=="--c" || command=="debug") { fail("this target requires the hosted compiler"); }
-    if bare && mode!="--windows-x64" && mode!="--linux-x64" { fail("--freestanding needs a native x64 target"); }
+    if bare && !directTarget(mode) { fail("--freestanding needs a native desktop target"); }
     if css != "" && mode != "--web" { fail("--css needs --web"); }
     if command == "build" && dest == "" { fail("build requires -o OUTPUT"); }
     if command != "build" && dest != "" { fail("-o requires build"); }
@@ -2195,7 +2206,7 @@ fn main() {
     if command == "debug" && mode != "--js" { fail("debug uses JS"); }
     var source = "";
     let state = dictionary();
-    if bare || (runtimeFree() && (mode=="--windows-x64" || mode=="--linux-x64")) { put(state,"freestanding","yes"); }
+    if bare || (runtimeFree() && directTarget(mode)) { put(state,"freestanding","yes"); }
     if standalone { put(state,"standalone","yes"); }
     let extra = finish(assets);
     if extra!="" {
@@ -2220,7 +2231,7 @@ fn main() {
     let output = compile(file, mode, css,source,command == "debug",state);
     if mode == "--elf-x64-linux" { elf::generate(file,source,dest); return; }
     if command == "check" { return; }
-    if mode=="--linux-x64" || mode=="--windows-x64" {
+    if directTarget(mode) {
         if command=="run" { runImage(output); }
         else { saveHex(dest,output); }
         return;

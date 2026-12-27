@@ -7,7 +7,6 @@ import {join,resolve,delimiter} from "node:path";
 import {tmpdir} from "node:os";
 const win=process.platform==="win32";
 const host=({darwin:"macos",linux:"linux",win32:"windows"})[process.platform]+"-"+process.arch;
-const direct=host==="windows-x64" || host==="linux-x64";
 const kit=resolve(process.argv[2]||"target/native/"+host);
 const tmp=mkdtempSync(join(tmpdir(),"gran native kit "));
 const prefix=join(tmp,"user tools"),profile=join(tmp,"profile");
@@ -34,8 +33,8 @@ try {
     verifyNativeImage(exe,host);
     const first=readFileSync(profile,"utf8");
     assert.notEqual(first,old);
-    assert.match(run(exe,"--version"),direct?/\(freestanding\)$/:/\(native host\)$/);
-    assert.equal(existsSync(join(active,"backend")),!direct);
+    assert.match(run(exe,"--version"),/\(freestanding\)$/);
+    assert.equal(existsSync(join(active,"backend")),false);
     assert.ok(!existsSync(join(active,"selfhost","seed.cjs")));
     const hash="0".repeat(64);
     const archive=join(kit,"GRAN-"+host+(win?".zip":".tar.gz"));
@@ -46,6 +45,7 @@ try {
     assert.match(run(exe,"test","sample"),/PASS/);
     assert.equal(run(exe,"run","sample"),"42");
     assert.equal(run(exe,"run",join(active,"examples","portable_std.gran")).replaceAll("\r",""),"café / tea\n1\n3\n12\n2");
+    assert.equal(run(exe,"run",resolve("tests/independent.gran")),"direct checks passed");
     const app=join(tmp,win?"sample app.exe":"sample app");
     run(exe,"build","sample","-o",app);
     verifyNativeImage(app,host);
@@ -53,6 +53,8 @@ try {
     const second=secondStage;
     run(exe,"rebuild","-o",second);
     verifyNativeImage(second,host);
+    assert.ok(readFileSync(second).equals(readFileSync(exe)),"self-rebuild must reproduce the installed compiler");
+    if(process.platform==="darwin") run("/usr/bin/codesign","--verify","--strict",second);
     assert.equal(run(second,"--version"),run(exe,"--version"));
     assert.equal(run(second,"run","sample"),"42");
     const web=join(tmp,"relay board.html");

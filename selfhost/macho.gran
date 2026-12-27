@@ -1,0 +1,161 @@
+// Mach-O 64. Page zero, a read/execute text segment, a separate writable
+// import table and read-only link-edit data. dyld fills the non-lazy slots.
+fn word(n: Int) -> Str { return image::little(n,4); }
+fn wide(n: Int) -> Str { return image::little(n,8); }
+fn zeros(n: Int) -> Str {
+    let out=dictionary();
+    let block=image::little(0,64);
+    var i=n;
+    while i>=64 { pushText(out,block); i-=64; }
+    pushText(out,image::little(0,i));
+    return finish(out);
+}
+fn be(n: Int) -> Str {
+    let s=word(n);
+    return concat(cat(cut(s,6,8),cut(s,4,6),cut(s,2,4)),cut(s,0,2));
+}
+fn page(n: Int) -> Int { return (n+16383)/16384*16384; }
+fn named(s: Str) -> Str { return freestanding::pad(freestanding::ascii(s),16); }
+fn segment(name: Str,addr: Int,size: Int,offset: Int,file: Int,prot: Int) -> Str {
+    let out=dictionary();
+    var count=0;
+    if name=="__TEXT" { count=1; }
+    pushText(out,cat(word(25),word(72+80*count),named(name)));
+    pushText(out,cat(wide(addr),wide(size),wide(offset)));
+    pushText(out,cat(wide(file),word(prot),word(prot)));
+    pushText(out,concat(word(count),word(0)));
+    if count==1 {
+        pushText(out,cat(named("__text"),named(name),wide(addr+4096)));
+        pushText(out,cat(wide(size-4096),word(4096),word(2)));
+        pushText(out,cat(wide(0),"00040080",zeros(12)));
+    }
+    return finish(out);
+}
+fn pathCommand(kind: Int,path: Str,lib: Bool) -> Str {
+    var offset=12;
+    if lib { offset=24; }
+    let size=(offset+bytes(path)+8)/8*8;
+    var header=cat(word(kind),word(size),word(offset));
+    if lib { header=concat(header,cat(word(0),word(65536),word(65536))); }
+    return freestanding::pad(concat(header,freestanding::ascii(path)),size);
+}
+// Version 0x20400 CodeDirectory with SHA-256 page hashes, CS_ADHOC and
+// CS_LINKER_SIGNED. This conveys file integrity, never publisher identity.
+fn seal(code: Str,text: Int) -> Str {
+    let size=bytes(code)/2;
+    let pages=(size+4095)/4096;
+    let length=96+32*pages;
+    let out=dictionary();
+    pushText(out,cat("fade0cc0",be(20+length),"000000010000000000000014"));
+    pushText(out,cat("fade0c02",be(length),"0002040000020002"));
+    pushText(out,cat(be(96),be(88),be(0)));
+    pushText(out,cat(be(pages),be(size),"2002000c"));
+    pushText(out,zeros(32));
+    pushText(out,cat(be(0),be(text),concat(be(0),be(1))));
+    pushText(out,"6772616e00000000");
+    var i=0;
+    while i<bytes(code) {
+        var end=i+8192;
+        if end>bytes(code) { end=bytes(code); }
+        pushText(out,hostPageHash(cut(code,i,end)));
+        i=end;
+    }
+    return concat(code,finish(out));
+}
+fn link(t: Table,app: Table) -> Str {
+    let base=4294967296;
+    let text=page(4096+freestanding::pc(t));
+    let data=text+16384;
+    let bind=dictionary();
+    pushText(bind,"11517200");
+    var i=0;
+    while i<number(lookup(t,"machImports")) {
+        let name=lookup(t,key("mach",digits(i)));
+        pushText(bind,cat("405f",freestanding::ascii(name),"0090"));
+        image::define(t,concat("import",digits(i)),digits(text-4096+8*i));
+        i+=1;
+    }
+    pushText(bind,"00");
+    let imports=finish(bind);
+    let size=bytes(imports)/2;
+    let limit=data+(size+16)/16*16;
+    let signature=116+32*((limit+4095)/4096);
+    let linkSize=limit+signature-data;
+    let commands=dictionary();
+    pushText(commands,segment("__PAGEZERO",0,base,0,0,0));
+    pushText(commands,segment("__TEXT",base,text,0,text,5));
+    pushText(commands,segment("__DATA",base+text,16384,text,16384,3));
+    pushText(commands,segment("__LINKEDIT",base+data,page(linkSize),data,linkSize,1));
+    pushText(commands,cat("2200008030000000",wide(0),cat(word(data),word(size),zeros(24))));
+    pushText(commands,cat("0200000018000000",concat(word(limit-1),word(0)),concat(word(limit-1),word(1))));
+    pushText(commands,concat("0b00000050000000",zeros(72)));
+    pushText(commands,pathCommand(14,"/usr/lib/dyld",false));
+    pushText(commands,pathCommand(12,"/usr/lib/libSystem.B.dylib",true));
+    pushText(commands,"32000000180000000100000000000b0000000b0000000000");
+    pushText(commands,cat("2800008018000000",wide(4096),wide(16777216)));
+    pushText(commands,cat(word(29),word(16),concat(word(limit),word(signature))));
+    var cpu="0700000103000000";
+    if hasKey(t,"arm") { cpu="0c00000100000000"; }
+    let out=dictionary();
+    let body=finish(commands);
+    pushText(out,cat("cffaedfe",cpu,"020000000c000000"));
+    pushText(out,cat(word(bytes(body)/2),"8500200000000000",body));
+    pushText(out,zeros(4096-32-bytes(body)/2));
+    image::relocate(app,t,out);
+    image::relocate(t,t,out);
+    pushText(out,zeros(data-4096-freestanding::pc(t)));
+    pushText(out,concat(imports,zeros(limit-data-size)));
+    return seal(finish(out),text);
+}
+fn api(t: Table,name: Str,count: Int,symbol: Str,narrow: Bool) {
+    let id=lookup(t,"machImports");
+    put(t,key("mach",id),symbol);
+    put(t,"machImports",digits(number(id)+1));
+    let slot=concat("import",id);
+    freestanding::intrinsic(t,name,count,"");
+    if hasKey(t,"arm") {
+        image::write(t,"fd7bbfa9");
+        if symbol=="open" { image::write(t,"e20f1ff8"); }
+        arm::address(t,slot,16);
+        image::write(t,"100240f900023fd6");
+        if symbol=="open" { image::write(t,"ff430091"); }
+        if narrow { image::write(t,"097c4093"); } else { image::write(t,"e90300aa"); }
+        image::write(t,"fd7bc1a8c0035fd6");
+    } else {
+        image::write(t,"4883ec0831c0");
+        image::fix(t,"ff15",slot,true);
+        if narrow { image::write(t,"4898"); }
+        image::write(t,"4883c408c3");
+    }
+}
+fn system(t: Table) {
+    put(t,"machImports","0");
+    var suffix="$INODE64";
+    if hasKey(t,"arm") { suffix=""; }
+    api(t,"sysExit",1,"_exit",true);
+    api(t,"sysMap",6,"mmap",false);
+    api(t,"sysUnmap",2,"munmap",true);
+    api(t,"sysAdvise",3,"madvise",true);
+    api(t,"sysRead",3,"read",false);
+    api(t,"sysWrite",3,"write",false);
+    api(t,"sysOpen",3,"open",true);
+    api(t,"sysClose",1,"close",true);
+    api(t,"sysUnlink",1,"unlink",true);
+    api(t,"sysMkdir",2,"mkdir",true);
+    api(t,"sysChdir",1,"chdir",true);
+    api(t,"sysRename",2,"rename",true);
+    api(t,"sysPid",0,"getpid",true);
+    api(t,"sysTime",2,"clock_gettime",true);
+    api(t,"sysSleep",2,"nanosleep",true);
+    api(t,"sysAlarm",1,"alarm",true);
+    api(t,"sysRmdir",1,"rmdir",true);
+    api(t,"sysFork",0,"fork",true);
+    api(t,"sysExec",3,"execve",true);
+    api(t,"sysWait",4,"wait4",true);
+    api(t,"sysReal",2,"realpath",false);
+    api(t,"sysError",0,"__error",false);
+    api(t,"sysDir",1,concat("opendir",suffix),false);
+    api(t,"sysNext",1,concat("readdir",suffix),false);
+    api(t,"sysEnd",1,"closedir",true);
+    api(t,"sysLstat",2,concat("lstat",suffix),true);
+}
