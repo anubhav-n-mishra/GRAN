@@ -7,6 +7,11 @@ const manifest = require("./package.json");
 async function test() {
     const { languages, grammars, snippets } = manifest.contributes;
     assert(languages[0].extensions.includes(".gran"));
+    for (const theme of ["light", "dark"]) {
+        const icon = languages[0].icon[theme];
+        assert.equal(icon, "./" + manifest.icon);
+        assert(fs.existsSync(require("node:path").join(__dirname, icon)));
+    }
     assert.equal(languages[0].id, grammars[0].language);
     assert.equal(snippets[0].language, languages[0].id);
     assert(require(snippets[0].path)["Named test"]);

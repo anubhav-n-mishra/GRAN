@@ -2,6 +2,10 @@
 
 Open a `.gran` file to activate GRAN highlighting. The grammar covers classes, contracts, tests, types, raw strings, interpolation, nested comments and legacy syntax. The extension also configures bracket pairs, comment shortcuts and indentation. Try **Insert Snippet** with `fn`, `class`, `test`, `print` or `for`.
 
+## GRAN file icon
+
+Starting with 0.2.1, `.gran` files use the orange GRAN logo in Explorer and editor tabs with compatible light and dark file icon themes. If a generic icon appears, run **Preferences: File Icon Theme**, select **Seti (Visual Studio Code)**, then run **Developer: Reload Window**. Check that the language picker shows **GRAN**. [File icon themes](https://code.visualstudio.com/api/extension-guides/file-icon-theme#language-default-icons) can override the language icon.
+
 ## Using the self-hosted compiler
 
 Set `gran.profile` to `portable`, `gran.compilerPath` to `node` and `gran.compilerArgs` to an array containing the absolute path to `selfhost/cli.cjs`. This checks the open buffer as a standalone portable program. For a browser entry select `web`. Use `gran debug FILE.gran` in a terminal for portable breakpoints. The extension's built-in debug adapter targets the preview compiler. For other editors, `gran lsp` speaks LSP over standard input and output.
@@ -18,7 +22,7 @@ If an existing editor still shows Plain Text, run **Developer: Reload Window**. 
 
 ## Configure the compiler
 
-Version 0.2.0 uses the Phase 8 compiler. Build it from the matching GRAN checkout with `cargo install --path . --locked`. Check that `gran --help` lists `check --stdin` and `debug --reference`. If VS Code cannot find the compiler, set **Gran › Compiler Path** to its absolute executable path in User Settings. Compiler commands run only in trusted workspaces. Highlighting, local suggestions, formatting, bracket diagnostics and linting work offline.
+The preview profile uses the Phase 8 compiler. Build it from the matching GRAN checkout with `cargo install --path . --locked`. Check that `gran --help` lists `check --stdin` and `debug --reference`. If VS Code cannot find the compiler, set **Gran › Compiler Path** to its absolute executable path in User Settings. Compiler commands run only in trusted workspaces. Highlighting, local suggestions, formatting, bracket diagnostics and linting work offline.
 
 On Windows use gran.exe or configure a launcher directly. For example, replace the distribution and executable path in these User Settings with your own. Use a directory visible to WSL. The extension supplies the source directory as the working directory and passes file names as separate arguments. Shell commands and batch files are unsupported.
 
