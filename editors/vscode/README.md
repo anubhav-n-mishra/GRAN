@@ -1,5 +1,7 @@
 # GRAN Language for Visual Studio Code
 
+[Explore GRAN](https://gran.amvelt.com) | [GRAN home](https://gran.kuroex.in) | [Language documentation](https://doc-gran.kuroex.in)
+
 Open a `.gran` file to activate GRAN highlighting. The grammar covers classes, contracts, tests, types, raw strings, interpolation, nested comments and legacy syntax. The extension also configures bracket pairs, comment shortcuts and indentation. Try **Insert Snippet** with `fn`, `class`, `test`, `print` or `for`.
 
 ## GRAN file icon
@@ -8,9 +10,19 @@ Starting with 0.2.1, `.gran` files use the orange GRAN logo in Explorer and edit
 
 ## Using the self-hosted compiler
 
-Set `gran.profile` to `portable`, `gran.compilerPath` to `node` and `gran.compilerArgs` to an array containing the absolute path to `selfhost/cli.cjs`. This checks the open buffer as a standalone portable program. For a browser entry select `web`. Use `gran debug FILE.gran` in a terminal for portable breakpoints. The extension's built-in debug adapter targets the preview compiler. For other editors, `gran lsp` speaks LSP over standard input and output.
+Install [GRAN](https://github.com/anubhav-n-mishra/GRAN/blob/master/docs/install.md) and run `gran --version` in a new terminal. Install the extension with `code --install-extension anubhav-n-mishra.gran-language`. Restart VS Code after changing PATH. Open a trusted folder and save this as `hello.gran`.
 
-## Install
+```gran
+fn main() {
+    print("hello world");
+}
+```
+
+Run **GRAN: Check Saved Program** and then `gran run hello.gran` in the terminal. Replace the quoted string with `missing` to see an error in Problems. Undo the edit to clear it.
+
+Version 0.2.2 detects the self-hosted CLI automatically. Leave `gran.profile` on `auto`, `gran.compilerPath` on `gran` and `gran.compilerArgs` empty. No Node.js launcher is needed. If GRAN is missing from PATH, set `gran.compilerPath` to the absolute path of your installed executable in User Settings. Compiler failures appear under **Output → GRAN**. A warning on `fn` mentioning `--json` comes from an older extension. Update and reload the window.
+
+## Offline install
 
 Download the **gran-vscode** artifact from a successful [GRAN workflow](https://github.com/anubhav-n-mishra/GRAN/actions/workflows/ci.yml), extract the ZIP, then choose **Extensions → … → Install from VSIX** and select `gran-language.vsix`. Alternatively, run the command below in the extracted folder.
 
@@ -22,14 +34,12 @@ If an existing editor still shows Plain Text, run **Developer: Reload Window**. 
 
 ## Configure the compiler
 
-The preview profile uses the Phase 8 compiler. Build it from the matching GRAN checkout with `cargo install --path . --locked`. Check that `gran --help` lists `check --stdin` and `debug --reference`. If VS Code cannot find the compiler, set **Gran › Compiler Path** to its absolute executable path in User Settings. Compiler commands run only in trusted workspaces. Highlighting, local suggestions, formatting, bracket diagnostics and linting work offline.
-
-On Windows use gran.exe or configure a launcher directly. For example, replace the distribution and executable path in these User Settings with your own. Use a directory visible to WSL. The extension supplies the source directory as the working directory and passes file names as separate arguments. Shell commands and batch files are unsupported.
+Compiler commands run only in trusted workspaces. Highlighting, local suggestions, formatting, bracket diagnostics and linting work offline. Use an executable with separate arguments for launchers. The following optional WSL example assumes GRAN is installed in Ubuntu.
 
 ```json
 {
   "gran.compilerPath": "C:/Windows/System32/wsl.exe",
-  "gran.compilerArgs": ["-d", "Ubuntu", "--exec", "/home/me/.cargo/bin/gran"],
+  "gran.compilerArgs": ["-d", "Ubuntu", "--exec", "/home/me/.local/bin/gran"],
   "gran.profile": "auto",
   "gran.diagnostics": true,
   "gran.lint": true
@@ -40,13 +50,15 @@ On Windows use gran.exe or configure a launcher directly. For example, replace t
 
 - Open a saved GRAN file. After 350 ms of inactivity the extension sends the current text on stdin. It cancels superseded checks and ignores stale replies. Other files are read from disk. Problems in dependencies are identified by file and line on the entry document.
 - **GRAN: Check Saved Program** saves the active document and requests a check. In Preview this runs Cargo and can execute build scripts. Use it for type and ownership errors. Live Preview checks only run the GRAN front end.
-- **Ctrl+Space** suggests keywords, types, document names, sibling module declarations, browser bindings and signatures from `gran api --json`. Try `lists::`. Suggestions are lexical and may include names from other scopes.
+- **Ctrl+Space** suggests keywords, types, document names, sibling module declarations, browser bindings and bundled native signatures. Try `dictionary`. Preview uses `gran api --json`. Suggestions are lexical and may include names from other scopes.
 - **Format Document** applies the editor's indentation settings, trims trailing spaces and adjusts spacing around assignments, commas and type annotations. It preserves line endings and leaves structurally incomplete documents alone.
 - The linter flags likely unused bindings, comparisons to boolean literals and duplicate semicolons. It uses syntax heuristics. Prefix deliberately unused names with an underscore or turn off `gran.lint`.
 
-Choose `gran.profile` when automatic selection is unsuitable. Auto selects fullstack for paired client.gran and shared.gran, web for UI calls, reference for core.gran and core_*.gran entry examples, and preview otherwise. The standalone helper core_rates.gran uses preview. Reference checks include Core types, web adds browser checks and fullstack validates the combined client and shared declarations. Use preview for the full-stack server.
+Native auto mode checks standalone files, detects `ui::` browser calls and pairs `shared.gran` with `client.gran`. Live full-stack checks combine the edited file with saved siblings. Server checks use an empty `clientPage` stub. Check Saved Program validates the whole app when `portable.gran` is present, or the project for `main.gran` beside `gran.json`. Live checks use single-file resolution and may report missing project dependencies or a missing entry point in a module. Use `web` or `portable` to override auto detection.
 
-## Debug a Core program
+## Debug a Core program (legacy preview only)
+
+The freestanding compiler has no Core debug adapter. Use `gran run FILE.gran` for native execution. The following instructions require the preview compiler.
 
 Open examples/core.gran and click the gutter beside `print(factorial(n));`. Run **GRAN: Debug Core File** or choose **GRAN Core** in Run and Debug. Continue to the breakpoint, inspect n in Variables, and step into factorial. The Debug Console displays program output. Use the following launch configuration to skip the initial stop.
 
@@ -72,6 +84,7 @@ From `editors/vscode`, use Node 24 and npm.
 ```sh
 npm ci --ignore-scripts
 npm test
+node native-test.cjs  # requires self-hosted gran on PATH
 npx --yes @vscode/vsce@3.9.2 package --no-dependencies --out gran-language.vsix
 ```
 
@@ -86,4 +99,4 @@ cp ../../examples/core.gran "$tmp/work/"
 code --user-data-dir="$tmp/user" --extensions-dir="$tmp/extensions" --disable-workspace-trust --extensionDevelopmentPath="$PWD" --extensionTestsPath="$PWD/host-test.cjs" "$tmp/work"
 ```
 
-Only use the trust override with this isolated fixture. The test edits the copy, checks diagnostics, formatting and completion, then debugs the restored source. Look for PASS in work/report.log.
+Set `GRAN_NATIVE_TEST=1` and use the hello example as core.gran for the native smoke test, which skips preview debugging. Only use the trust override with this isolated fixture. The test edits the copy, checks diagnostics, formatting and completion, then debugs the restored source. Look for PASS in work/report.log.

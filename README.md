@@ -9,6 +9,8 @@ A statically typed language for native applications, services and the browser. G
 
 **[Download 1.0.0.0-testing](https://github.com/anubhav-n-mishra/GRAN/releases/tag/v1.0.0.0-testing)** · [Syntax](LANGUAGE_SYNTAX.md) · [First application](docs/first-app.md) · [Documentation](docs/README.md) · [Evolution](docs/EVOLUTION.md)
 
+[Explore GRAN](https://gran.amvelt.com) | [GRAN home](https://gran.kuroex.in) | [Language documentation](https://doc-gran.kuroex.in) | [VS Code extension](https://marketplace.visualstudio.com/items?itemName=anubhav-n-mishra.gran-language)
+
 > [!WARNING]
 > GRAN is still in development. This testing prerelease can produce incorrect results, compiler errors or unexpected crashes. Keep backups and use disposable test data. Please [open an issue](https://github.com/anubhav-n-mishra/GRAN/issues/new/choose) with a small example, expected and actual behavior, OS and `gran --version`. Report security problems [privately](SECURITY.md).
 

@@ -3,3 +3,4 @@ test.cjs
 host-test.cjs
 package-lock.json
 *.vsix
+native-test.cjs

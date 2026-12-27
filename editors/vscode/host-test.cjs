@@ -12,6 +12,7 @@ async function until(fn, label) {
     throw Error("Timed out waiting for " + label);
 }
 exports.run = async () => {
+    const native = process.env.GRAN_NATIVE_TEST === "1";
     const folder = vscode.workspace.workspaceFolders[0];
     const uri = vscode.Uri.joinPath(folder.uri, "core.gran");
     const file = fs.readFileSync(uri.fsPath, "utf8");
@@ -30,7 +31,7 @@ exports.run = async () => {
             );
         await replace("fn main(){\nlet unused=1;\nprint(missing);\n}");
         const diags = () => vscode.languages.getDiagnostics(uri);
-        await until(() => diags().some((d) => d.code === "G1003"), "compiler diagnostics").catch((e) => {
+        await until(() => diags().some((d) => native ? d.message.includes("unknown variable missing") && d.range.start.line === 2 && d.range.start.character === 6 : d.code === "G1003"), "compiler diagnostics").catch((e) => {
             log(JSON.stringify(diags().map((d) => d.message)));
             throw e;
         });
@@ -52,11 +53,18 @@ exports.run = async () => {
             new vscode.Position(2, 6),
         );
         assert(options.items.some((i) => i.label === "unused"));
-        assert(options.items.some((i) => i.label === "lists::unique"));
+        assert(options.items.some((i) => i.label === (native ? "dictionary" : "lists::unique")));
         log("formatting and completion passed");
         await replace(file);
         await doc.save();
         await until(() => !diags().length, "cleared diagnostics");
+        if (native) {
+            await vscode.commands.executeCommand("gran.check");
+            await new Promise(resolve => setTimeout(resolve, 1200));
+            assert.deepEqual(diags(), []);
+            log("PASS");
+            return;
+        }
         const events = [];
         const tracker = vscode.debug.registerDebugAdapterTrackerFactory("gran", {
             createDebugAdapterTracker() {

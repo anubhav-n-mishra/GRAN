@@ -3,13 +3,14 @@ const path = require("node:path");
 const fs = require("node:fs");
 const { execFile, spawn } = require("node:child_process");
 const { analyze, format } = require("./language.cjs");
+const native = require("./native.cjs");
 const Adapter = require("./debug.cjs");
 const { workspace, window, languages, commands, debug } = vscode;
 const config = () => workspace.getConfiguration("gran");
 const selector = { language: "gran", scheme: "file" };
 const fileArg = (file) => "./" + path.basename(file);
 
-function compiler(args, cwd, debugging = false) {
+function compiler(args, cwd, debugging = false, parse) {
     if (!workspace.isTrusted) throw Error("GRAN requires workspace trust to run the compiler");
     const cmd = config().get("compilerPath", "gran");
     const argv = [...config().get("compilerArgs", []), ...args];
@@ -23,9 +24,9 @@ function compiler(args, cwd, debugging = false) {
                 { ...options, signal, timeout: 30000, maxBuffer: 8388608 },
                 (error, stdout, stderr) => {
                     try {
-                        resolve(JSON.parse(stdout));
-                    } catch {
-                        reject(Error(stderr.trim() || error?.message || "Unexpected compiler output"));
+                        resolve(parse ? parse(error, stdout, stderr) : JSON.parse(stdout));
+                    } catch (e) {
+                        reject(parse ? e : Error(stderr.trim() || error?.message || "Unexpected compiler output"));
                     }
                 },
             );
@@ -33,6 +34,18 @@ function compiler(args, cwd, debugging = false) {
             child.stdin.end(input);
         });
 }
+let detection;
+function selfHosted(cwd) {
+    detection ??= compiler(["--version"], cwd, false, (error, out) => {
+        if (error && typeof error.code === "string") throw error;
+        return /GRAN self-hosted/i.test(out);
+    })("").catch(error => {
+        detection = undefined;
+        throw error;
+    });
+    return detection;
+}
+
 function profile(file, text) {
     const selected = config().get("profile", "auto");
     if (selected !== "auto") return selected;
@@ -52,7 +65,7 @@ function diagnostic(doc, d) {
     const chars = Array.from(doc.lineAt(line).text);
     const pos = new vscode.Position(
         line,
-        chars.slice(0, Math.max(0, (d.column || 1) - 1)).join("").length,
+        d.utf16 ? Math.min(doc.lineAt(line).text.length, d.column - 1) : chars.slice(0, Math.max(0, (d.column || 1) - 1)).join("").length,
     );
     const range =
         doc.getWordRangeAtPosition(pos) ||
@@ -68,6 +81,8 @@ function diagnostic(doc, d) {
 function activate(context) {
     const add = (...items) => context.subscriptions.push(...items);
     const diagnostics = languages.createDiagnosticCollection("gran");
+    const output = window.createOutputChannel("GRAN");
+    add(output);
     const jobs = new Map();
     let api;
     function cancel(doc) {
@@ -120,7 +135,15 @@ function activate(context) {
                               "--json",
                           ];
                 try {
-                    const data = await compiler(args, cwd)(text, job.controller.signal);
+                    const hosted = await selfHosted(cwd);
+                    if (jobs.get(doc) !== job) return;
+                    const paired = path.basename(file) === "portable.gran" &&
+                        config().get("profile", "auto") === "auto" &&
+                        ["client.gran", "shared.gran"].every(name => fs.existsSync(path.join(cwd, name)));
+                    const req = hosted && native.request(file, text, paired ? "fullstack" : mode, saved);
+                    const data = req
+                        ? await compiler(req.args, cwd, false, native.parse.bind(null, req))(req.text, job.controller.signal)
+                        : await compiler(args, cwd)(text, job.controller.signal);
                     if (doc.version !== version || jobs.get(doc) !== job) return;
                     const results = data.diagnostics.map((d) => {
                         const name = d.path?.split(/[\\/]/).pop();
@@ -143,10 +166,9 @@ function activate(context) {
                     const msg =
                         "GRAN check unavailable. Check gran.compilerPath and compiler version. " +
                         e.message.slice(0, 240);
-                    diagnostics.set(doc.uri, [
-                        ...entries,
-                        diagnostic(doc, { level: "warning", message: msg }),
-                    ]);
+                    output.appendLine(file + " — " + msg);
+                    if (saved) window.showErrorMessage(msg);
+                    else window.setStatusBarMessage(msg, 5000);
                 } finally {
                     if (jobs.get(doc) === job) jobs.delete(doc);
                 }
@@ -189,6 +211,7 @@ function activate(context) {
         workspace.onDidChangeConfiguration((e) => {
             if (e.affectsConfiguration("gran")) {
                 api = undefined;
+                detection = undefined;
                 refreshAll();
             }
         }),
@@ -240,11 +263,11 @@ function activate(context) {
                     }
                     for (const [name, k] of symbols)
                         put(name, ["fn", "func"].includes(k) ? K.Function : K.Variable, k);
-                    for (const k of "if else while for let var fn struct interface match return mod test class impl true false".split(
+                    for (const k of "if else while for let var async await fn struct interface match return mod test class impl true false".split(
                         " ",
                     ))
                         put(k, K.Keyword, "GRAN");
-                    for (const k of "Int UInt Byte Bool Float F32 F64 Text String List Set Map Result".split(
+                    for (const k of "Str Table Ints Unit Int UInt Byte Bool Float F32 F64 Text String List Set Map Result".split(
                         " ",
                     ))
                         put(k, K.TypeParameter, "GRAN type");
@@ -279,6 +302,13 @@ function activate(context) {
                                 /* Missing imports have their own compiler diagnostic. */
                             }
                         }
+                        if (await selfHosted(dir).catch(() => true)) {
+                            for (const [name, signature] of Object.entries(require("./builtins.json"))) {
+                                if (found.get(name)?.detail === "GRAN") found.delete(name);
+                                put(name, K.Function, signature);
+                            }
+                            return token.isCancellationRequested ? [] : [...found.values()];
+                        }
                         api ??= compiler(["api", "--json"], dir)("").catch(() => ({ symbols: [] }));
                         for (const s of (await api).symbols || []) put(s.name, K.Function, s.signature);
                     }
@@ -310,6 +340,8 @@ function activate(context) {
         debug.registerDebugConfigurationProvider("gran", {
             async resolveDebugConfiguration(folder, cfg) {
                 if (!workspace.isTrusted) throw Error("Trust the workspace to debug GRAN");
+                if (await selfHosted(folder?.uri.fsPath || path.dirname((await current()).fileName)))
+                    throw Error("The self-hosted compiler has no Core debug adapter. Use gran run in the terminal or configure the preview compiler.");
                 if (!cfg.program) cfg.program = (await current()).fileName;
                 return { type: "gran", name: "GRAN Core", request: "launch", stopOnEntry: true, ...cfg };
             },
