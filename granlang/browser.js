@@ -15,31 +15,28 @@ function mount(view, update) {
         memoryOnly = true;
         warn("Changes are only in this tab. Browser storage is unavailable. Copy your work before closing.");
     }
-    // Keep the v1 array format. Comparing the raw snapshot also detects
-    // deletions and writes from older builds that do not send notifications.
-    function refresh() {
-        if (memoryOnly) return false;
-        try {
-            const raw = localStorage.getItem(storageKey);
-            if (raw === snapshot) return false;
-            const pairs = JSON.parse(raw ?? "[]");
-            if (!Array.isArray(pairs) || !pairs.every(pair =>
-                Array.isArray(pair) && pair.length === 2 &&
-                typeof pair[0] === "string" && typeof pair[1] === "string")) {
-                throw Error("invalid saved state");
-            }
-            state = new Map(pairs);
-            snapshot = raw;
-            return true;
-        } catch {
-            unsaved();
-            return false;
+    // On a served origin the authoritative snapshot lives in IndexedDB.
+    // One readwrite transaction serializes the entire read/modify/write
+    // across tabs. A Web Lock cannot make localStorage caches coherent.
+    const served = location.protocol === "https:" || location.protocol === "http:";
+    let db, channel;
+    function adopt(raw) {
+        if (raw === snapshot) return false;
+        const pairs = JSON.parse(raw ?? "[]");
+        if (!Array.isArray(pairs) || !pairs.every(pair =>
+            Array.isArray(pair) && pair.length === 2 &&
+            typeof pair[0] === "string" && typeof pair[1] === "string")) {
+            throw Error("invalid saved state");
         }
+        state = new Map(pairs);
+        snapshot = raw;
+        return true;
     }
-    refresh();
-    window.addEventListener("storage", event => {
-        if (memoryOnly || (event.key !== storageKey && event.key !== null)) return;
-        if (event.newValue !== snapshot) warn("Another tab changed this page. Refresh to see the latest changes.");
+    function changed(raw) {
+        if (!memoryOnly && raw !== snapshot) warn("Another tab changed this page. Refresh to see the latest changes.");
+    }
+    if (!served) window.addEventListener("storage", event => {
+        if (event.key === storageKey || event.key === null) changed(event.newValue);
     });
 
     let parents, rendering = false, focusId;
@@ -206,65 +203,126 @@ function mount(view, update) {
             if (next?.dataset.action === target.dataset.action) (next.elements?.[0] || next).focus({preventScroll:true});
         }
     }
-    function commit(action, value, submitted) {
+    function apply({action,value,submitted}, stale) {
         if (!memoryOnly) warn("");
-        // Reapply a new form submission to the latest state. Never replay a
-        // stale button or checkbox against a different revision (e.g. Undo).
-        if (refresh() && !submitted) {
+        if (stale && !submitted) {
             render();
             warn("Another tab made changes. Review the updated page and try again.");
-            return;
+            return null;
         }
         reset();
         const requests = queue = [];
         const previous = state;
         state = new Map(previous);
         try {
-            update(action, value);
-            render();
+            update(action,value);
+            return requests;
         } catch (error) {
             state = previous;
             render();
             throw error;
         } finally { queue = undefined; }
+    }
+    function present(requests) {
+        render();
+        for (const request of requests) send(request);
+    }
+    function local(event) {
+        let stale=false;
+        if (!memoryOnly) {
+            try { stale=adopt(localStorage.getItem(storageKey)); }
+            catch { unsaved(); }
+        }
+        const requests=apply(event,stale);
+        if (!requests) return;
         if (!memoryOnly) {
             try {
-                const next = JSON.stringify([...state]);
-                if (localStorage.getItem(storageKey) !== snapshot) {
-                    state = previous;
-                    refresh();
-                    render();
-                    if (submitted) {
-                        const form = [...root.querySelectorAll("form")].find(f => f.dataset.action === action);
-                        if (form && !form.elements[0].value) form.elements[0].value = value;
-                    }
-                    warn("Another tab made changes. Review the updated page and try again.");
-                    return;
-                }
-                localStorage.setItem(storageKey, next);
-                snapshot = next;
+                const next=JSON.stringify([...state]);
+                localStorage.setItem(storageKey,next);
+                snapshot=next;
             } catch { unsaved(); }
         }
-        for (const item of requests) send(item);
+        present(requests);
     }
-    function dispatch(action, value, submitted = false) {
-        // Hold the origin-scoped lock from reading the latest counter through
-        // saving the updated map, so concurrent additions get distinct IDs.
-        const apply = () => commit(action, value, submitted);
-        if (memoryOnly) return apply();
-        let locks;
-        try { locks = navigator.locks; }
-        catch { unsaved(); }
-        if (!locks) return apply();
-        let started = false;
-        return locks.request(storageKey, () => {
-            started = true;
-            apply();
-        }).catch(error => {
-            if (started) throw error;
-            unsaved();
-            apply();
+    function transact(event) {
+        return new Promise((resolve,reject)=>{
+            let tx, requests, next, failure;
+            const fallback=()=>{
+                unsaved();
+                try {
+                    // A failed put must not run the user's update twice.
+                    if (requests) present(requests);
+                    else if (event) local(event);
+                    else render();
+                    resolve();
+                } catch (err) { reject(err); }
+            };
+            try { tx=db.transaction("pages","readwrite"); }
+            catch { fallback(); return; }
+            tx.onabort=()=>failure ? reject(failure) : fallback();
+            tx.oncomplete=()=>{
+                try {
+                    if (next!==undefined) {
+                        snapshot=next;
+                        channel?.postMessage(next);
+                    }
+                    if (requests) present(requests);
+                    else if (!event) render();
+                    resolve();
+                } catch (err) { reject(err); }
+            };
+            const store=tx.objectStore("pages");
+            const get=store.get(storageKey);
+            get.onsuccess=()=>{
+                let stale;
+                try {
+                    // Import the old v1 array once. Leave malformed data intact.
+                    const raw=get.result===undefined ? localStorage.getItem(storageKey) : get.result;
+                    stale=adopt(raw);
+                    if (!event && get.result===undefined) store.put(raw,storageKey);
+                } catch { tx.abort(); return; }
+                if (!event) return;
+                try { requests=apply(event,stale); }
+                catch (err) { failure=err; tx.abort(); return; }
+                if (!requests) return;
+                try {
+                    next=JSON.stringify([...state]);
+                    store.put(next,storageKey);
+                } catch { tx.abort(); }
+            };
         });
+    }
+    let tail=Promise.resolve();
+    function dispatch(action,value,submitted=false) {
+        const event={action,value,submitted};
+        if (!served) return local(event);
+        const result=tail.then(()=>memoryOnly ? local(event) : transact(event));
+        tail=result.catch(()=>{});
+        return result;
+    }
+    function start() {
+        if (!served) {
+            try { adopt(localStorage.getItem(storageKey)); } catch { unsaved(); }
+            render();
+            return;
+        }
+        const offline=()=>{ unsaved(); render(); };
+        let open;
+        try { open=indexedDB.open("gran.ui.v2",1); }
+        catch { offline(); return; }
+        open.onupgradeneeded=()=>open.result.createObjectStore("pages");
+        open.onerror=offline;
+        open.onblocked=offline;
+        open.onsuccess=()=>{
+            db=open.result;
+            if (memoryOnly) { db.close(); return; }
+            db.onversionchange=()=>{ db.close(); unsaved(); };
+            try {
+                channel=new BroadcastChannel(storageKey);
+                channel.onmessage=event=>changed(event.data);
+            } catch { /* Notifications are optional. */ }
+            tail=transact(null);
+        };
     }
     root.addEventListener("click", event => {
         const button = event.target.closest("button[data-action]");
@@ -284,6 +342,6 @@ function mount(view, update) {
         input.focus();
         dispatch(form.dataset.action, value, true);
     });
-    window.addEventListener("hashchange", render);
-    render();
+    window.addEventListener("hashchange", () => tail.then(render));
+    start();
 }

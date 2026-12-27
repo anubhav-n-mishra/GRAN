@@ -15,8 +15,8 @@ function rt_saveText(file, text) { fs.writeFileSync(file, text, {flag:"wx"}); }
 function rt_runtimeFree() { return false; }
 function rt_independent() { return false; }
 function rt_machineTarget() {
-    if (process.arch!=="x64") return "";
-    return process.platform==="win32"?"--windows-x64":process.platform==="linux"?"--linux-x64":"";
+    const os=({win32:"windows",darwin:"macos",linux:"linux"})[process.platform];
+    return os && ["arm64","x64"].includes(process.arch) ? "--"+os+"-"+process.arch : "";
 }
 function rt_runImage(hex) {
     if (!rt_machineTarget()) rt_fail("unsupported native host");

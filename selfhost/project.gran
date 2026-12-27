@@ -35,7 +35,7 @@ fn init(dir: Str) {
     var at = 0;
     while at < bytes(dir) {
         let b = byteAt(dir,at);
-        if at > 0 && (b == 47 || (b == 92 && machineTarget()=="--windows-x64")) && byteAt(dir,at-1)!=58 {
+        if at > 0 && (b == 47 || (b == 92 && (machineTarget()=="--windows-x64" || machineTarget()=="--windows-arm64"))) && byteAt(dir,at-1)!=58 {
             let parent = cut(dir,0,at);
             if hostKind(parent)=="" { directory(parent); }
         }

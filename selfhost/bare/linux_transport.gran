@@ -1,7 +1,7 @@
 // One blocking stream per isolated job. GRAN owns the HTTP protocol.
 // Numeric endpoints use the same sockaddr builder as nonblocking jobs.
 // The parent imposes a deadline and reads a bounded pipe or package file.
-fn v6Family() -> Int { return 10; }
+fn v6Family() -> Int { if isDarwin() { return 30; } return 10; }
 fn envPath(prefix: Int) -> Int {
     let n=rt_bytes(prefix);
     var env=load(state()+48)+8*(load(state()+40)+1);
@@ -17,8 +17,11 @@ fn envPath(prefix: Int) -> Int {
 // occur after connecting, so an HTTP request is never replayed.
 fn dialAddress(fd: Int,item: Int,wait: Int) -> Bool {
     let flags=sysFlags(fd,3,0);
-    if flags<0 || sysFlags(fd,4,flags+2048)!=0 { return false; }
-    let rc=sysConnect(fd,load(item+24),octet(item+16));
+    var nonblock=2048;
+    var offset=24;
+    if isDarwin() { nonblock=4; offset=32; }
+    if flags<0 || sysFlags(fd,4,flags+nonblock)!=0 { return false; }
+    let rc=sysConnect(fd,load(item+offset),octet(item+16));
     if rc== -115 {
         let poll=alloc(8,0);
         store(poll,fd); storeByte(poll+4,4);
@@ -34,10 +37,12 @@ fn dial(target: Int,seconds: Int) -> Int {
     let addr=load(target+32);
     if addr!=0 {
         let fd=sysSocket(octet(addr),524289,0);
-        if fd<0 || sysConnect(fd,addr,sockSize(addr))!=0 { terminate(1); }
+        let size=sockSize(addr);
+        if isDarwin() { storeByte(addr+1,octet(addr)); storeByte(addr,size); }
+        if fd<0 || sysConnect(fd,addr,size)!=0 { terminate(1); }
         return fd;
     }
-    // Linux x86-64 addrinfo. Only request stream sockets, try IPv6 and IPv4.
+    // 64-bit addrinfo. Only request stream sockets, try IPv6 and IPv4.
     let hints=alloc(48,0);
     storeByte(hints+8,1);
     let result=alloc(8,0);
@@ -165,7 +170,9 @@ fn utcSeconds() -> Int {
     if sysTime(0,clock)!=0 || load(clock)<=0 { return 0; }
     return load(clock);
 }
-fn platformRoots(roots: Int) -> Int { return fileRoots(roots,ptr("/etc/ssl/certs/ca-certificates.crt")); }
+fn platformRoots(roots: Int) -> Int {
+    if isDarwin() { return fileRoots(roots,ptr("/etc/ssl/cert.pem")); }
+    return fileRoots(roots,ptr("/etc/ssl/certs/ca-certificates.crt")); }
 
 fn openCRL(target: Int) -> Int { return dial(target,5); }
 fn closeCRL(fd: Int) { sysClose(fd); }

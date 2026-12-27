@@ -2,6 +2,8 @@
 
 **GRAN 1.0.0.0-testing is in development.** Expect bugs, unexpected errors and changes between builds. Use test projects and back up your data. [Report a problem](https://github.com/anubhav-n-mishra/GRAN/issues/new/choose) or [report a security issue privately](../SECURITY.md).
 
+For development builds, see [native desktop kits](native-host.md). The testing release below predates these installers.
+
 ## Terminal install on Windows, macOS or Linux
 
 Install [Node.js 24 or later with npm](https://nodejs.org/). Check `node --version` and `npm --version`. If you already have a `gran` command, check `Get-Command gran -All` in PowerShell or `command -v gran` on Unix. Choose one installation for your PATH.
@@ -42,7 +44,7 @@ gran --version
 
 Expect `(freestanding)`. The script updates the shell profile for future terminals. Run `sh install-gran.sh --uninstall` to remove the managed PATH entry. Previous installations remain under the installation root. For rollback, run the earlier verified installer with its matching archive and check the version. [First standalone app](first-app.md) · [Native dependencies](native-services.md).
 
-**Windows native distribution remains on hold** pending [independent review](windows-investigation.md). Use the portable terminal package. macOS and ARM have no freestanding backend here.
+**Windows native distribution remains on hold** pending [independent review](windows-investigation.md). Use the portable terminal package. This published package predates the [six direct desktop targets](native-host.md) in the development branch.
 
 ## Run a freestanding development build
 

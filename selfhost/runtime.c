@@ -503,7 +503,7 @@ static Str rt_readText(Str file) {
     return value;
 }
 static Str rt_machineTarget(void) {
-#ifdef _WIN32
+#if defined(_WIN32) && (defined(__x86_64__) || defined(_M_X64))
     return "--windows-x64";
 #elif defined(__linux__) && defined(__x86_64__)
     return "--linux-x64";
@@ -676,7 +676,12 @@ static void rt_linkNative(Str dest, Str code) {
     Str src = rt_concat(tmp,"/unit.c"), exe = rt_concat(tmp,"/out");
     rt_saveText(src,code);
     char *cc = getenv("CC");
-    char *args[] = {cc ? cc : "gcc","-std=c11","-O2","-o",(char *)exe,(char *)src,NULL};
+    char *args[] = {cc && *cc ? cc : "cc","-std=c11","-O2","-o",(char *)exe,(char *)src,
+                     "-lm","-pthread",
+#ifdef __linux__
+                     "-ldl",
+#endif
+                     NULL};
     int status = rt_spawn(args);
     int saved = status == 0 && link(exe,dest) == 0;
     remove(src); remove(exe); rmdir(tmp);
@@ -704,7 +709,7 @@ static void rt_windowsBuild(Str dest, Str code) {
     Str cc = getenv("CC");
     if (!cc) cc = "gcc";
     const char *libs = !strncmp(code,"#define GRAN_SERVER 1\n",22) ? "-lws2_32" : NULL;
-    intptr_t status = dest ? _spawnlp(_P_WAIT,cc,cc,"-std=c11","-O2","-o",out,src,libs,NULL)
+    intptr_t status = dest ? _spawnlp(_P_WAIT,cc,cc,"-std=c11","-O2","-o",out,src,"-ladvapi32",libs,NULL)
                            : _spawnlp(_P_WAIT,"node","node",src,NULL);
     if (dest && status == 0 && !MoveFileA(out,dest)) status = 1;
     remove(src); remove(out); RemoveDirectoryA(name);

@@ -1,5 +1,5 @@
 #!/bin/sh
-# Per-user native installer for Linux x64. No sudo or package-manager changes.
+# Per-user native installer for Linux and macOS x64/ARM64. No sudo or package-manager changes.
 set -eu
 umask 077
 die() { printf '%s\n' "$*" >&2; exit 1; }
@@ -21,7 +21,13 @@ while [ "$#" -gt 0 ]; do
     esac
     shift
 done
-[ "$(uname -sm)" = 'Linux x86_64' ] || die 'This kit requires Linux x86-64.'
+case "$(uname -sm)" in
+    "Linux x86_64") platform=linux-x64 ;;
+    "Linux aarch64"|"Linux arm64") platform=linux-arm64 ;;
+    "Darwin x86_64") platform=macos-x64 ;;
+    "Darwin arm64") platform=macos-arm64 ;;
+    *) die "Unsupported architecture: $(uname -sm)" ;;
+esac
 case "$prefix" in /*) ;; *) die 'Use an absolute installation prefix.' ;; esac
 case "$prefix" in /|*:*|*"'"*|*'
 '*) die 'Invalid prefix. Avoid colons, single quotes and line breaks.' ;; esac
@@ -67,6 +73,7 @@ if [ -n "$archive" ]; then
     [ "${#sha}" = 64 ] && printf '%s\n' "$sha" | grep -Eq '^[0-9a-f]{64}$' ||
         die 'Local archives require --sha256 with a trusted lowercase SHA-256 digest.'
 else
+    [ "$platform" = linux-x64 ] || die "Use the matching offline installer and GRAN-$platform.tar.gz"
     [ -z "$sha" ] || die '--sha256 is only for a local --archive.'
     sha=fbe1b930f652bd7b9677379794df4d8e6cbf4be1a38689a11d5c188658f3d3f1
 fi
@@ -80,9 +87,15 @@ else
     url=https://github.com/anubhav-n-mishra/GRAN/releases/download/v0.1.0-beta.1/GRAN-linux-x64.tar.gz
     curl -q -fsSL --proto '=https' --proto-redir '=https' --max-time 120 -o "$work/gran.tar.gz" "$url"
 fi
-(cd "$work" && printf '%s  gran.tar.gz\n' "$sha" | sha256sum -c -) || die 'GRAN archive checksum mismatch.'
+if command -v sha256sum >/dev/null 2>&1; then
+    actual=$(sha256sum "$work/gran.tar.gz")
+else
+    actual=$(shasum -a 256 "$work/gran.tar.gz")
+fi
+[ "${actual%% *}" = "$sha" ] || die 'GRAN archive checksum mismatch.'
 tar -xzf "$work/gran.tar.gz" -C "$work"
-stage=$work/GRAN-linux-x64
+stage=$work/GRAN-$platform
+[ -d "$stage/kit" ] || die "Expected GRAN-$platform/kit"
 exe=$stage/kit/gran
 if [ -n "${GRAN_HOME:-}" ]; then echo 'Clear GRAN_HOME before using the installed runtime.' >&2; fi
 unset GRAN_HOME

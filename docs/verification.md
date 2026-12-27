@@ -1,5 +1,16 @@
 # GRAN verification record
 
+## Native desktop installer checks
+
+The [direct desktop run](https://github.com/anubhav-n-mishra/GRAN/actions/runs/52100169187) at `a7992b4` passed all six installer jobs on Windows, Linux and macOS for x64 and ARM64. The earlier hosted run at `b9fee86` used a system C toolchain. See [the desktop guide](native-host.md) to reproduce the current tests.
+
+- Each job checks its runner CPU. The harness sets `CC` to a nonexistent executable, isolates the installed compiler’s PATH, and verifies that neither a backend directory nor the JavaScript seed ships with the compiler.
+- The tests reject a bad archive digest, reinstall to a temporary prefix, initialize and test a project, exercise async tasks, workers, storage and SQL, and verify that rebuilding produces identical compiler bytes. The macOS tests also run `codesign --verify --strict`.
+- After uninstall and PATH restoration, a detached binary must print `42`. A second detached binary starts the SQLite REST example on a dynamically assigned loopback port and answers requests to `/health` and `/tasks`.
+- The current suite also checks images emitted by each rebuilt compiler for all six targets. It runs native binaries on the matching OS. A foreign header check by itself does not verify execution.
+
+The harness uses Node to drive tests and build the initial compiler. Browser interactions have [separate coverage](../tests/relay.cjs). This evidence does not establish publisher trust, notarization, exhaustive TLS interoperability or a Windows Defender verdict.
+
 ## Freestanding beta.4-dev local verification
 
 **Windows release hold.** The December 23 Windows freestanding `tests/portable.cjs` run and a repeat both stopped on the fourth executable, generated from [core_trace.gran](../examples/core_trace.gran). That program prints the integer expression `2 + 3 * 4`. Node reported `spawnSync ... UNKNOWN`. Direct execution reported a Windows virus or unwanted software block. Defender recorded `Trojan:Win32/Bearfoos.A!ml` and a quarantine action with intelligence version 1.467.143.0 and engine 1.1.26110.10. The previous development compiler’s output for the same input was also blocked. The detection remains unresolved. Successful compilation and reproducible builds cannot establish that a binary is safe.

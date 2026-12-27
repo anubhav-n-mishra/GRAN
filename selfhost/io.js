@@ -85,6 +85,10 @@ function rt_hostReplace(file,text) {
     try { fs.renameSync(tmp,file); } finally { fs.rmSync(tmp,{force:true}); }
     return "";
 }
+function rt_hostPageHash(hex) {
+    if(hex.length%2 || /[^0-9a-f]/.test(hex)) rt_fail("invalid page data");
+    return require("node:crypto").createHash("sha256").update(Buffer.from(hex,"hex")).digest("hex");
+}
 function rt_hostSha256(text) {
     return require("node:crypto").createHash("sha256").update(text).digest("hex");
 }

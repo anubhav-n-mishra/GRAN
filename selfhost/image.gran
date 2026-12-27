@@ -54,9 +54,11 @@ fn mark(t: Table, name: Str) {
     define(t,name,lookup(t,"pc64"));
 }
 fn fix(t: Table, opcode: Str, symbol: Str, relative: Bool) {
+    if hasKey(t,"arm") && opcode=="e8" { arm::branch(t,"call ",symbol); return; }
     write(t,opcode);
     let index=lookup(t,"fixups");
     let after=number(lookup(t,"pc64"))+4;
+    if hasKey(t,"arm") { put(t,key("site",index),digits(after-4)); }
     put(t,key("chunk",index),lookup(t,"chunk"));
     put(t,"chunk","");
     put(t,key("symbol64",index),symbol);
@@ -69,6 +71,7 @@ fn fix(t: Table, opcode: Str, symbol: Str, relative: Bool) {
 fn start(t: Table) {
     put(t,"pc64","0");
     put(t,"fixups","0");
+    if hasKey(t,"arm") { arm::branch(t,"jmp ","bareEntry"); return; }
     if hasKey(t,"freestanding") { fix(t,"e9","bareEntry",true); }
     else { fix(t,"e9","g_main",true); }
 }
@@ -89,6 +92,13 @@ fn data(t: Table, name: Str, quoted: Str) {
     }
     let encoded=concat(finish(text),"00");
     // Inline constants must be skipped when control falls through.
+    if hasKey(t,"arm") {
+        let size=(bytes(encoded)+7)/8;
+        arm::emit(t,335544321+size);
+        mark(t,name);
+        write(t,concat(encoded,little(0,size*4-bytes(encoded)/2)));
+        return;
+    }
     write(t,concat("e9",little(bytes(encoded)/2,4)));
     mark(t,name);
     write(t,encoded);
@@ -155,7 +165,14 @@ fn relocate(t: Table, runtime: Table, out: Table) {
         let delta=number(address)-number(lookup(t,key("base64",index)));
         if delta>2147483647 || delta<0-2147483648 { fail("x64 displacement out of range"); }
         pushText(out,lookup(t,key("chunk",index)));
-        pushText(out,little(delta,4));
+        let op=lookup(t,key("armFix",index));
+        if op!="" {
+            let disp=delta-number(lookup(t,key("site",index)));
+            if disp%4!=0 || disp< -134217728 || disp>=134217728 { fail("ARM64 branch out of range"); }
+            var inst=335544320;
+            if op=="bl" { inst=2483027968; }
+            pushText(out,little(inst+(disp/4+67108864)%67108864,4));
+        } else { pushText(out,little(delta,4)); }
         k+=1;
     }
     pushText(out,lookup(t,"chunk"));

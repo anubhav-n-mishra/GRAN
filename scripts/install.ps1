@@ -10,10 +10,11 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
-if ([Environment]::OSVersion.Platform -ne 'Win32NT' -or
-    ($env:PROCESSOR_ARCHITECTURE -ne 'AMD64' -and $env:PROCESSOR_ARCHITEW6432 -ne 'AMD64')) {
-    throw 'This kit requires Windows x64.'
+$cpu = if ($env:PROCESSOR_ARCHITEW6432) { $env:PROCESSOR_ARCHITEW6432 } else { $env:PROCESSOR_ARCHITECTURE }
+if ([Environment]::OSVersion.Platform -ne 'Win32NT' -or $cpu -notin 'AMD64','ARM64') {
+    throw 'This kit requires Windows x64 or ARM64.'
 }
+$platform = if ($cpu -eq 'ARM64') { 'windows-arm64' } else { 'windows-x64' }
 $Prefix = [IO.Path]::GetFullPath($Prefix)
 if ($Prefix -match '[;%\r\n]') { throw 'Choose a prefix without semicolons, percent signs or line breaks.' }
 $active = Join-Path $Prefix 'current'
@@ -84,6 +85,7 @@ if ($Archive) {
     if ($Sha256 -notmatch '^[0-9a-f]{64}$') { throw 'Local archives require -Sha256 with a trusted SHA-256 digest.' }
     $Archive = (Resolve-Path -LiteralPath $Archive).ProviderPath
 } else {
+    if ($platform -ne 'windows-x64') { throw 'Use the matching offline installer with GRAN-windows-arm64.zip' }
     if ($Sha256) { throw '-Sha256 is only for a local -Archive.' }
     $Sha256 = 'e4785962136aea0bb66567ced73cb8134249df2c70f74d0e85466e472dd067a5'
 }
@@ -106,7 +108,8 @@ try {
     if ($actual -ne $Sha256) { throw 'GRAN archive checksum mismatch.' }
     Add-Type -AssemblyName System.IO.Compression.FileSystem
     [IO.Compression.ZipFile]::ExtractToDirectory($zip,$work)
-    $stage = Join-Path $work 'GRAN-windows-x64'
+    $stage = Join-Path $work "GRAN-$platform"
+    if (!(Test-Path -LiteralPath $stage -PathType Container)) { throw "Expected GRAN-$platform in the archive" }
     $exe = Join-Path $stage 'kit\gran.exe'
     $banner = & $exe --version
     if ($LASTEXITCODE -or $banner -notlike 'GRAN self-hosted *') { throw 'Invalid compiler.' }

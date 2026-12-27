@@ -27,10 +27,10 @@ export const sourceFiles = [
     "scripts/install.ps1","scripts/install.sh","scripts/offline-installer.mjs","tests/install.mjs","examples/pricebook.gran","examples/prices.csv",
     "docs/stability.md","docs/trial.md","docs/install.md","SECURITY.md",
     "selfhost/freestanding.gran","scripts/freestanding.mjs","tests/freestanding.mjs","tests/native-services.gran","docs/freestanding.md","docs/native-services.md","docs/internals/freestanding.md",
-    ...["core","numeric","tasks","http","wire_http","connections","channels","redis","database","streams","windows_async","linux_async","offline","windows_fetch","linux_fetch","linux_transport","tls","hashes","aes","limbs","curves","rsa","x509","tls_client","tls_sign","tls_server","plain","linux","windows","linux_socket","windows_socket"]
+    ...["core","numeric","tasks","http","wire_http","connections","channels","redis","database","streams","windows_async","linux_async","offline","windows_fetch","linux_fetch","linux_transport","tls","hashes","aes","limbs","curves","rsa","x509","tls_client","tls_sign","tls_server","plain","darwin","darwin_socket","darwin_net","linux","windows","linux_socket","windows_socket"]
         .map(name=>"selfhost/bare/"+name+".gran"),
     "selfhost/compiler.gran","selfhost/project.gran","selfhost/elf.gran","selfhost/seed.cjs","selfhost/runtime.c",
-    "selfhost/machine.c","selfhost/machine.gran","selfhost/image.gran","selfhost/wire.js",
+    "selfhost/machine.c","selfhost/macho.gran","selfhost/arm.gran","selfhost/machine.gran","selfhost/image.gran","selfhost/wire.js",
     "scripts/native-host.sh","scripts/windows-host.mjs","scripts/prepare-runtime.mjs","scripts/granc.sh",
     "scripts/independent.mjs","tests/independent.gran","tests/packages.cjs","docs/independent.md",
     ...["client.gran","shared.gran","portable.gran","client.css"].map(file=>"examples/pressroom/"+file),

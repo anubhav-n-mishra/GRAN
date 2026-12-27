@@ -695,7 +695,7 @@ fn nibble(b: Int) -> Int {
     rt_fail(ptr("invalid binary image"));
     return 0;
 }
-fn rt_saveHex(path: Int,hex: Int) {
+fn decodeImage(hex: Int) -> Int {
     let n=rt_bytes(hex);
     if n%2!=0 { rt_fail(ptr("invalid binary image")); }
     let data=text(n/2);
@@ -704,8 +704,10 @@ fn rt_saveHex(path: Int,hex: Int) {
         storeByte(data+i/2,16*nibble(octet(hex+i))+nibble(octet(hex+i+1)));
         i+=2;
     }
-    rt_saveText(path,data);
+    return data;
 }
+fn rt_saveHex(path: Int,hex: Int) { rt_saveText(path,decodeImage(hex)); }
+fn rt_hostPageHash(hex: Int) -> Int { return rt_hostSha256(decodeImage(hex)); }
 fn rt_hostReplace(path: Int,data: Int) -> Int {
     let tmp=rt_concat(path,rt_concat(ptr(".tmp."),rt_digits(pid())));
     if write(tmp,data,1) {

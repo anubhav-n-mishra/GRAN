@@ -24,7 +24,7 @@ fn writeAll(fd: Int,p: Int,n: Int) -> Bool {
     return true;
 }
 
-fn rt_machineTarget() -> Int { return ptr("--windows-x64"); }
+
 fn wide(s: Int) -> Int {
     let n=MultiByteToWideChar(65001,8,s,-1,0,0);
     if n==0 { rt_fail(ptr("invalid UTF-8 path")); }

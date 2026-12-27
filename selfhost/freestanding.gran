@@ -90,6 +90,7 @@ fn primitives(t: Table) {
     division(t,"Byte_rem",false,true);
 }
 fn linuxCall(t: Table, name: Str, count: Int, number: Int) {
+    if hasKey(t,"arm") { arm::linux(t,name,count); return; }
     // The Linux syscall ABI uses r10 instead of rcx for argument four.
     intrinsic(t,name,count,cat("4989cab8",word(number),"0f05c3"));
 }
@@ -132,6 +133,7 @@ fn win(t: Table, name: Str, count: Int) {
     let i=lookup(t,"imports");
     put(t,key("win",i),name);
     put(t,"imports",digits(number(i)+1));
+    if hasKey(t,"arm") { arm::imported(t,name,count,concat("iat",i)); return; }
     // Convert SysV arguments to Win64. Reserve shadow space plus four stack
     // arguments. The last two are null in the supported kernel calls.
     let seven="4889442430";
@@ -155,9 +157,11 @@ fn windows(t: Table) {
     win(t,"GetExitCodeThread",2);
     // Win64 thread entry receives RCX. Preserve nonvolatile registers,
     // recover the read-only runtime base and call the internal SysV body.
+    if hasKey(t,"arm") { arm::thread(t,"threadEntry","g_mapRange"); } else {
     intrinsic(t,"threadEntry",0,"488d0501000000c3575641574889cf4c8b7f28");
     image::fix(t,"e8","g_mapRange",true);
     image::write(t,"415f5e5fc3");
+    }
     win(t,"GetStdHandle",1);
     win(t,"WriteFile",5);
     win(t,"ReadFile",5);
@@ -190,16 +194,20 @@ fn windows(t: Table) {
     let index=lookup(t,"imports");
     put(t,key("win",index),"CreateProcessW");
     put(t,"imports",digits(number(index)+1));
+    if hasKey(t,"arm") { arm::startProcess(t,index); } else {
     intrinsic(t,"startProcess",3,"4883ec58488974244048895424484889f931d24531c04531c948c744242001000000488954242848895424304889542438");
     image::fix(t,"ff15",concat("iat",index),true);
     image::write(t,"4883c458c3");
+    }
     win(t,"VirtualFree",3);
     if hasKey(t,"fetchHost") {
         win(t,"GetSystemTimeAsFileTime",1);
         win(t,"GetEnvironmentVariableW",3);
-        intrinsic(t,"requestEntry",0,"488d0501000000c3575641574889cf4c8b7f28");
+        if hasKey(t,"arm") { arm::thread(t,"requestEntry","g_requestWorker"); } else {
+    intrinsic(t,"requestEntry",0,"488d0501000000c3575641574889cf4c8b7f28");
         image::fix(t,"e8","g_requestWorker",true);
         image::write(t,"415f5e5fc3");
+    }
         dll(t,"CRYPT32.dll");
         win(t,"CertOpenSystemStoreW",2);
         win(t,"CertEnumCertificatesInStore",2);
@@ -267,7 +275,8 @@ fn pe(t: Table, out: Table) -> Str {
     let data=pad(concat(imports,"001000000c00000000000000"),fileSize(dataSize));
     let h=dictionary();
     pushText(h,concat(pad("4d5a",60),pad(word(128),68)));
-    pushText(h,"5045000064860200000000000000000000000000f0002200");
+    if hasKey(t,"arm") { pushText(h,"5045000064aa0200000000000000000000000000f0002200"); }
+    else { pushText(h,"5045000064860200000000000000000000000000f0002200"); }
     pushText(h,cat("0b020100",word(fileSize(size)),word(fileSize(dataSize))));
     pushText(h,"00000000001000000010000000000040010000000010000000020000");
     pushText(h,"06000000000000000600000000000000");
@@ -292,7 +301,8 @@ fn pe(t: Table, out: Table) -> Str {
 fn elfHeader(t: Table, out: Table) {
     // Position-independent ET_DYN with a read/execute segment and NX stack.
     let size=image::little(pc(t)+176,8);
-    pushText(out,"7f454c4602010100000000000000000003003e0001000000");
+    if hasKey(t,"arm") { pushText(out,"7f454c460201010000000000000000000300b70001000000"); }
+    else { pushText(out,"7f454c4602010100000000000000000003003e0001000000"); }
     pushText(out,"b0000000000000004000000000000000000000000000000000000000");
     pushText(out,"4000380002000000000000000100000005000000");
     pushText(out,image::little(0,24));
@@ -304,10 +314,17 @@ fn elfHeader(t: Table, out: Table) {
 // System ABI imports are confined to SQLite applications and the optional
 // Linux DNS resolver. Other ELF images never need a dynamic loader.
 fn external(t: Table,name: Str,args: Int) {
+    if hasKey(t,"darwin") {
+        if !hasKey(t,"sqliteStart") { put(t,"sqliteStart",lookup(t,"machImports")); }
+        let pointer=name=="sqlite3_errmsg" || name=="sqlite3_column_name" || name=="sqlite3_column_text" || name=="sqlite3_bind_parameter_name";
+        macho::api(t,name,args,name,!pointer);
+        return;
+    }
     if hasKey(t,"imports") { win(t,name,args); return; }
     let i=lookup(t,"symbols");
     put(t,key("api",i),name);
     put(t,"symbols",digits(number(i)+1));
+    if hasKey(t,"arm") { arm::imported(t,name,args,concat("got",i)); return; }
     // SysV variadic functions expect the number of vector arguments in AL.
     intrinsic(t,name,args,"31c0");
     image::fix(t,"ff25",concat("got",i),true);
@@ -344,7 +361,9 @@ fn tag(k: Int,v: Int) -> Str { return concat(wideWord(k),wideWord(v)); }
 fn dynamicElf(t: Table,out: Table) -> Str {
     let count=number(lookup(t,"symbols"));
     let end=512+pc(t);
-    let base=page(end);
+    var base=page(end);
+    var relocation=6;
+    if hasKey(t,"arm") { base=(end+65535)/65536*65536; relocation=1025; }
     let entries=12*16;
     let got=base+entries;
     let rel=got+count*8;
@@ -367,7 +386,7 @@ fn dynamicElf(t: Table,out: Table) -> Str {
         let name=lookup(t,key("api",label));
         let address=got+i*8;
         image::define(t,concat("got",label),digits(address-512));
-        pushText(reloc,cat(wideWord(address),concat(word(6),word(i+1)),wideWord(0)));
+        pushText(reloc,cat(wideWord(address),concat(word(relocation),word(i+1)),wideWord(0)));
         pushText(symbols,cat(word(offset),"12000000",image::little(0,16)));
         pushText(namesOut,concat(ascii(name),"00"));
         offset+=bytes(name)+1;
@@ -376,7 +395,7 @@ fn dynamicElf(t: Table,out: Table) -> Str {
     }
     let size=names+offset-base;
     let h=dictionary();
-    pushText(h,"7f454c4602010100000000000000000003003e0001000000");
+    if hasKey(t,"arm") { pushText(h,"7f454c460201010000000000000000000300b70001000000"); } else { pushText(h,"7f454c4602010100000000000000000003003e0001000000"); }
     pushText(h,concat(tag(512,64),image::little(0,12)));
     pushText(h,"400038000700000000000000");
     pushText(h,segmentHeader(6,4,64,392,8));
@@ -391,6 +410,12 @@ fn dynamicElf(t: Table,out: Table) -> Str {
     // interpreter is selected from the destination OS at fetch time.
     if !hasKey(t,"clientHelper") && machineTarget()=="--linux-x64" && hostKind("/lib/ld-musl-x86_64.so.1")!="" && hostKind("/lib64/ld-linux-x86-64.so.2")=="" {
         loader="/lib/ld-musl-x86_64.so.1";
+    }
+    if hasKey(t,"arm") {
+        loader="/lib/ld-linux-aarch64.so.1";
+        if !hasKey(t,"clientHelper") && machineTarget()=="--linux-arm64" && hostKind("/lib/ld-musl-aarch64.so.1")!="" && hostKind(loader)=="" {
+            loader="/lib/ld-musl-aarch64.so.1";
+        }
     }
     pushText(h,pad(ascii(loader),56));
     if bytes(finish(h))!=1024 { fail("incorrect ELF header size"); }
@@ -460,10 +485,11 @@ fn includeFiles(t: Table,out: Table,paths: Str) {
         }
         let name=concat("asset",digits(pc(t)));
         intrinsic(t,name,0,"");
-        image::fix(t,"488d05",name,true);
-        image::write(t,"c3");
+        if hasKey(t,"arm") { arm::address(t,name,9); image::write(t,"c0035fd6"); }
+        else { image::fix(t,"488d05",name,true); image::write(t,"c3"); }
         image::mark(t,name);
         image::write(t,concat(finish(bytesOut),"00"));
+        if hasKey(t,"arm") { image::write(t,image::little(0,(4-pc(t)%4)%4)); }
         pushText(out,cat("if rt_eq(file,ptr(\"",file,"\")) { return "));
         pushText(out,concat(name,"(); }\n"));
         i+=1;
@@ -475,6 +501,7 @@ fn resources(t: Table,app: Table) -> Str {
     if hasKey(app,"kitResource") {
         var profile="full";
         if hasKey(app,"standalone") { profile="standalone"; }
+        if hasKey(t,"arm") { image::write(t,image::little(0,(4-pc(t)%4)%4)); }
         pushText(out,cat("if rt_eq(file,ptr(\"gran/profile\")) { return ptr(\"",profile,"\"); }\n"));
         var i=0;
         while i<256 {
@@ -486,7 +513,7 @@ fn resources(t: Table,app: Table) -> Str {
         includeFiles(t,out,"selfhost/bare/tls.gran selfhost/bare/tls_server.gran selfhost/bare/plain.gran selfhost/std/https.gran");
         includeFiles(t,out,"selfhost/bare/linux_fetch.gran selfhost/bare/linux_transport.gran selfhost/bare/wire_http.gran");
         includeFiles(t,out,"selfhost/bare/database.gran selfhost/bare/connections.gran selfhost/bare/channels.gran selfhost/bare/redis.gran");
-        includeFiles(t,out,"selfhost/compiler.gran selfhost/project.gran selfhost/elf.gran selfhost/machine.gran");
+        includeFiles(t,out,"selfhost/macho.gran selfhost/bare/darwin.gran selfhost/bare/darwin_net.gran selfhost/bare/darwin_socket.gran selfhost/arm.gran selfhost/compiler.gran selfhost/project.gran selfhost/elf.gran selfhost/machine.gran");
         includeFiles(t,out,"selfhost/image.gran selfhost/freestanding.gran selfhost/bare/core.gran selfhost/bare/http.gran");
         includeFiles(t,out,"selfhost/bare/linux.gran selfhost/bare/linux_socket.gran selfhost/bare/numeric.gran selfhost/bare/streams.gran");
         includeFiles(t,out,"selfhost/bare/tasks.gran selfhost/bare/windows.gran selfhost/bare/windows_fetch.gran selfhost/bare/windows_socket.gran");
@@ -519,6 +546,7 @@ fn wordOps(t: Table) {
     intrinsic(t,"put32",2,"8937c3");
 }
 fn tlsOps(t: Table) {
+    if hasKey(t,"arm") { arm::wordOps(t); return; }
     // macWord(dst,x,y,carry) stores the low limb of *dst + x*y + carry
     // and returns its high limb. The product never exceeds 128 bits.
     intrinsic(t,"macWord",4,"4889f048f7e24801c84883d2004803074883d2004889074889d0c3");
@@ -535,11 +563,14 @@ fn tlsRuntime(t: Table,start: Int,client: Bool) -> Int {
     if hasKey(t,"imports") {
         dll(t,"bcrypt.dll");
         win(t,"BCryptGenRandom",4);
-    } else { linuxCall(t,"sysRandom",3,318); }
+    } else if hasKey(t,"darwin") { macho::api(t,"randomBytes",2,"arc4random_buf",false); }
+    else { linuxCall(t,"sysRandom",3,318); }
     var files="tls aes limbs curves rsa";
     if client && hasKey(t,"imports") {
         files=concat(files," x509 tls_client");
         if hasKey(t,"withListener") { files=concat(files," tls_sign"); }
+    } else if client && hasKey(t,"darwin") {
+        files=concat(files," x509 tls_client");
     } else if client {
         // The isolated DNS helper imports only the system resolver.
         put(t,"clientHelper","yes");
@@ -555,6 +586,7 @@ fn tlsRuntime(t: Table,start: Int,client: Bool) -> Int {
     if hasKey(t,"imports") {
         source="fn tlsRandom() -> Int { let p=text(32); if BCryptGenRandom(0,p,32,2)!=0 { return 0; } return p; }";
     }
+    if hasKey(t,"darwin") { source="fn tlsRandom() -> Int { let p=text(32); randomBytes(p,32); return p; }"; }
     lex(t,"entropy",source);
     var n=scan(t,"entropy","",start,false);
     let units=strings::split(files," ");
@@ -572,17 +604,31 @@ fn embedTransport(t: Table) {
     put(helper,"sourceRoot",lookup(t,"sourceRoot"));
     put(helper,"freestanding","yes");
     put(helper,"transport","yes");
+    if hasKey(t,"arm") { put(helper,"arm","yes"); put(helper,"imageOS","--linux-arm64"); } else { put(helper,"imageOS","--linux-x64"); }
+    if hasKey(t,"darwin") { put(helper,"darwin","yes"); put(helper,"imageOS",lookup(t,"imageOS")); }
     image::start(helper);
     let code=link(helper);
+    if hasKey(t,"arm") {
+        intrinsic(t,"transportSize",0,"");
+        arm::immediate(t,9,bytes(code)/2);
+        image::write(t,"c0035fd6");
+        intrinsic(t,"transportAddress",0,"49000010c0035fd6");
+        image::write(t,code);
+        image::write(t,image::little(0,(4-pc(t)%4)%4));
+        return;
+    }
     intrinsic(t,"transportSize",0,cat("b8",word(bytes(code)/2),"c3"));
     intrinsic(t,"transportAddress",0,"488d0501000000c3");
     image::write(t,code);
 }
 fn link(app: Table) -> Str {
     let t=dictionary();
-    let win64=lookup(app,"imageOS")=="--windows-x64";
+    let target=lookup(app,"imageOS");
+    let win64=target=="--windows-x64" || target=="--windows-arm64";
+    let isArm=hasKey(app,"arm");
+    if isArm { put(t,"arm","yes"); }
     put(t,"raw","yes");
-    if win64 { put(t,"imageOS","--windows-x64"); }
+    put(t,"imageOS",target);
     put(t,"sourceRoot",lookup(app,"sourceRoot"));
     put(t,"machine","yes");
     put(t,"image","yes");
@@ -592,9 +638,12 @@ fn link(app: Table) -> Str {
     image::mark(t,"bareEntry");
     // r15 owns the heap and runtime state. Keep the initial process stack
     // in r12 while obtaining memory. The main frame terminates at rbp=0.
-    image::write(t,"4989e44883e4f031ed");
+    let mac=hasKey(app,"darwin");
+    if mac && isArm { image::write(t,"ff8300d1e003002ae00700a9e20b00f9f30300911d0080d2"); }
+    else if mac { image::write(t,"4883e4f04883ec2089ff48893c24488974240848895424104989e431ed"); }
+    else if isArm { image::write(t,"f30300911d0080d2"); } else { image::write(t,"4989e44883e4f031ed"); }
     image::fix(t,"e8","g_reserve",true);
-    image::write(t,"4989c74c89e7");
+    if isArm { image::write(t,"fc0309aae00313aa"); } else { image::write(t,"4989c74c89e7"); }
     image::fix(t,"e8","g_setup",true);
     if hasKey(app,"transport") { image::fix(t,"e8","g_transferMain",true); }
     else {
@@ -605,11 +654,10 @@ fn link(app: Table) -> Str {
     if hasKey(app,"serverHost") || hasKey(app,"httpHost") || hasKey(app,"networkHost") || hasKey(app,"downloadHost") || hasKey(app,"redisHost") {
         image::fix(t,"e8","g_shutdownConnections",true);
     }
-    image::write(t,"31ff");
+    if isArm { image::write(t,"000080d2"); } else { image::write(t,"31ff"); }
     image::fix(t,"e8","g_stop",true);
-    image::write(t,"0f0b");
-    primitives(t);
-    wordOps(t);
+    if isArm { image::write(t,"000020d4"); arm::primitives(t); }
+    else { image::write(t,"0f0b"); primitives(t); wordOps(t); }
     var os="selfhost/bare/linux.gran";
     let jobs=hasKey(app,"networkHost") || hasKey(app,"downloadHost") || hasKey(app,"httpHost");
     if hasKey(app,"standalone") && hasKey(app,"sqliteHost") {
@@ -618,6 +666,7 @@ fn link(app: Table) -> Str {
     if !hasKey(app,"standalone") && (hasKey(app,"fetchHost") || jobs) { put(t,"fetchHost","yes"); }
     if jobs && hasKey(t,"fetchHost") { put(t,"remote","yes"); }
     if win64 { windows(t); os="selfhost/bare/windows.gran"; }
+    else if mac { os="selfhost/bare/darwin.gran"; put(t,"darwin","yes"); macho::system(t); }
     else { linux(t); }
     let shared="selfhost/bare/core.gran";
     lex(t,shared,cat(kit(t,shared),"\n",resources(t,app)));
@@ -635,12 +684,21 @@ fn link(app: Table) -> Str {
     }
     lex(t,tasks,taskCode);
     let afterTasks=scan(t,tasks,"",afterHashes,false);
-    lex(t,os,kit(t,os));
+    var modeByte="25";
+    if isArm { modeByte="17"; }
+    let platformName=cat("\nfn rt_machineTarget() -> Int { return ptr(\"",target,"\"); }\n");
+    lex(t,os,cat(kit(t,os),platformName,cat("fn modeByte() -> Int { return ",modeByte,"; }")));
     var count=scan(t,os,"",afterTasks,false);
     if hasKey(app,"transport") || (win64 && hasKey(t,"fetchHost")) || jobs || hasKey(app,"serverHost") || hasKey(app,"redisHost") {
         let wire="selfhost/bare/wire_http.gran";
         lex(t,wire,kit(t,wire));
         count=scan(t,wire,"",count,false);
+    }
+    if mac && (jobs || hasKey(app,"transport") || hasKey(app,"serverHost") || hasKey(app,"redisHost")) {
+        macho::network(t);
+        let net="selfhost/bare/darwin_net.gran";
+        lex(t,net,kit(t,net));
+        count=scan(t,net,"",count,false);
     }
     if hasKey(app,"transport") {
         count=tlsRuntime(t,count,true);
@@ -678,7 +736,7 @@ fn link(app: Table) -> Str {
         count=scan(t,streams,"",count,false);
     }
     if hasKey(app,"serverHost") || hasKey(app,"httpHost") || hasKey(app,"networkHost") || hasKey(app,"downloadHost") || hasKey(app,"redisHost") {
-        if !win64 || !hasKey(t,"fetchHost") { sockets(t,win64); }
+        if !mac && (!win64 || !hasKey(t,"fetchHost")) { sockets(t,win64); }
         let http="selfhost/bare/http.gran";
         lex(t,http,kit(t,http));
         count=scan(t,http,"",count,false);
@@ -708,6 +766,7 @@ fn link(app: Table) -> Str {
             count=scan(t,redis,"",count,false);
         }
         var platform="selfhost/bare/linux_socket.gran";
+        if mac { platform="selfhost/bare/darwin_socket.gran"; }
         if win64 { platform="selfhost/bare/windows_socket.gran"; }
         if !win64 || !hasKey(t,"fetchHost") {
             lex(t,platform,kit(t,platform));
@@ -726,6 +785,7 @@ fn link(app: Table) -> Str {
     }
     let out=dictionary();
     var tail="";
+    if mac { return macho::link(t,app); }
     if win64 { tail=pe(t,out); }
     else if hasKey(t,"library") { tail=dynamicElf(t,out); }
     else { elfHeader(t,out); }

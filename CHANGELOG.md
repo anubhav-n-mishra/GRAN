@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Added experimental [native host kits](docs/native-host.md) and offline installers for x64 and ARM64. The new profile builds with the host C toolchain and runs without Node.js.
+- Serialized served browser updates in IndexedDB. Rebuild all tabs before the [storage migration](docs/browser.md#saving-across-tabs).
+
 ## 1.0.0.0-testing
 
 The package and compiler identify this testing prerelease as `1.0.0-testing.0`. [Installation](docs/install.md) covers the portable package and Linux x64 installer. The Windows native hold and independent review remain open.

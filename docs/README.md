@@ -3,6 +3,7 @@
 | I want to… | Start here | Then try |
 | --- | --- | --- |
 | Run a program | [Installation and rollback](install.md) | [Syntax by example](../LANGUAGE_SYNTAX.md) |
+| Build without Node.js | [Native desktop kits](native-host.md) | [Compiler profiles](status.md) |
 | Ship a standalone tool | [First application](first-app.md) | [Freestanding profiles](freestanding.md) |
 | Understand the language | [Edition 1 contract](specification/gran-1.md) | [Migration](migration-1.md) |
 | Process data | [Collections, files, JSON and CSV](portable-library.md) | [SQL tables and joins](gran-sql.md) |
