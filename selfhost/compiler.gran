@@ -11,6 +11,7 @@ fn directTarget(mode: Str) -> Bool {
 mod image;
 mod project;
 mod freestanding;
+mod wasm;
 
 // Preserve the provider policy across rebuilds and project tests.
 fn standaloneDriver() -> Bool {
@@ -237,6 +238,7 @@ fn optionKind(t: Table, item: Str) -> Str {
 fn kindOf(t: Table) -> Str {
     let k = identifier(t);
     if k == lookup(t, "typeVar") { return lookup(t, "concrete"); }
+    if hasKey(t,"wasm") { wasm::check(t,k); }
     if k == "String" || k == "Text" { return "Str"; }
     if k == "Float" { return "F64"; }
     if floating(k) { return k; }
@@ -368,6 +370,7 @@ fn builtin(t: Table, name: Str, result: Str, params: Str) {
 fn standard(t: Table, name: Str, n: Int, host: Bool) -> Int {
     if lookup(t, key("uses", name)) == "" || lookup(t, key("module", name)) != "" ||
         lookup(t, key("struct", name)) != "" { return n; }
+    if hasKey(t,"wasm") { error(t,concat("wasm does not bundle module ",name)); }
     if host && lookup(t, "web") == "yes" {
         error(t, concat(name, " requires a native or Node target"));
     }
@@ -718,6 +721,7 @@ fn scan(t: Table, file: Str, space: Str, index: Int, inlineBody: Bool) -> Int {
             put(t, key("module", label), "yes");
             let prefix = concat(label, "::");
             if accept(t, ";") {
+                if hasKey(t,"wasm") { error(t,"wasm requires inline modules"); }
                 let save = lookup(t, "pos");
                 var path = sibling(file, label);
                 if file==lookup(t,"testEntry") { path=concat(label,".gran"); }
@@ -1464,7 +1468,8 @@ fn expression(t: Table, minRank: Int) -> Expr {
                 skip=machine::label(t);
                 var jump="je ";
                 if op=="||" { jump="jne "; }
-                machine::test(t,tmp.code,jump,skip);
+                if wasm::active(t) { wasm::guard(t,tmp.code,op=="||"); }
+                else { machine::test(t,tmp.code,jump,skip); }
             } else { tmp = storeTemp(t, "Bool", a.code); }
             var guard = tmp.code;
             if op == "||" { guard = concat("!", guard); }
@@ -1474,7 +1479,7 @@ fn expression(t: Table, minRank: Int) -> Expr {
             same(t, "Bool", b.kind);
             if x64(t) {
                 machine::move(t,b.code,tmp.code);
-                machine::place(t,skip);
+                if wasm::active(t) { wasm::write(t,"0b"); } else { machine::place(t,skip); }
             }
             if native(t) {
                 emit(t, cat(tmp.code, " = ", concat(b.code, ";")));
@@ -1496,23 +1501,25 @@ fn conditional(t: Table) -> Bool {
     emit(t, cat("if (", guard.code, ") {"));
     var skip="";
     var done="";
-    if x64(t) {
+    if wasm::active(t) { wasm::guard(t,guard.code,false); }
+    else if x64(t) {
         skip=machine::label(t);
         done=machine::label(t);
         machine::test(t,guard.code,"je ",skip);
     }
     let yes = block(t);
     emit(t, "}");
-    if x64(t) { machine::branch(t,"jmp ",done); machine::place(t,skip); }
+    if wasm::active(t) { wasm::write(t,"05"); }
+    else if x64(t) { machine::branch(t,"jmp ",done); machine::place(t,skip); }
     if !accept(t, "else") {
-        if x64(t) { machine::place(t,done); }
+        if wasm::active(t) { wasm::write(t,"0b"); } else if x64(t) { machine::place(t,done); }
         return false;
     }
     emit(t, "else {");
     var no = false;
     if accept(t, "if") { no = conditional(t); } else { no = block(t); }
     emit(t, "}");
-    if x64(t) { machine::place(t,done); }
+    if wasm::active(t) { wasm::write(t,"0b"); } else if x64(t) { machine::place(t,done); }
     return yes && no;
 }
 
@@ -1685,6 +1692,7 @@ fn statement(t: Table) -> Bool {
     var mark = "";
     if peek(t) != "return" { mark = saveRoots(t); }
     if accept(t, "match") {
+        if hasKey(t,"wasm") { error(t,"wasm does not support match"); }
         let returned = matchArms(t);
         restoreRoots(t, mark);
         return returned;
@@ -1700,7 +1708,8 @@ fn statement(t: Table) -> Bool {
         let source=lookup(t,"lengthSource");
         let length=lookup(t,"lengthSlot");
         cacheLength(t);
-        if x64(t) {
+        if wasm::active(t) { wasm::write(t,"02400340"); }
+        else if x64(t) {
             top=machine::label(t);
             exitLoop=machine::label(t);
             machine::place(t,top);
@@ -1712,11 +1721,13 @@ fn statement(t: Table) -> Bool {
         same(t, "Bool", guard.kind);
         restoreRoots(t, mark);
         emit(t, cat("if (!(", guard.code, ")) break;"));
-        if x64(t) { machine::test(t,guard.code,"je ",exitLoop); }
+        if wasm::active(t) { wasm::write(t,cat("20",guard.code,"500d01")); }
+        else if x64(t) { machine::test(t,guard.code,"je ",exitLoop); }
         block(t);
         put(t,"lengthSource",source);
         put(t,"lengthSlot",length);
-        if x64(t) { machine::branch(t,"jmp ",top); machine::place(t,exitLoop); }
+        if wasm::active(t) { wasm::write(t,"0c000b0b"); }
+        else if x64(t) { machine::branch(t,"jmp ",top); machine::place(t,exitLoop); }
         restoreRoots(t, mark);
         emit(t, "}");
         return false;
@@ -1882,7 +1893,7 @@ fn body(t: Table, name: Str) {
         var slot = localSlot(t,kind,arg);
         if x64(t) {
             slot=machine::slot(t,kind);
-            machine::access(t,slot,machine::reg(t,i),false);
+            if !hasKey(t,"wasm") { machine::access(t,slot,machine::reg(t,i),false); }
         }
         if inFrame(t) { put(t,"initSlots",cat(lookup(t,"initSlots"),cat(slot," = ",arg),"; ")); }
         bind(t, a, kind, slot, false);
@@ -1890,7 +1901,7 @@ fn body(t: Table, name: Str) {
         i += 1;
     }
     if native(t) { emit(t, "rt_collect();"); }
-    if x64(t) { machine::activate(t,i); }
+    if x64(t) && !hasKey(t,"wasm") { machine::activate(t,i); }
     let returned = block(t);
     if k != "Unit" && !returned { error(t, concat("missing return in ", name)); }
     if !returned {
@@ -1922,6 +1933,7 @@ fn extensions(t: Table, suffix: Str) -> Str {
 }
 fn compile(file: Str, mode: Str, css: Str, source: Str, debug: Bool, t: Table) -> Str {
     if debug { put(t,"debugFile",file); }
+    if mode=="--wasm" { wasm::start(t); }
     if mode=="--asm-x64-linux" || directTarget(mode) { put(t,"machine","yes"); }
     if directTarget(mode) {
         if mode=="--linux-arm64" || mode=="--windows-arm64" || mode=="--macos-arm64" { put(t,"arm","yes"); }
@@ -1974,6 +1986,7 @@ fn compile(file: Str, mode: Str, css: Str, source: Str, debug: Bool, t: Table) -
         body(t, name);
         i += 1;
     }
+    if mode=="--wasm" { return wasm::link(t); }
     if hasKey(t,"freestanding") { return freestanding::link(t); }
     if machine::binary(t) { return image::link(t); }
     if x64(t) { return concat(finish(t),".section .note.GNU-stack,\"\",@progbits\n"); }
@@ -2087,6 +2100,7 @@ fn main() {
         print("gran check|run FILE.gran|DIR");
         print("gran build DIR -o OUTPUT [--embed NAME FILE]");
         print("gran build --fullstack DIR -o OUTPUT");
+        print("gran build --wasm FILE.gran -o OUTPUT (experimental)");
         print("Desktop targets: --linux-arm64 --windows-arm64 --macos-arm64 --macos-x64 --linux-x64 --windows-x64");
         print("gran build --freestanding [--standalone] [TARGET] FILE -o OUTPUT");
         print("--standalone excludes SQLite, outbound DNS and HTTPS. Local HTTPS listeners are supported.");
@@ -2153,7 +2167,13 @@ fn main() {
     var i = 2;
     while argument(i) != "" {
         let flag = argument(i);
-        if flag == "--web" || flag == "--js" || flag == "--native" || flag == "--c" || flag == "--elf-x64-linux" || flag == "--asm-x64-linux" || directTarget(flag) {
+        if flag == "--wasm" || flag == "--web" || flag == "--js" || flag == "--native" || flag == "--c" || flag == "--elf-x64-linux" || flag == "--asm-x64-linux" || directTarget(flag) {
+            if flag=="--wasm" && command=="run" {
+                fail("gran run --wasm is unsupported. Use gran build --wasm or the worker host in wasm/index.mjs");
+            }
+            if explicitTarget && mode!=flag && (mode=="--wasm" || flag=="--wasm") {
+                fail("--wasm cannot be combined with another target");
+            }
             mode = flag;
             explicitTarget=true;
         } else if flag == "--standalone" {
@@ -2191,6 +2211,7 @@ fn main() {
     }
     if file=="" && !stdin && !app && hostKind("gran.json")=="file" { file="."; }
     if file == "" { fail("missing source path"); }
+    if mode=="--wasm" && (app || hostKind(file)=="dir") { fail("wasm needs a single source file"); }
     if (bare && (mode=="--native" || !explicitTarget)) || (independent() && mode=="--native") { mode=machineTarget(); }
     if runtimeFree() && (mode=="--js" || mode=="--c" || command=="debug") { fail("this target requires the hosted compiler"); }
     if bare && !directTarget(mode) { fail("--freestanding needs a native desktop target"); }
@@ -2205,7 +2226,7 @@ fn main() {
     if standalone { put(state,"standalone","yes"); }
     let extra = finish(assets);
     if extra!="" {
-        if stdin || mode=="--web" || mode=="--elf-x64-linux" { fail("incompatible --embed target"); }
+        if stdin || mode=="--wasm" || mode=="--web" || mode=="--elf-x64-linux" { fail("incompatible --embed target"); }
         put(state,"assets",extra);
     }
     if app {
@@ -2226,6 +2247,7 @@ fn main() {
     let output = compile(file, mode, css,source,command == "debug",state);
     if mode == "--elf-x64-linux" { elf::generate(file,source,dest); return; }
     if command == "check" { return; }
+    if mode=="--wasm" { saveHex(dest,output); return; }
     if directTarget(mode) {
         if command=="run" { runImage(output); }
         else { saveHex(dest,output); }

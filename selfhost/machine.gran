@@ -145,6 +145,7 @@ fn kind(t: Table, k: Str) -> Str {
     return "";
 }
 fn slot(t: Table, k: Str) -> Str {
+    if hasKey(t,"wasm") { return wasm::slot(t,k); }
     let tags=concat(lookup(t,"slots64"),kind(t,k));
     if bytes(tags)>4096 { error(t,"native function needs too many slots"); }
     put(t,"slots64",tags);
@@ -161,6 +162,7 @@ fn reg(t: Table, i: Int) -> Str {
     return "";
 }
 fn move(t: Table, src: Str, dest: Str) {
+    if hasKey(t,"wasm") { wasm::write(t,cat("20",src,concat("21",dest))); return; }
     access(t,src,"%rax",true);
     access(t,dest,"%rax",false);
 }
@@ -171,6 +173,7 @@ fn keep(t: Table, k: Str) -> Expr {
     return Expr(k,dest);
 }
 fn literal(t: Table, k: Str, value: Str) -> Expr {
+    if hasKey(t,"wasm") { return wasm::literal(t,k,value); }
     // # + little-endian imm32 + decimal payload. Materialize only at use.
     if k=="Int" && (hasKey(t,"freestanding") || hasKey(t,"raw")) && bytes(value)<=10 && byteAt(value,0)>=48 && byteAt(value,0)<=57 {
         let num=number(value);
@@ -256,6 +259,7 @@ fn test(t: Table, value: Str, branch: Str, target: Str) {
     machine::branch(t,branch,target);
 }
 fn enter(t: Table, name: Str) {
+    if hasKey(t,"wasm") { wasm::enter(t,name); return; }
     let id=label(t);
     put(t,"slots64","");
     put(t,"frame64",id);
@@ -342,6 +346,7 @@ fn pause(t: Table, job: Expr, k: Str) -> Expr {
     return keep(t,k);
 }
 fn leave(t: Table, value: Str) {
+    if hasKey(t,"wasm") { if value!="" { wasm::write(t,concat("20",value)); } wasm::write(t,"0f"); return; }
     if !hasKey(t,"arm") && hasKey(t,"freestanding") && lookup(t,"suspends")=="" {
         image::write(t,"488b4500498907");
         if value!="" { access(t,value,"%rax",true); }
@@ -364,6 +369,7 @@ fn leave(t: Table, value: Str) {
     code(t,"leave\nret","c9c3");
 }
 fn end(t: Table) {
+    if hasKey(t,"wasm") { wasm::end(t); return; }
     let id=lookup(t,"frame64");
     let tags=lookup(t,"slots64");
     if hasKey(t,concat(id,"_args")) {
@@ -396,6 +402,7 @@ fn arguments(t: Table, values: Str, record: Bool) {
     }
 }
 fn invoke(t: Table, k: Str, symbol: Str, values: Str) -> Expr {
+    if hasKey(t,"wasm") { return wasm::invoke(t,k,symbol,values); }
     if hasKey(t,"arm") {
         arguments(t,values,false);
         branch(t,"call ",symbol);
@@ -463,6 +470,7 @@ fn invoke(t: Table, k: Str, symbol: Str, values: Str) -> Expr {
     return keep(t,k);
 }
 fn construct(t: Table, name: Str, values: Str) -> Expr {
+    if hasKey(t,"wasm") { return sequence(t,values,name,"Int"); }
     let params=lookup(t,key("params",name));
     var tags="";
     var start=0;
@@ -482,6 +490,7 @@ fn construct(t: Table, name: Str, values: Str) -> Expr {
     return keep(t,name);
 }
 fn field(t: Table, v: Expr, id: Str, k: Str) -> Expr {
+    if hasKey(t,"wasm") { let index=literal(t,"Int",digits(number(lookup(t,concat("disp:",id)))/8-1)); return invoke(t,k,"gran_index",cat(v.code,", ",index.code)); }
     access(t,v.code,"%rax",true);
     if hasKey(t,"arm") { arm::emit(t,4181721385+number(lookup(t,concat("disp:",id)))*128); }
     else if binary(t) { image::write(t,concat("488b80",image::little(number(lookup(t,concat("disp:",id))),4))); }
@@ -489,6 +498,7 @@ fn field(t: Table, v: Expr, id: Str, k: Str) -> Expr {
     return keep(t,k);
 }
 fn compare(t: Table, op: Str, a: Expr, b: Expr) -> Expr {
+    if hasKey(t,"wasm") { return wasm::compare(t,op,a,b); }
     var condition="e";
     if a.kind=="Str" {
         arguments(t,cat(a.code,", ",b.code),false);
@@ -548,6 +558,7 @@ fn sequence(t: Table, items: Str, k: Str, element: Str) -> Expr {
     return xs;
 }
 fn wrap(t: Table, k: Str, inner: Str, v: Str, ok: Bool) -> Expr {
+    if hasKey(t,"wasm") { error(t,"wasm does not support wrapped values"); }
     let tag=literal(t,"Int",digits(byteAt(kind(t,inner),0)));
     var flag="0";
     if ok { flag="1"; }
@@ -561,6 +572,7 @@ fn ifTag(t: Table, value: Expr, present: Bool, skip: Str) {
     test(t,flag.code,jump,skip);
 }
 fn floatOp(t: Table, op: Str, a: Expr, b: Expr) -> Expr {
+    if hasKey(t,"wasm") { error(t,"wasm does not support floats"); }
     let operator=literal(t,"Str",cat("\"",op,"\""));
     var width="0";
     if a.kind=="F32" { width="1"; }
@@ -571,6 +583,7 @@ fn floatOp(t: Table, op: Str, a: Expr, b: Expr) -> Expr {
     return invoke(t,k,"gran_floatOp",args);
 }
 fn beginClosure(t: Table, scope: Str) {
+    if hasKey(t,"wasm") { error(t,"wasm does not support closures"); }
     put(t,"captures","");
     put(t,"captureCount","0");
     put(t,"outerFrame",lookup(t,"frame64"));
@@ -599,6 +612,7 @@ fn endClosure(t: Table, scope: Str, result: Str, captures: Str) -> Expr {
     return invoke(t,"IntFn","gran_closure",cat(ptr.code,", ",env.code));
 }
 fn interpolateText(t: Table, raw: Str) -> Expr {
+    if hasKey(t,"wasm") { error(t,"wasm does not support interpolation"); }
     var result=literal(t,"Str","\"\"");
     var i=1;
     var start=1;

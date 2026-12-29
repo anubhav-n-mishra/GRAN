@@ -38,6 +38,7 @@ jobs:
         with:
           node-version: "24"
       - run: node scripts/bootstrap.mjs --js-only
+      - run: node tests/wasm.mjs
       - if: runner.os == 'Windows'
         run: node scripts/windows-host.mjs
       - if: runner.os == 'Linux'

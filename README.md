@@ -68,6 +68,7 @@ fn main() {
 | --- | --- |
 | Build a standalone app | [First app](docs/first-app.md) · [Native target flags](docs/native-host.md#choose-a-target) |
 | Build for the browser | [Browser example](examples/relay) · [Saving across tabs](docs/browser.md#saving-across-tabs) |
+| Experiment with direct WebAssembly | [Build a solution and browser compiler from source](docs/wasm.md) |
 | Explore a database and an API | [Orders and customers](examples/portable_orders.gran) · [GRAN SQL](docs/gran-sql.md) · [Native services](docs/native-services.md) |
 | Build an interface | [Pressroom](examples/pressroom) · [Browser example](examples/relay) · [VS Code](editors/vscode/README.md) |
 

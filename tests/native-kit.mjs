@@ -1,5 +1,8 @@
 // Exercise the generated offline pair without modifying the real user PATH.
 import {verifyNativeImage} from "../scripts/native-image.mjs";
+import {createHash} from "node:crypto";
+import {run as runWasm} from "../wasm/runtime.mjs";
+import {checkWasmCLI} from "./wasm-cli.mjs";
 import assert from "node:assert/strict";
 import {once} from "node:events";
 import {execFileSync,spawn} from "node:child_process";
@@ -87,6 +90,17 @@ try {
     if(process.platform==="darwin") run("/usr/bin/codesign","--verify","--strict",second);
     assert.equal(run(second,"--version"),run(exe,"--version"));
     assert.equal(run(second,"run","sample"),"42");
+    // Every installed compiler must emit the same GCD module. Execute it
+    // in this host's Node engine and compare with the local native result.
+    const gcd=resolve("examples/wasm.gran");
+    checkWasmCLI([second],{...opts,env:{...env,PATH:tmp}},tmp,gcd);
+    const wasm=join(tmp,"gcd.wasm");
+    assert.equal(run(second,"run",gcd),"42");
+    run(second,"build","--wasm",gcd,"-o",wasm);
+    const bytes=readFileSync(wasm);
+    assert.equal(createHash("sha256").update(bytes).digest("hex"),
+        "2e2f7104c265728138b4a9332243d8774ed4da00ff4505f96ad7262dd7e839a9");
+    assert.equal(runWasm(await WebAssembly.compile(bytes)),"42\n");
     // Exercise all 36 host/target combinations without running foreign code.
     for(const os of ["linux","windows","macos"]) for(const cpu of ["arm64","x64"]) {
         const target=os+"-"+cpu;

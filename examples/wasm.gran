@@ -1,0 +1,14 @@
+fn gcd(a: Int, b: Int) -> Int {
+    if b == 0 { return a; }
+    return gcd(b, a % b);
+}
+fn main() {
+    let values = [84, 126, 210];
+    var result = values[0];
+    var i = 1;
+    while i < len(values) {
+        result = gcd(result, values[i]);
+        i += 1;
+    }
+    print(result);
+}
