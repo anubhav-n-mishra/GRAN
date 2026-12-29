@@ -38,3 +38,13 @@ The 0.4.1 preview already ships Rust-backed builds, a self-build check, contract
 | Independent native builds | [Direct Windows and Linux x64 compilers](docs/independent.md) reproduce three generations with an empty tool PATH. Verify the runtime, unpacked kit, package pins and Pressroom client. Keep stable promotion gated by the release checklist. |
 
 Keep one Cargo package with stage modules until independent consumers justify more crates. Expand tests alongside each phase. Add fuzzing, resource regression and target benchmarks before broadening trust. Consult [status](docs/status.md) for evidence.
+
+## Future: portable WebAssembly target
+
+Preserve the existing freestanding native backend and its six OS/CPU targets. Add an optional WebAssembly backend to the self-hosted compiler, rather than requiring a VM for existing native programs. The historical Rust-backed preview's WASI host is prior work, not evidence that the current self-hosted compiler can emit portable WebAssembly binaries.
+
+- **Design and prototype:** define the portable target contract and supported GRAN subset; lower checked typed instructions directly to a valid `.wasm` module with a documented memory layout, runtime ABI, traps and deterministic checked arithmetic. Start with a minimal console program and a proposed `gran build --wasm` command; the flag is not available until implemented.
+- **Portable runtime:** implement managed values, garbage collection, strings, collections, calls and errors with the same language semantics as native. Use explicit WASI capabilities for console and files in compatible standalone runtimes; provide a distinct browser host interface. Reject unsupported native imports with useful diagnostics. Native OS APIs and browser APIs are not automatically portable.
+- **Verification and release gate:** compile one source once and execute the identical module (verified by SHA-256) on compatible Windows, Linux and macOS hosts on x64 and ARM64. Compare output, traps and resource limits against the native and reference backends, exercise sandbox/capability denial, fuzz the emitter, measure startup and memory, and document supported runtime versions and features. Promote only after reproducible cross-platform executions and independent review.
+
+The goal is native execution without an extra language runtime when desired, and a separate portable artifact when a compatible WebAssembly host is available. No claim of Java-style portability for current native executables or the entire standard library is made.
