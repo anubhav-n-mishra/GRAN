@@ -238,6 +238,7 @@ fn optionKind(t: Table, item: Str) -> Str {
 fn kindOf(t: Table) -> Str {
     let k = identifier(t);
     if k == lookup(t, "typeVar") { return lookup(t, "concrete"); }
+    if hasKey(t,"wasm") { wasm::check(t,k); }
     if k == "String" || k == "Text" { return "Str"; }
     if k == "Float" { return "F64"; }
     if floating(k) { return k; }
@@ -2167,6 +2168,12 @@ fn main() {
     while argument(i) != "" {
         let flag = argument(i);
         if flag == "--wasm" || flag == "--web" || flag == "--js" || flag == "--native" || flag == "--c" || flag == "--elf-x64-linux" || flag == "--asm-x64-linux" || directTarget(flag) {
+            if flag=="--wasm" && command=="run" {
+                fail("gran run --wasm is unsupported. Use gran build --wasm or the worker host in wasm/index.mjs");
+            }
+            if explicitTarget && mode!=flag && (mode=="--wasm" || flag=="--wasm") {
+                fail("--wasm cannot be combined with another target");
+            }
             mode = flag;
             explicitTarget=true;
         } else if flag == "--standalone" {
@@ -2219,7 +2226,7 @@ fn main() {
     if standalone { put(state,"standalone","yes"); }
     let extra = finish(assets);
     if extra!="" {
-        if stdin || mode=="--web" || mode=="--elf-x64-linux" { fail("incompatible --embed target"); }
+        if stdin || mode=="--wasm" || mode=="--web" || mode=="--elf-x64-linux" { fail("incompatible --embed target"); }
         put(state,"assets",extra);
     }
     if app {
@@ -2240,7 +2247,8 @@ fn main() {
     let output = compile(file, mode, css,source,command == "debug",state);
     if mode == "--elf-x64-linux" { elf::generate(file,source,dest); return; }
     if command == "check" { return; }
-    if directTarget(mode) || mode=="--wasm" {
+    if mode=="--wasm" { saveHex(dest,output); return; }
+    if directTarget(mode) {
         if command=="run" { runImage(output); }
         else { saveHex(dest,output); }
         return;

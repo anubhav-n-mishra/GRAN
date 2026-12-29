@@ -1,3 +1,4 @@
+import {checkWasmCLI} from "./wasm-cli.mjs";
 import assert from "node:assert/strict";
 import {execFileSync,spawnSync} from "node:child_process";
 import {mkdtempSync,readFileSync,rmSync,writeFileSync} from "node:fs";
@@ -19,6 +20,7 @@ try {
     assert.deepEqual(artifact,readFileSync(join(dir,"compiler.wasm")));
     const compiler=await WebAssembly.compile(artifact);
     const gcd=readFileSync(join(root,"examples/wasm.gran"),"utf8");
+    checkWasmCLI([process.execPath,cli],{cwd:root},dir,join(root,"examples/wasm.gran"));
     const cases=[
         [gcd,"42\n"],
         ['print(true || 1/0==0); print(false && 1/0==0); print(!false);',"true\nfalse\ntrue\n"],
@@ -52,6 +54,9 @@ try {
         ["mod forbidden; fn main() {}",/inline modules/],
         ["print(1.5);",/unsupported wasm operation/],
         ["print(1u);",/unsupported wasm type/],
+        ["struct Bad { n: UInt } fn main() {}",/unsupported wasm type UInt/],
+        ...["Option<Int>","Result<Int, Str>","List<F32>","Byte","Float","Task<Int>","IntFn"].map(
+            type=>[`fn unused(x: ${type}) {} fn main() {}`,/unsupported wasm type/]),
         ['async fn main() {}',/async/]
     ]) {
         assert.throws(()=>compile(compiler,program),pattern);

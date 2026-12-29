@@ -2,6 +2,7 @@
 import {verifyNativeImage} from "../scripts/native-image.mjs";
 import {createHash} from "node:crypto";
 import {run as runWasm} from "../wasm/runtime.mjs";
+import {checkWasmCLI} from "./wasm-cli.mjs";
 import assert from "node:assert/strict";
 import {once} from "node:events";
 import {execFileSync,spawn} from "node:child_process";
@@ -92,6 +93,7 @@ try {
     // Every installed compiler must emit the same GCD module. Execute it
     // in this host's Node engine and compare with the local native result.
     const gcd=resolve("examples/wasm.gran");
+    checkWasmCLI([second],{...opts,env:{...env,PATH:tmp}},tmp,gcd);
     const wasm=join(tmp,"gcd.wasm");
     assert.equal(run(second,"run",gcd),"42");
     run(second,"build","--wasm",gcd,"-o",wasm);

@@ -13,6 +13,8 @@ sh gran.sh build --wasm examples/wasm.gran -o target/demo.wasm
 node tests/wasm.mjs
 ```
 
+Use `--wasm` with `build` or `check` only. `gran run --wasm` exits with status 1 before reading the program. Use the worker host below for untrusted source. Combining `--wasm` with a desktop or JS target, `--embed`, `--fullstack`, `--freestanding` or `--standalone` is an error. Unsupported type annotations are rejected even on unused fields and parameters.
+
 The [example](../examples/wasm.gran) uses recursion, a loop and an integer list to find a greatest common divisor. Run the trusted prebuilt example with Node from the repo root.
 
 ```sh
@@ -48,9 +50,9 @@ The tested subset includes Int, Bool, Str, tables, lists, records, functions, ge
 
 Run `node scripts/bootstrap.mjs` with the hosted toolchain, then `node tests/portable.cjs`. For isolated native generations use `node scripts/freestanding.mjs target/freestanding` with a fresh directory and `node tests/freestanding.mjs target/freestanding`. With Playwright available, run `node tests/wasm-browser.cjs` after the commands above. Set CHROMIUM to override its browser executable.
 
-Linux x64, Node 24.22.3 and Chromium 156.0.8078.79 produced a 100,428-byte compiler (SHA-256 `b433e17df1876dade3dc5d977bb1b911367726cd843a166624ff38d6b94e7c2d`). The GCD module was 802 bytes (SHA-256 `2e2f7104c265728138b4a9332243d8774ed4da00ff4505f96ad7262dd7e839a9`) and printed 42. Six fresh Chromium workers with the compiler already loaded took 122.7 ms first and 32.6 ms median for the next five, including worker startup. This small smoke test establishes no performance advantage over JS.
+Linux x64, Node 24.22.3 and Chromium 156.0.8078.79 produced a 100,582-byte compiler (SHA-256 `cc886451d9ef7867283dccd9f7b74d89eca83d76831c827c3cfa374122c8e73a`). The GCD module was 802 bytes (SHA-256 `2e2f7104c265728138b4a9332243d8774ed4da00ff4505f96ad7262dd7e839a9`) and printed 42. Six fresh Chromium workers with the compiler already loaded took 155.1 ms first and 79.4 ms median for the next five, including worker startup. This small smoke test establishes no performance advantage over JS.
 
-For each target below, building the same GCD source with `--freestanding --TARGET` produced identical bytes on master 65de3f4 and this change. Times are single wall-clock CLI samples including Node startup. Rebuilding selfhost/compiler.gran for each target with the JS seed and the Linux freestanding driver also gave identical bytes between those two producers.
+The native matrix below records the initial implementation at 2746de6, before the CLI and type diagnostic changes. For each target below, building the same GCD source with `--freestanding --TARGET` produced identical bytes on master 65de3f4 and this change. Times are single wall-clock CLI samples including Node startup. Rebuilding selfhost/compiler.gran for each target with the JS seed and the Linux freestanding driver also gave identical bytes between those two producers.
 
 | Target | GCD bytes | Base / changed ms | Changed compiler bytes | Ran locally |
 | --- | ---: | ---: | ---: | --- |

@@ -124,7 +124,10 @@ fn end(t: Table) {
     put(t,key("wbody",lookup(t,"wcurrent")),sized(cat(locals,lookup(t,"wcode"),"000b")));
 }
 fn check(t: Table, k: Str) {
-    if floating(k) || k=="Byte" || k=="UInt" || isTask(k) || k=="IntFn" {
+    // Check declared types as well as emitted slots. An unused parameter,
+    // field or empty list can otherwise hide an unsupported type.
+    if floating(k) || k=="Float" || k=="Byte" || k=="UInt" || isTask(k) ||
+       k=="Task" || k=="IntFn" || k=="Option" || k=="Result" {
         error(t,concat("unsupported wasm type ",k));
     }
 }
