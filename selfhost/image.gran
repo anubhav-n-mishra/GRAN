@@ -75,7 +75,7 @@ fn start(t: Table) {
     if hasKey(t,"freestanding") { fix(t,"e9","bareEntry",true); }
     else { fix(t,"e9","g_main",true); }
 }
-fn data(t: Table, name: Str, quoted: Str) {
+fn stringHex(quoted: Str) -> Str {
     let text=dictionary();
     var i=1;
     while i<bytes(quoted)-1 {
@@ -90,7 +90,10 @@ fn data(t: Table, name: Str, quoted: Str) {
         pushText(text,pair(b));
         i+=1;
     }
-    let encoded=concat(finish(text),"00");
+    return finish(text);
+}
+fn data(t: Table, name: Str, quoted: Str) {
+    let encoded=concat(stringHex(quoted),"00");
     // Inline constants must be skipped when control falls through.
     if hasKey(t,"arm") {
         let size=(bytes(encoded)+7)/8;

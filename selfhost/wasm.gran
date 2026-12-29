@@ -1,0 +1,231 @@
+// Binary WebAssembly. Like image.gran, buffers hold lowercase hex for saveHex.
+// A slot is a LEB-encoded local index. Parameters occupy the first slots.
+// All GRAN values use i64, including opaque instance-local runtime handles.
+fn active(t: Table) -> Bool { return hasKey(t,"wasm") && !parsingTemplate(t); }
+fn leb(n: Int) -> Str {
+    if n<128 { return image::pair(n); }
+    return concat(image::pair(n%128+128),leb(n/128));
+}
+fn positive(n: Int) -> Str {
+    if n<64 { return image::pair(n); }
+    return concat(image::pair(n%128+128),positive(n/128));
+}
+fn sized(hex: Str) -> Str { return concat(leb(bytes(hex)/2),hex); }
+fn count(t: Table, name: Str) -> Int {
+    let s=lookup(t,name);
+    if s=="" { return 0; }
+    return number(s);
+}
+fn next(t: Table, name: Str) -> Int {
+    let i=count(t,name);
+    put(t,name,digits(i+1));
+    return i;
+}
+fn signature(t: Table, arity: Int, result: Bool) -> Str {
+    let id=key("wt",digits(arity));
+    var label=id;
+    if result { label=concat(id,"r"); }
+    if !hasKey(t,label) {
+        let index=leb(next(t,"wtypes"));
+        put(t,label,index);
+        var params=concat("60",leb(arity));
+        var i=0;
+        while i<arity { params=concat(params,"7e"); i+=1; }
+        var suffix="00";
+        if result { suffix="017e"; }
+        put(t,"wtype",cat(lookup(t,"wtype"),params,suffix));
+    }
+    return lookup(t,label);
+}
+fn encoded(s: Str) -> Str {
+    let out=dictionary();
+    var i=0;
+    while i<bytes(s) {
+        pushText(out,image::pair(byteAt(s,i)));
+        i+=1;
+    }
+    return finish(out);
+}
+fn host(t: Table, name: Str, n: Int, result: Bool) {
+    put(t,concat("wi:gran_",name),leb(next(t,"wimports")));
+    let header=cat("046772616e",sized(encoded(name)),"00");
+    put(t,"wimport",cat(lookup(t,"wimport"),header,signature(t,n,result)));
+}
+// Assign indices on first reference, including forward calls and recursion.
+// The linker writes declarations and bodies in the same order.
+fn indexOf(t: Table, symbol: Str) -> Str {
+    let id=key("wi",symbol);
+    if !hasKey(t,id) {
+        if bytes(symbol)>=5 && cut(symbol,0,5)=="gran_" { error(t,concat("unsupported wasm operation ",symbol)); }
+        let i=next(t,"wfunctions");
+        put(t,key("wsymbol",digits(i)),symbol);
+        put(t,id,leb(count(t,"wimports")+i));
+    }
+    return lookup(t,id);
+}
+fn helper(t: Table, name: Str, code: Str) {
+    indexOf(t,name);
+    put(t,key("wsig",name),signature(t,2,true));
+    put(t,key("wbody",name),sized(cat("01017e",code,"20020b")));
+}
+fn start(t: Table) {
+    put(t,"wasm","yes");
+    put(t,"machine","yes");
+    host(t,"printInt",1,false);
+    host(t,"printBool",1,false);
+    host(t,"printStr",1,false);
+    host(t,"literal",2,true);
+    host(t,"concat",2,true);
+    host(t,"eq",2,true);
+    host(t,"digits",1,true);
+    host(t,"number",1,true);
+    host(t,"integerLiteral",1,true);
+    host(t,"finiteLiteral",2,true);
+    host(t,"bytes",1,true);
+    host(t,"byteAt",2,true);
+    host(t,"cut",3,true);
+    host(t,"dictionary",0,true);
+    host(t,"lookup",2,true);
+    host(t,"put",3,false);
+    host(t,"pushText",2,false);
+    host(t,"finish",1,true);
+    host(t,"hasKey",2,true);
+    host(t,"scalarText",1,true);
+    host(t,"compareText",2,true);
+    host(t,"fail",1,false);
+    host(t,"empty",1,true);
+    host(t,"append",2,true);
+    host(t,"len",1,true);
+    host(t,"index",2,true);
+    host(t,"argument",1,true);
+    // Trap on signed overflow. For sum r, (a ^ r) & (b ^ r) has
+    // its sign bit set on overflow. Difference uses (a ^ b) & (a ^ r).
+    helper(t,"add","200020017c210220002002852001200285834200530440000b");
+    helper(t,"sub","200020017d210220002001852000200285834200530440000b");
+    // b != 0 && (a*b)/b != a. div_s itself traps on MIN/-1.
+    helper(t,"mul","200020017e2102200150044005200220017f2000520440000b0b");
+}
+fn write(t: Table, code: Str) { put(t,"wcode",concat(lookup(t,"wcode"),code)); }
+fn enter(t: Table, name: Str) {
+    if lookup(t,"suspends")!="" { error(t,"wasm does not support async"); }
+    let symbol=lookup(t,key("symbol",name));
+    indexOf(t,symbol);
+    put(t,"wcurrent",symbol);
+    put(t,"wlocals","0");
+    put(t,"wcode","");
+    let n=count(t,key("arity",name));
+    put(t,"wparams",digits(n));
+    put(t,key("wsig",symbol),signature(t,n,lookup(t,"return")!="Unit"));
+}
+fn end(t: Table) {
+    let locals=cat("01",leb(count(t,"wlocals")-count(t,"wparams")),"7e");
+    // Explicit returns cover all paths. Mark the join after returning
+    // if/else arms unreachable for the structured wasm validator.
+    put(t,key("wbody",lookup(t,"wcurrent")),sized(cat(locals,lookup(t,"wcode"),"000b")));
+}
+fn check(t: Table, k: Str) {
+    if floating(k) || k=="Byte" || k=="UInt" || isTask(k) || k=="IntFn" {
+        error(t,concat("unsupported wasm type ",k));
+    }
+}
+fn slot(t: Table, k: Str) -> Str {
+    check(t,k);
+    let n=next(t,"wlocals");
+    if n>=4096 { error(t,"too many wasm locals"); }
+    return leb(n);
+}
+fn save(t: Table, k: Str) -> Expr {
+    if k=="Unit" { return Expr(k,""); }
+    let dest=slot(t,k);
+    write(t,concat("21",dest));
+    return Expr(k,dest);
+}
+fn literal(t: Table, k: Str, value: Str) -> Expr {
+    check(t,k);
+    if k=="Str" {
+        let id=key("wstring",value);
+        if !hasKey(t,id) {
+            let offset=bytes(lookup(t,"wdata"))/2;
+            let hex=image::stringHex(value);
+            put(t,"wdata",concat(lookup(t,"wdata"),hex));
+            put(t,id,cat("42",positive(offset),concat("42",positive(bytes(hex)/2))));
+        }
+        write(t,cat(lookup(t,id),"10",indexOf(t,"gran_literal")));
+    } else if value=="true" { write(t,"4201"); }
+    else if value=="false" { write(t,"4200"); }
+    else { write(t,concat("42",positive(number(value)))); }
+    return save(t,k);
+}
+fn invoke(t: Table, k: Str, symbol: Str, values: Str) -> Expr {
+    var i=0;
+    var start=0;
+    while i<=bytes(values) && values!="" {
+        if i==bytes(values) || byteAt(values,i)==44 {
+            write(t,concat("20",cut(values,start,i)));
+            start=i+2;
+        }
+        i+=1;
+    }
+    if symbol=="gran_not" { write(t,"50ad"); }
+    else if symbol=="gran_neg" { write(t,"427f10"); write(t,indexOf(t,"mul")); }
+    else if symbol=="gran_div" { write(t,"7f"); }
+    else if symbol=="gran_rem" {
+        // div_s enforces GRAN's MIN % -1 overflow rule too.
+        write(t,"7f1a");
+        let split=image::seek(values,0,44);
+        write(t,cat("20",cut(values,0,split),"20"));
+        write(t,concat(cut(values,split+2,bytes(values)),"81"));
+    } else {
+        var name=symbol;
+        if symbol=="gran_add" || symbol=="gran_sub" || symbol=="gran_mul" { name=cut(symbol,5,8); }
+        write(t,concat("10",indexOf(t,name)));
+    }
+    return save(t,k);
+}
+fn compare(t: Table, op: Str, a: Expr, b: Expr) -> Expr {
+    write(t,cat("20",a.code,concat("20",b.code)));
+    if a.kind=="Str" {
+        write(t,concat("10",indexOf(t,"gran_eq")));
+        if op=="!=" { write(t,"50ad"); }
+    } else {
+        var code="51";
+        if op=="!=" { code="52"; }
+        if op=="<" { code="53"; }
+        if op==">" { code="55"; }
+        if op=="<=" { code="57"; }
+        if op==">=" { code="59"; }
+        write(t,concat(code,"ad"));
+    }
+    return save(t,"Bool");
+}
+fn guard(t: Table, local: Str, invert: Bool) {
+    write(t,concat("20",local));
+    if invert { write(t,"50"); } else { write(t,"a7"); }
+    write(t,"0440");
+}
+fn section(id: Str, n: Int, data: Str) -> Str { return concat(id,sized(concat(leb(n),data))); }
+fn link(t: Table) -> Str {
+    let out=dictionary();
+    pushText(out,"0061736d01000000");
+    pushText(out,section("01",count(t,"wtypes"),lookup(t,"wtype")));
+    pushText(out,section("02",count(t,"wimports"),lookup(t,"wimport")));
+    let n=count(t,"wfunctions");
+    let types=dictionary();
+    let code=dictionary();
+    var i=0;
+    while i<n {
+        let name=lookup(t,key("wsymbol",digits(i)));
+        if !hasKey(t,key("wbody",name)) { error(t,concat("missing wasm function ",name)); }
+        pushText(types,lookup(t,key("wsig",name)));
+        pushText(code,lookup(t,key("wbody",name)));
+        i+=1;
+    }
+    pushText(out,section("03",n,finish(types)));
+    let data=lookup(t,"wdata");
+    let pages=leb((bytes(data)/2+65535)/65536);
+    pushText(out,section("05",1,cat("01",pages,pages)));
+    pushText(out,section("07",2,cat("046d61696e00",indexOf(t,"g_main"),"066d656d6f72790200")));
+    pushText(out,section("0a",n,finish(code)));
+    pushText(out,section("0b",1,concat("0041000b",sized(data))));
+    return finish(out);
+}
